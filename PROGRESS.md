@@ -18,9 +18,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - CPU and memory use on Pods and Nodes when the cluster runs metrics-server, refreshed every 15
   seconds. Pods also show each as a percentage of their requests and limits, and Nodes as a
   percentage of what they can allocate.
-- The inspector: Describe, YAML with managed fields removed, and Events.
-- The logs pane under the table follows the selected row. Its height can be dragged and is
-  remembered.
+- The detail page slides in over the table with Describe, YAML with managed fields removed,
+  Events, and Logs. `j` and `k` step through objects on the page. If the object disappears, the
+  page closes and says so.
 - Logs: follow, the previous run, pod and container pickers, every pod of a workload merged, a
   regular-expression filter, wrap, timestamps, copy, save. The buffer keeps about the latest
   50,000 lines.
@@ -52,9 +52,11 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
 ## Known problems
 
 - The Name column truncates in a narrow window even when other columns have room to give.
-- With the inspector open, the Pods table is wider than its pane, because of the six usage
-  columns. It scrolls sideways. Columns can't be hidden yet.
-- The inspector header takes its status from the table's Status column, which for some custom
+- In a window narrower than about 1,300 points, the Pods table is wider than the window because
+  of the six usage columns, and scrolls sideways. Columns can't be hidden yet.
+- The slide-in animation of the detail page hasn't been seen: snapshots show only the end
+  state.
+- The detail page header takes its status from the table's Status column, which for some custom
   resources is a long message.
 - Dark-mode snapshots draw some labels too dark. See
   [plans/build-system.md](plans/build-system.md#what-snapshots-get-wrong).

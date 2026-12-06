@@ -11,17 +11,17 @@ struct AppCommands: Commands {
             item(.focusCommand, key: "k")
             item(.focusFilter, key: "f")
             item(.reload, key: "r")
-            Divider()
-            item(.toggleInspector, key: "i", modifiers: [.command, .option])
-            Toggle("Show Logs", isOn: Binding(get: { model?.showsLogs ?? false }, set: { model?.showsLogs = $0 }))
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-                .disabled(model.map { !$0.isEnabled(.logs) } ?? true)
         }
 
         CommandMenu("Resource") {
             item(.describe, key: "1")
             item(.yaml, key: "2")
             item(.events, key: "3")
+            item(.logs, key: "4")
+            item(.back, key: "[")
+            Divider()
+            item(.moveDown, key: .downArrow, modifiers: [.command, .option])
+            item(.moveUp, key: .upArrow, modifiers: [.command, .option])
             Divider()
             item(.portForward, key: "f", modifiers: [.command, .shift])
             item(.scale, key: "s", modifiers: [.command, .shift])

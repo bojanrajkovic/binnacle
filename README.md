@@ -1,9 +1,10 @@
 # Binnacle
 
 Binnacle is a macOS app for browsing and operating Kubernetes clusters. It has the single-key
-actions of [k9s](https://k9scli.io) in a native window, with a sidebar, an inspector, and menus.
+actions of [k9s](https://k9scli.io) in a native window, with a sidebar and menus. An object's
+details slide in over the table, the way a page pushes in on iOS.
 
-![The Pods table with a failing pod selected and its description in the inspector](plans/screenshots/pods-describe.png)
+![The Pods table with CPU and memory columns and a failing pod selected](plans/screenshots/pods.png)
 
 ## What it does
 
@@ -11,24 +12,24 @@ actions of [k9s](https://k9scli.io) in a native window, with a sidebar, an inspe
   `kubectl get` prints.
 - Filters the table as you type, and sorts by any column.
 - Shows CPU and memory use on Pods and Nodes, like k9s, when the cluster runs metrics-server.
-- Shows an object's description, YAML, and events in the inspector.
-- Follows logs in a pane under the table, from one pod or every pod of a workload, with a
-  regular-expression filter. The pane follows the selected row.
+- Shows an object's description, YAML, events, and logs on a detail page at the window's full
+  width. `j` and `k` step to the next or previous object without leaving the page.
+- Follows logs from one pod or every pod of a workload, with a regular-expression filter.
 - Forwards a pod's or service's port to this Mac.
 - Deletes, restarts, and scales, after a confirmation that names the object and the context.
   A context marked read-only in Settings refuses all three.
 
-![Logs of a crash-looping container](plans/screenshots/pods-logs.png)
+![The detail page of a crash-looping pod, on its Logs tab](plans/screenshots/pods-logs.png)
 
 ## Keys
 
-The table takes k9s keys when it has focus. Every action on an object is also in the menu bar.
+The table and the detail page take k9s keys. Every action on an object is also in the menu bar.
 
 | Key | Action |
 | --- | --- |
-| `j` / `k` | Move down / up |
-| `d` `y` `e` | Describe, YAML, events |
-| `l` or `⌘⇧L` | Show or hide the logs pane |
+| `j` / `k` | Move down / up. On a detail page, show the next / previous object |
+| `d` `y` `e` `l` or `⌘1`–`⌘4` | Open the detail page on Describe, YAML, Events, or Logs |
+| `esc` or `⌘[` | Back to the table |
 | `⇧F` | Forward a port |
 | `s` | Scale |
 | `r` | Restart |

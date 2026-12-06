@@ -11,8 +11,6 @@ public enum Theme {
     public static let keycap = Font.system(.caption, design: .monospaced).weight(.medium)
 
     public static let sidebarMinWidth: CGFloat = 200
-    public static let inspectorMinWidth: CGFloat = 340
-    public static let inspectorIdealWidth: CGFloat = 440
     public static let rowSpacing: CGFloat = 6
     public static let pagePadding: CGFloat = 12
 }

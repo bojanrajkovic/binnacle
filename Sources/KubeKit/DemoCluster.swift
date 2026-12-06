@@ -1,11 +1,18 @@
 import Foundation
+import Synchronization
 
 /// A cluster of invented data: a `payments` namespace with one crash-looping pod.
 ///
 /// Screenshots and docs use it so they never show a real cluster, and model tests use it so they
-/// run without a network. Changes are accepted and do nothing.
+/// run without a network. A delete removes the object from later tables. Restart and scale are
+/// accepted and change nothing.
 public struct DemoCluster: ClusterClient {
     public let context: ContextInfo
+    /// Names deleted through this client. A class, so copies of the client share it.
+    private final class Deleted: Sendable {
+        let names = Mutex<Set<String>>([])
+    }
+    private let deleted = Deleted()
 
     public init(context: ContextInfo = ContextInfo(name: "prod-us-east", cluster: "prod-us-east", user: "sre", namespace: "payments")) {
         self.context = context
@@ -46,12 +53,15 @@ public struct DemoCluster: ClusterClient {
     public func namespaces() async throws -> [String] { ["default", "ingress", "kube-system", "observability", "payments"] }
 
     public func table(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable {
-        let (columns, rows) = Self.tables[type.resource] ?? (["Name", "Age"], [])
+        let (columns, listed) = Self.tables[type.resource] ?? (["Name", "Age"], [])
+        let deleted = deleted.names.withLock(\.self)
+        let rows = listed.filter { !deleted.contains($0[0]) }
         return ResourceTable(
             columns: columns.map { ResourceTable.Column(name: $0) },
-            rows: rows.enumerated().map { index, cells in
+            rows: rows.map { cells in
+                // Named like a UID: it stays with the object when other rows come and go.
                 ResourceTable.Row(
-                    id: "\(type.resource)-\(index)", name: cells[0], namespace: type.namespaced ? "payments" : nil,
+                    id: "\(type.resource)/\(cells[0])", name: cells[0], namespace: type.namespaced ? "payments" : nil,
                     created: Self.created(age: cells.last ?? ""),
                     cells: cells.map { cell in Double(cell).map(ResourceTable.Cell.number) ?? .text(cell) },
                     allotment: MeteredKind(type).flatMap { Self.allotment(of: cells[0], kind: $0) })
@@ -102,7 +112,9 @@ public struct DemoCluster: ClusterClient {
         }
     }
 
-    public func delete(_ ref: ObjectRef) async throws {}
+    public func delete(_ ref: ObjectRef) async throws {
+        _ = deleted.names.withLock { $0.insert(ref.name) }
+    }
     public func restart(_ ref: ObjectRef) async throws {}
     public func scale(_ ref: ObjectRef, replicas: Int) async throws {}
 

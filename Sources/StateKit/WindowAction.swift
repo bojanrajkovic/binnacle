@@ -5,9 +5,10 @@ import KubeKit
 public enum WindowAction: Hashable, Sendable, CaseIterable {
     case describe
     case yaml
-    /// Shows or hides the logs pane.
     case logs
     case events
+    /// Closes the detail page and returns to the table.
+    case back
     case delete
     case restart
     case scale
@@ -18,7 +19,6 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     case reload
     case moveDown
     case moveUp
-    case toggleInspector
 
     /// The menu title.
     public var title: String {
@@ -27,6 +27,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .yaml: "YAML"
         case .logs: "Logs"
         case .events: "Events"
+        case .back: "Back"
         case .delete: "Delete…"
         case .restart: "Restart…"
         case .scale: "Scale…"
@@ -37,7 +38,6 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .reload: "Reload"
         case .moveDown: "Next Row"
         case .moveUp: "Previous Row"
-        case .toggleInspector: "Show or Hide Inspector"
         }
     }
 
@@ -48,6 +48,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .yaml: "y"
         case .logs: "l"
         case .events: "e"
+        case .back: "esc"
         case .delete: "⌃D"
         case .restart: "r"
         case .scale: "s"
@@ -57,7 +58,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .clearFilter: "esc"
         case .moveDown: "j"
         case .moveUp: "k"
-        case .reload, .toggleInspector: nil
+        case .reload: nil
         }
     }
 
@@ -121,23 +122,24 @@ extension WindowModel {
     public func isEnabled(_ action: WindowAction) -> Bool {
         switch action {
         case .describe, .yaml, .events: selectedRef != nil
-        // The pane opens on any table and explains when the type has no logs.
-        case .logs: currentType != nil
+        case .logs: selectedRef?.type.hasLogs ?? false
+        case .back: detail != nil
         case .delete: selectedRef.map { refusal(for: .delete($0)) == nil } ?? false
         case .restart: selectedRef.map { refusal(for: .restart($0)) == nil } ?? false
         case .scale: selectedRef.map { refusal(for: .scale($0, replicas: 0)) == nil } ?? false
         case .portForward: selectedRef?.type.canForward ?? false
         case .clearFilter: !filterText.isEmpty
-        case .focusCommand, .focusFilter, .reload, .moveDown, .moveUp, .toggleInspector: true
+        case .focusCommand, .focusFilter, .reload, .moveDown, .moveUp: true
         }
     }
 
     public func perform(_ action: WindowAction) {
         switch action {
-        case .describe: showInspector(.describe)
-        case .yaml: showInspector(.yaml)
-        case .logs: showsLogs.toggle()
-        case .events: showInspector(.events)
+        case .describe: open(.describe)
+        case .yaml: open(.yaml)
+        case .logs: open(.logs)
+        case .events: open(.events)
+        case .back: detail = nil
         case .delete:
             if let ref = selectedRef { request(.delete(ref)) }
         case .restart:
@@ -165,14 +167,13 @@ extension WindowModel {
         case .reload: Task { await reload() }
         case .moveDown: moveSelection(by: 1)
         case .moveUp: moveSelection(by: -1)
-        case .toggleInspector: showsInspector.toggle()
         }
     }
 
-    private func showInspector(_ tab: InspectorTab) {
+    /// Opens the selection's detail page on a tab, or switches tabs when it is already open.
+    private func open(_ tab: DetailTab) {
         guard selectedRef != nil else { return }
-        showsInspector = true
-        inspectorTab = tab
+        detail = tab
     }
 
     /// The ports a pod or service can forward.

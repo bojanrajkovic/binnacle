@@ -25,7 +25,7 @@ k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) says what works
 - **Not sandboxed.** The app reads `~/.kube/config` and runs the credential plugins it names
   (`aws`, `gcloud`, `tsh`), which the sandbox forbids. It ships with a Developer ID signature
   and notarization instead of through the App Store.
-- **System chrome.** Sidebar, toolbar, and inspector are the system's and follow light and dark
+- **System chrome.** Sidebar, toolbar, and navigation stack are the system's and follow light and dark
   mode. Only cluster data (table cells, logs, YAML) is monospaced.
 
 ## Later

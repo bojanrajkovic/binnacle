@@ -28,7 +28,7 @@ graph TD
 | `ResourcesUI` | The resource table and the Describe and Events views. |
 | `LogsUI` | The log view. |
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
-| `Binnacle` | The app: windows, sidebar, inspector, command field, menus, settings, snapshots. |
+| `Binnacle` | The app: windows, sidebar, detail page, command field, menus, settings, snapshots. |
 
 A `*UI` target never imports another feature's `*UI` target. `KubeKit` and `StateKit` import no
 AppKit or SwiftUI, so tests run without a window and an iOS app can reuse them.
@@ -120,10 +120,9 @@ workload's pods from its label selector. Each pod's log is one streamed `GET` re
 into a `LogBuffer`. The buffer trims back to the latest 50,000 lines each time it grows 10% past
 that, and counts the lines it dropped.
 
-The logs pane sits under the table rather than in the inspector, because log lines need the
-width. While `WindowModel.showsLogs` is on, a selection change opens `LogsModel` on the new row
-after 150 ms. The wait means holding an arrow key opens one stream, for the row it stops on. A
-type without logs, or a closed pane, closes the stream.
+Logs are a tab of the detail page. While the Logs tab is open, a selection change opens
+`LogsModel` on the new row after 150 ms. The wait means holding `j` opens one stream, for the row
+it stops on. Leaving the tab, or a type without logs, closes the stream.
 
 Changing the pod, the container, Previous, or Follow restarts the streams. Each
 stream appends only while it belongs to the current run, because a cancelled stream can still
@@ -144,13 +143,27 @@ first pod when none is ready, and resolves the service's port to that pod's cont
 ## A window
 
 Each window has one `WindowModel`, bound to one context. It holds the connection state, the
-resource types, the namespace, the table, the selection, the inspector's content, and the logs.
+resource types, the namespace, the table, the selection, the detail page's content, and the logs.
+
+The window's main area is a `NavigationStack` with the table at its root. `WindowModel.detail`
+is the open tab of the detail page, or nil while the table shows, and the stack pushes the page
+whenever it is set. Because one optional holds both facts, a tab can't be chosen while no page
+shows. If the selected object disappears from the table while its page is open, the page closes
+with a notice instead of moving to another row, which would show a different object without
+saying so.
+
+```mermaid
+stateDiagram-v2
+    Table --> Detail: d y e l, Return, double-click
+    Detail --> Detail: d y e l switch tabs, j k step rows
+    Detail --> Table: esc, ⌘[, Back, object gone
+```
 
 `Command` parses the command field's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.
 
-`WindowAction` is every action a window can take. The table's single-key shortcuts
-(`WindowAction.forKey`), the menu bar, and the row's context menu all perform these actions. An
+`WindowAction` is every action a window can take. The single-key shortcuts
+(`WindowAction.forKey`, handled by `windowKeys` on the table and the detail page), the menu bar, and the row's context menu all perform these actions. An
 action that changes the cluster goes through `WindowModel.request`, which sets `pendingAction` and
 waits for the confirmation alert. `refusal(for:)` returns the reason an action can't run, for
 example that the context is read-only.
@@ -159,7 +172,7 @@ example that the context is read-only.
 one cluster client per context. A client stays open until the app quits, because a port-forward
 started in a window keeps using it after that window closes.
 
-A window starts several loads that can overlap: connecting, the table, and the inspector. Each
+A window starts several loads that can overlap: connecting, the table, and the detail page. Each
 kind has a counter, and a load writes its result only while its number is current, so a slow
 answer never replaces a newer one.
 
@@ -167,5 +180,6 @@ answer never replaces a newer one.
 
 Tests never contact a cluster. `KubeKitTests` decodes recorded API responses from
 `Tests/KubeKitTests/Fixtures` and covers table decoding, sorting, filtering, health, the resource
-catalog, command parsing, log parsing, quantities and usage columns, and port-forward framing. `StateKitTests` drives a
-`WindowModel` against `DemoCluster`.
+catalog, command parsing, log parsing, quantities and usage columns, and port-forward framing.
+`StateKitTests` drives a `WindowModel` against `DemoCluster`, whose deletes remove the object
+from later tables.

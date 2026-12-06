@@ -32,10 +32,12 @@ public enum PendingAction: Identifiable, Equatable, Sendable {
     }
 }
 
-public enum InspectorTab: String, CaseIterable, Sendable, Identifiable {
+/// A tab of the detail page that slides in over the table.
+public enum DetailTab: String, CaseIterable, Sendable, Identifiable {
     case describe = "Describe"
     case yaml = "YAML"
     case events = "Events"
+    case logs = "Logs"
 
     public var id: String { rawValue }
 }
@@ -84,20 +86,24 @@ public final class WindowModel {
     public var selection: ResourceTable.Row.ID? {
         didSet {
             guard selection != oldValue else { return }
-            startInspectorLoad()
+            startDetailLoad()
             startLogsLoad(waiting: .milliseconds(150))
         }
     }
-    public var inspectorTab: InspectorTab = .describe { didSet { if inspectorTab != oldValue { startInspectorLoad() } } }
-    /// A hidden inspector loads nothing, so showing it loads the selection.
-    public var showsInspector = true { didSet { if showsInspector != oldValue { startInspectorLoad() } } }
-    /// Whether the logs pane under the table is open. While it is, the pane follows the selection.
-    public var showsLogs = false { didSet { if showsLogs != oldValue { startLogsLoad(waiting: .zero) } } }
+    /// The open tab of the selection's detail page, or nil while the table shows. Nothing about
+    /// the selection loads while the table shows.
+    public var detail: DetailTab? {
+        didSet {
+            guard detail != oldValue else { return }
+            startDetailLoad()
+            startLogsLoad(waiting: .zero)
+        }
+    }
 
     public private(set) var description: ObjectDescription?
     public private(set) var yaml: String?
     public private(set) var events: ResourceTable?
-    public private(set) var inspectorProblem: String?
+    public private(set) var detailProblem: String?
 
     /// A change waiting for confirmation. Setting it shows the dialog.
     public var pendingAction: PendingAction?
@@ -114,8 +120,8 @@ public final class WindowModel {
     /// is current, so a slow answer can't replace a newer one.
     private var connectAttempt = 0
     private var tableLoad = 0
-    private var inspectorLoad = 0
-    private var inspectorTask: Task<Void, Never>?
+    private var detailLoad = 0
+    private var detailTask: Task<Void, Never>?
     private var logsTask: Task<Void, Never>?
     private var metricsPoll: Task<Void, Never>?
     private let log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "window")
@@ -220,6 +226,7 @@ public final class WindowModel {
         listed = .empty
         usage = nil
         destination = nil
+        detail = nil
         selection = nil
         connection = .idle
     }
@@ -229,6 +236,7 @@ public final class WindowModel {
     public func show(_ destination: Destination) async {
         guard destination != self.destination else { return }
         self.destination = destination
+        detail = nil
         listed = .empty
         usage = nil
         tableProblem = nil
@@ -315,10 +323,19 @@ public final class WindowModel {
             // A newer load covers a later type, namespace, or label selector.
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
+            let shown = selectedRef
             if fresh != listed { listed = fresh }
             tableProblem = nil
             lastUpdated = .now
-            if let selection, !fresh.rows.contains(where: { $0.id == selection }) { self.selection = rows.first?.id }
+            if let selection, !fresh.rows.contains(where: { $0.id == selection }) {
+                // Moving to another row under an open detail page would show a different object
+                // without saying so, so the page closes instead.
+                if detail != nil, let shown {
+                    detail = nil
+                    notice = "\(shown.title) no longer exists."
+                }
+                self.selection = rows.first?.id
+            }
         } catch {
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
@@ -380,51 +397,60 @@ public final class WindowModel {
         Array(Command.completions(for: text, types: types).prefix(8))
     }
 
-    // MARK: - Inspector
+    // MARK: - Detail page
 
-    private func loadInspector() async {
+    /// Loads the open tab's content. The Logs tab streams through ``logs`` instead.
+    private func loadDetail() async {
         description = nil
         yaml = nil
         events = nil
-        inspectorProblem = nil
-        inspectorLoad += 1
-        let load = inspectorLoad
-        guard let ref = selectedRef, let cluster, showsInspector else { return }
+        detailProblem = nil
+        detailLoad += 1
+        let load = detailLoad
+        guard let ref = selectedRef, let cluster, let detail else { return }
         do {
-            switch inspectorTab {
+            switch detail {
             case .describe:
                 let loaded = ObjectDescription(object: try await cluster.object(ref))
-                if load == inspectorLoad { description = loaded }
+                if load == detailLoad { description = loaded }
             case .yaml:
                 let loaded = try await cluster.yaml(ref)
-                if load == inspectorLoad { yaml = loaded }
+                if load == detailLoad { yaml = loaded }
             case .events:
                 let loaded = try await cluster.events(for: ref)
-                if load == inspectorLoad { events = loaded }
+                if load == detailLoad { events = loaded }
+            case .logs:
+                if !ref.type.hasLogs { detailProblem = "\(ref.type.title) have no logs." }
             }
         } catch {
-            if load == inspectorLoad { inspectorProblem = error.localizedDescription }
+            if load == detailLoad { detailProblem = error.localizedDescription }
         }
     }
 
-    private func startInspectorLoad() {
-        inspectorTask = Task { await loadInspector() }
+    private func startDetailLoad() {
+        detailTask = Task { await loadDetail() }
     }
 
-    /// Loads the inspector again and returns when its newest load has finished.
-    public func refreshInspector() async {
-        startInspectorLoad()
-        while let task = inspectorTask {
+    /// Loads the detail page again, logs included without the usual wait, and returns when the
+    /// newest loads have finished.
+    public func refreshDetail() async {
+        startDetailLoad()
+        startLogsLoad(waiting: .zero)
+        while let task = detailTask {
             await task.value
-            if task == inspectorTask { break }
+            if task == detailTask { break }
+        }
+        while let task = logsTask {
+            await task.value
+            if task == logsTask { break }
         }
     }
 
     // MARK: - Logs
 
-    /// Reads the selection's logs while the pane is open, and closes the stream otherwise.
+    /// Reads the selection's logs while the Logs tab is open, and closes the stream otherwise.
     private func loadLogs() async {
-        guard showsLogs, let ref = selectedRef, ref.type.hasLogs, let cluster else {
+        guard detail == .logs, let ref = selectedRef, ref.type.hasLogs, let cluster else {
             logs.close()
             return
         }
@@ -440,15 +466,6 @@ public final class WindowModel {
             if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled else { return }
             await self?.loadLogs()
-        }
-    }
-
-    /// Loads the logs pane now and returns once the newest load has finished.
-    public func refreshLogs() async {
-        startLogsLoad(waiting: .zero)
-        while let task = logsTask {
-            await task.value
-            if task == logsTask { break }
         }
     }
 
@@ -488,6 +505,8 @@ public final class WindowModel {
             switch action {
             case .delete(let ref):
                 try await cluster.delete(ref)
+                // Deleting the object a detail page shows returns to the table.
+                if ref == selectedRef { detail = nil }
                 notice = "Deleted \(ref.title)."
             case .restart(let ref):
                 try await cluster.restart(ref)

@@ -128,20 +128,27 @@ import Testing
         #expect(window.selectedReplicas == 3)
     }
 
-    @Test func inspectorLoadsTheSelectedTab() async throws {
-        await window.refreshInspector()
+    @Test func theDetailPageLoadsItsTab() async throws {
+        window.detail = .describe
+        await window.refreshDetail()
         #expect(window.description?.sections.first?.title == "Overview")
-        window.inspectorTab = .yaml
-        await window.refreshInspector()
+        window.detail = .yaml
+        await window.refreshDetail()
         #expect(window.yaml?.contains("name: checkout-api-7d9f8b6c4-m8wzn") == true)
-        window.inspectorTab = .events
-        await window.refreshInspector()
+        window.detail = .events
+        await window.refreshDetail()
         #expect(window.events?.rows.count == 3)
     }
 
+    @Test func nothingLoadsWhileTheTableShows() async {
+        await window.refreshDetail()
+        #expect(window.description == nil)
+        #expect(window.logs.target == nil)
+    }
+
     @Test func logsReadTheSelectedPod() async throws {
-        window.showsLogs = true
-        await window.refreshLogs()
+        window.detail = .logs
+        await window.refreshDetail()
         try await Task.sleep(for: .milliseconds(100))
         #expect(window.logs.target == window.selectedRef)
         #expect(window.logs.lines.count == 9)
@@ -152,44 +159,62 @@ import Testing
         #expect(window.logs.text().split(separator: "\n").count == 3)
     }
 
-    @Test func theLogsPaneFollowsTheSelection() async throws {
-        window.showsLogs = true
-        await window.refreshLogs()
-        window.moveSelection(by: 1)
-        window.moveSelection(by: 1)
-        window.moveSelection(by: 1)
-        await window.refreshLogs()
+    @Test func steppingThroughRowsKeepsTheTabAndFollowsTheSelection() async throws {
+        window.detail = .logs
+        await window.refreshDetail()
+        window.perform(.moveDown)
+        window.perform(.moveDown)
+        window.perform(.moveDown)
+        await window.refreshDetail()
         try await Task.sleep(for: .milliseconds(100))
         let ref = try #require(window.selectedRef)
+        #expect(window.detail == .logs)
         #expect(window.logs.target == ref)
         #expect(Set(window.logs.buffer.lines.map(\.pod)) == [ref.name])
     }
 
-    @Test func aHiddenLogsPaneReadsNothing() async throws {
-        await window.refreshLogs()
-        #expect(window.logs.target == nil)
-        window.showsLogs = true
-        await window.refreshLogs()
+    @Test func logsStreamOnlyOnTheLogsTab() async throws {
+        window.detail = .logs
+        await window.refreshDetail()
         #expect(window.logs.target != nil)
-        window.showsLogs = false
-        await window.refreshLogs()
+        window.detail = .describe
+        await window.refreshDetail()
         #expect(window.logs.target == nil)
         #expect(!window.logs.isStreaming)
     }
 
-    @Test func logsStreamWithTheInspectorHidden() async throws {
-        window.showsInspector = false
-        window.showsLogs = true
-        await window.refreshLogs()
-        #expect(window.logs.target == window.selectedRef)
+    @Test func goingBackClosesThePageAndTheStream() async throws {
+        window.detail = .logs
+        await window.refreshDetail()
+        window.perform(.back)
+        await window.refreshDetail()
+        #expect(window.detail == nil)
+        #expect(window.logs.target == nil)
     }
 
-    @Test func typesWithoutLogsCloseTheStream() async throws {
-        window.showsLogs = true
-        await window.refreshLogs()
-        await window.run(command: "nodes")
-        await window.refreshLogs()
-        #expect(window.logs.target == nil)
+    @Test func showingAnotherTypeClosesThePage() async {
+        window.detail = .describe
+        await window.run(command: "deploy")
+        #expect(window.detail == nil)
+    }
+
+    @Test func aDetailPageWhoseObjectDisappearsCloses() async throws {
+        let ref = try #require(window.selectedRef)
+        window.detail = .describe
+        // Someone else deletes the pod, and the watch reloads the table.
+        try await #require(window.activeCluster).delete(ref)
+        await window.reload()
+        #expect(window.detail == nil)
+        #expect(window.notice == "\(ref.title) no longer exists.")
+    }
+
+    @Test func deletingTheShownObjectReturnsToTheTable() async throws {
+        let ref = try #require(window.selectedRef)
+        window.detail = .yaml
+        window.request(.delete(ref))
+        await window.confirm(try #require(window.pendingAction))
+        #expect(window.detail == nil)
+        #expect(window.notice == "Deleted \(ref.title).")
     }
 
     @Test func podsShowUsageFromTheMetricsAPI() throws {
@@ -255,18 +280,19 @@ import Testing
         }
     }
 
-    @Test func tabActionsOpenTheInspector() {
-        window.showsInspector = false
+    @Test func tabActionsOpenTheDetailPageAndSwitchTabs() {
+        #expect(!window.isEnabled(.back))
         window.perform(.events)
-        #expect(window.showsInspector)
-        #expect(window.inspectorTab == .events)
+        #expect(window.detail == .events)
+        window.perform(.logs)
+        #expect(window.detail == .logs)
+        #expect(window.isEnabled(.back))
     }
 
-    @Test func theLogsActionTogglesThePane() {
-        window.perform(.logs)
-        #expect(window.showsLogs)
-        window.perform(.logs)
-        #expect(!window.showsLogs)
+    @Test func tabActionsNeedASelection() {
+        window.filterText = "nothing-matches-this"
+        window.perform(.describe)
+        #expect(window.detail == nil)
     }
 
     @Test func scaleOnAPodExplainsInsteadOfOpeningASheet() async {
@@ -284,7 +310,7 @@ import Testing
         settings.setReadOnly(true, context: "prod-us-east")
         #expect(!window.isEnabled(.delete))
         await window.run(command: "nodes")
-        #expect(!window.isEnabled(.portForward))
+        #expect(!window.isEnabled(.logs) && !window.isEnabled(.portForward))
     }
 
     @Test func forwardPortsComeFromThePodOrTheService() async throws {

@@ -5,39 +5,33 @@ import ResourcesUI
 import StateKit
 import SwiftUI
 
-/// A window: the sidebar of resource types, the table with the logs pane under it, and the
-/// inspector.
+/// A window: the sidebar of resource types and the table. A row's detail page slides in over the
+/// table, as a pushed page does on iOS.
 struct MainView: View {
     @Bindable var model: WindowModel
     @FocusState private var filterFocused: Bool
-    @AppStorage("logsPaneHeight") private var logsHeight = 280.0
 
     var body: some View {
         NavigationSplitView {
             Sidebar(model: model)
                 .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: 230)
         } detail: {
-            GeometryReader { geometry in
-                VStack(spacing: 0) {
-                    content
-                        .frame(maxHeight: .infinity)
-                        .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
-                    if model.showsLogs, model.currentType != nil {
-                        // The table keeps at least 220 pt, whatever height the pane was dragged to.
-                        let range = 120...max(120, Double(geometry.size.height) - 220)
-                        ResizeHandle(height: $logsHeight, range: range)
-                        LogsPane(model: model)
-                            .frame(height: min(max(logsHeight, range.lowerBound), range.upperBound))
+            NavigationStack {
+                content
+                    .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
+                    .navigationTitle(title)
+                    .navigationSubtitle(subtitle)
+                    .navigationDestination(isPresented: Binding(
+                        get: { model.detail != nil },
+                        set: { if !$0 { model.detail = nil } })
+                    ) {
+                        DetailPage(model: model)
+                            .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
+                            .navigationTitle(title)
+                            .navigationSubtitle(subtitle)
                     }
-                }
             }
-            .inspector(isPresented: $model.showsInspector) {
-                    InspectorView(model: model)
-                        .inspectorColumnWidth(min: Theme.inspectorMinWidth, ideal: Theme.inspectorIdealWidth, max: 720)
-                }
         }
-        .navigationTitle(title)
-        .navigationSubtitle(subtitle)
         .toolbar { toolbar }
         .searchable(text: $model.filterText, placement: .toolbar, prompt: "Filter  /")
         .searchFocused($filterFocused)
@@ -75,7 +69,8 @@ struct MainView: View {
     }
 
     private var title: String {
-        switch model.destination {
+        if model.detail != nil, let ref = model.selectedRef { return ref.name }
+        return switch model.destination {
         case .resource(let type): type.title
         case .forwards: "Port-Forwards"
         case nil: "Binnacle"
@@ -85,6 +80,7 @@ struct MainView: View {
     private var subtitle: String {
         guard let context = model.context else { return "" }
         guard case .resource(let type) = model.destination else { return context.name }
+        if model.detail != nil { return "\(type.title) · \(context.name)" }
         let scope = type.namespaced ? model.namespace.title : "Cluster"
         let count = model.rows.count == model.table.rows.count ? "\(model.rows.count)" : "\(model.rows.count) of \(model.table.rows.count)"
         return "\(context.name) · \(scope) · \(count)"
@@ -186,17 +182,6 @@ struct MainView: View {
         ToolbarItem(placement: .principal) {
             CommandField(model: model)
         }
-
-        ToolbarItem(placement: .primaryAction) {
-            Button("Logs", systemImage: "rectangle.bottomthird.inset.filled") { model.perform(.logs) }
-                .help("Show or hide the logs pane")
-                .disabled(!model.isEnabled(.logs))
-        }
-
-        ToolbarItem(placement: .primaryAction) {
-            Button("Inspector", systemImage: "sidebar.trailing") { model.perform(.toggleInspector) }
-                .help("Show or hide the inspector")
-        }
     }
 }
 
@@ -217,22 +202,24 @@ extension PendingAction {
     }
 }
 
-/// The strip under the table: the keys that apply to the selection, and the last notice.
+/// The strip under the table and the detail page: the keys that apply, and the last notice.
 struct HintBar: View {
     let model: WindowModel
 
-    private static let hinted: [WindowAction] = [.logs, .describe, .yaml, .events, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand]
+    private static let onTable: [WindowAction] = [.describe, .logs, .yaml, .events, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand]
+    private static let onDetail: [WindowAction] = [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .portForward, .scale, .restart, .delete]
 
     var body: some View {
+        let hinted = model.detail == nil ? Self.onTable : Self.onDetail
         HStack(spacing: Theme.pagePadding) {
             if let notice = model.notice {
                 Text(notice).font(.callout).lineLimit(1).truncationMode(.tail)
                 Spacer()
             } else {
                 ViewThatFits(in: .horizontal) {
-                    hints(Self.hinted)
-                    hints(Array(Self.hinted.prefix(5)) + [.focusFilter, .focusCommand])
-                    hints([.focusFilter, .focusCommand])
+                    hints(hinted)
+                    hints(Array(hinted.prefix(7)))
+                    hints(Array(hinted.prefix(3)))
                 }
                 Spacer()
             }

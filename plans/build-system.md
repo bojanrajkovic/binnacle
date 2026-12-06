@@ -61,7 +61,7 @@ Use `BINNACLE_DEMO=1` for anything that goes in a document.
 Snapshots draw a window that is never on screen, and macOS draws some things only on screen:
 
 - A sidebar-style list draws nothing, so snapshots use an inset list in the sidebar.
-- In dark snapshots, primary labels in the sidebar and inspector draw too dark, and some button
+- In dark snapshots, primary labels in the sidebar and detail page draw too dark, and some button
   backgrounds draw white.
 - Alerts, menus, and popovers are separate windows and don't appear.
 

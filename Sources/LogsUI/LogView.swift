@@ -29,7 +29,6 @@ public struct LogView: View {
     private var controls: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.rowSpacing) {
-                title
                 sources
                 Spacer(minLength: Theme.pagePadding)
                 filterField.frame(width: 220)
@@ -38,7 +37,6 @@ public struct LogView: View {
             }
             VStack(spacing: Theme.rowSpacing) {
                 HStack(spacing: Theme.rowSpacing) {
-                    title
                     sources
                     Spacer()
                     streamToggles
@@ -53,15 +51,6 @@ public struct LogView: View {
         .controlSize(.small)
         .padding(.horizontal, Theme.pagePadding)
         .padding(.vertical, Theme.rowSpacing)
-    }
-
-    /// The object the logs come from, since the pane follows the table's selection.
-    private var title: some View {
-        Text(model.target?.title ?? "")
-            .font(.callout.weight(.semibold))
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .frame(maxWidth: 260, alignment: .leading)
     }
 
     @ViewBuilder

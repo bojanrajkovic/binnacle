@@ -32,11 +32,16 @@ enum Snapshots {
     private static func render(into directory: URL, demo: Bool) async throws {
         let wanted = ProcessInfo.processInfo.environment["BINNACLE_SNAPSHOT_SCENES"]?.split(separator: ",").map(String.init)
 
-        func scene(_ name: String, size: NSSize = size, settle: Duration = .seconds(2), _ view: some View) async throws {
+        /// `onScreen` runs once the window is up, for state that only takes effect on a view
+        /// already showing, such as a pushed page.
+        func scene(
+            _ name: String, size: NSSize = size, settle: Duration = .seconds(2), _ view: some View,
+            onScreen: @MainActor () async -> Void = {}
+        ) async throws {
             guard wanted?.contains(where: name.hasPrefix) ?? true else { return }
             for dark in [false, true] {
                 let url = directory.appending(path: "\(name)-\(dark ? "dark" : "light").png")
-                try await snapshot(view, size: size, dark: dark, settle: settle, to: url)
+                try await snapshot(view, size: size, dark: dark, settle: settle, to: url, onScreen: onScreen)
                 print("wrote \(url.path)")
             }
         }
@@ -61,18 +66,14 @@ enum Snapshots {
         let troubled = model.rows.first { [.failing, .pending].contains(Health(row: $0, in: table)) }
         model.selection = (demo ? model.rows.first { $0.name == DemoCluster.failingPod } : troubled)?.id ?? model.rows.first?.id
 
-        for tab in InspectorTab.allCases {
-            model.inspectorTab = tab
-            await model.refreshInspector()
-            try await scene("pods-\(tab.rawValue.lowercased())", MainView(model: model))
+        try await scene("pods", MainView(model: model))
+        for tab in DetailTab.allCases {
+            try await scene("pods-\(tab.rawValue.lowercased())", settle: .seconds(tab == .logs ? 4 : 2), MainView(model: model)) {
+                model.detail = tab
+                await model.refreshDetail()
+            }
+            model.detail = nil
         }
-
-        model.inspectorTab = .describe
-        await model.refreshInspector()
-        model.showsLogs = true
-        await model.refreshLogs()
-        try await scene("pods-logs", settle: .seconds(4), MainView(model: model))
-        model.showsLogs = false
 
         model.filterText = demo ? "relay" : ""
         model.sort = TableSort(column: "Age")
@@ -82,7 +83,6 @@ enum Snapshots {
 
         for name in ["deployments", "services", "nodes"] {
             await model.run(command: name)
-            await model.refreshInspector()
             try await scene(name, MainView(model: model))
         }
 
@@ -90,7 +90,6 @@ enum Snapshots {
         if let custom = model.types.first(where: { $0.group.contains(".") && !$0.group.hasSuffix(".k8s.io") && $0.kind == "Certificate" })
             ?? model.types.first(where: { $0.group.contains(".") && !$0.group.hasSuffix(".k8s.io") }) {
             await model.show(.resource(custom))
-            await model.refreshInspector()
             try await scene("custom-resource", MainView(model: model))
         }
 
@@ -123,7 +122,9 @@ enum Snapshots {
         await app.shutdown()
     }
 
-    private static func snapshot(_ view: some View, size: NSSize, dark: Bool, settle: Duration, to url: URL) async throws {
+    private static func snapshot(
+        _ view: some View, size: NSSize, dark: Bool, settle: Duration, to url: URL, onScreen: @MainActor () async -> Void
+    ) async throws {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -141,6 +142,8 @@ enum Snapshots {
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
         window.orderFrontRegardless()
         window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        await onScreen()
         try await Task.sleep(for: settle)
         window.layoutIfNeeded()
 
