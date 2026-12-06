@@ -87,7 +87,7 @@ help:
 	@echo "  uninstall         Remove /Applications/$(APP_NAME).app"
 	@echo "  register          Refresh LaunchServices for ./$(APP)"
 	@echo ""
-	@echo "Release pipeline (CI runs these when a release is published; see plans/build-system.md):"
+	@echo "Release pipeline (see plans/build-system.md):"
 	@echo "  notary-setup      One-time: store the notary API key in keychain profile $(NOTARY_PROFILE)"
 	@echo "  dist              Build → sign → notarize → staple → zip → checksum (needs tag v\$$(VERSION) at HEAD)"
 	@echo "  github-release    Upload \$$(RELEASE_ZIP) + .sha256 to the published v\$$(VERSION) release"

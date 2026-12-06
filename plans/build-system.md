@@ -1,0 +1,68 @@
+# Build system
+
+`swift build` compiles the package, `build.sh` assembles and signs the app bundle, and the
+`Makefile` drives both. Xcode supplies the toolchain and nothing else. `.xcode-version` names
+the Xcode the Makefile selects.
+
+## Targets
+
+| Command | Result |
+| --- | --- |
+| `make check` | Compiles. No bundle and no signing. |
+| `make test` | Runs the tests. |
+| `make build` | Assembles and signs `build/Binnacle.app` from a debug build. |
+| `make run` | Builds the optimized app and opens it. |
+| `make install` | Copies the app to `/Applications`. |
+| `make icon` | Draws `build/AppIcon.icns` with `scripts/make-icon.swift`. |
+| `make dist` | Signs with Developer ID, notarizes, staples, and zips into `dist/`. |
+
+`make help` lists the rest.
+
+## The bundle
+
+`build.sh` copies the executable and `Resources/Info.plist` into `build/Binnacle.app`, stamps the
+version from `VERSION`, and signs with the entitlements in `Binnacle/Binnacle.entitlements`. The
+app is not sandboxed, because it reads `~/.kube/config` and runs the credential plugins that
+file names.
+
+A local build is signed ad hoc unless `DEV_IDENTITY` names a certificate.
+
+## Releasing
+
+`make dist` needs a Developer ID certificate in the keychain and a notary key stored by
+`make notary-setup`. Pass the team:
+
+```bash
+make dist TEAM_ID=<team id>
+```
+
+It refuses to run unless the tag `v<VERSION>` is at `HEAD`.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs `make check` and `make test` on every pull request and every
+push to `main`.
+
+## Environment switches
+
+Set these when running the built executable, `build/Binnacle.app/Contents/MacOS/Binnacle`.
+
+| Variable | Effect |
+| --- | --- |
+| `BINNACLE_DEMO=1` | Shows invented data and contacts no cluster. |
+| `BINNACLE_SNAPSHOT_DIR=<directory>` | Writes a PNG of every screen, light and dark, into the directory and exits. No window opens. |
+| `BINNACLE_SNAPSHOT_SCENES=<prefixes>` | With the above, renders only scenes whose names start with one of the comma-separated prefixes. |
+
+Snapshots without `BINNACLE_DEMO` render the kubeconfig's current context and only read from it.
+Use `BINNACLE_DEMO=1` for anything that goes in a document.
+
+### What snapshots get wrong
+
+Snapshots draw a window that is never on screen, and macOS draws some things only on screen:
+
+- A sidebar-style list draws nothing, so snapshots use an inset list in the sidebar.
+- In dark snapshots, primary labels in the sidebar and inspector draw too dark, and some button
+  backgrounds draw white.
+- Alerts, menus, and popovers are separate windows and don't appear.
+
+Check those in the running app.

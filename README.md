@@ -1,0 +1,56 @@
+# Binnacle
+
+Binnacle is a macOS app for browsing and operating Kubernetes clusters. It aims to be as quick
+as [k9s](https://k9scli.io) with a native window around it: the same single-key actions, plus a
+sidebar, an inspector, and menus.
+
+![The Pods table with a failing pod selected and its description in the inspector](plans/screenshots/pods-describe.png)
+
+## What it does
+
+- Lists every resource type the cluster serves, custom resources included, with the columns
+  `kubectl get` prints.
+- Filters and sorts the table as you type.
+- Shows an object's description, YAML, events, and logs in the inspector.
+- Follows logs from one pod or every pod of a workload, with a regular-expression filter.
+- Forwards a pod's or service's port to this Mac.
+- Deletes, restarts, and scales, after a confirmation that names the object and the context.
+  A context marked read-only in Settings refuses all three.
+
+![Logs of a crash-looping container](plans/screenshots/pods-logs.png)
+
+## Keys
+
+The table takes k9s keys when it has focus. Every action is also in the menu bar.
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Move down / up |
+| `d` `y` `l` `e` | Describe, YAML, logs, events |
+| `⇧F` | Forward a port |
+| `s` | Scale |
+| `r` | Restart |
+| `⌃D` | Delete |
+| `/` | Filter the table |
+| `:` or `⌘K` | Go to a resource type, namespace, or context |
+
+The command field takes what k9s takes: `pods`, `deploy kube-system`, `ns payments`, `ctx`,
+`pf`.
+
+## Build
+
+Binnacle is a Swift package. It needs macOS 26 and the Xcode version in `.xcode-version`, but
+there is no Xcode project.
+
+```bash
+make run
+```
+
+`make check` compiles and `make test` runs the tests. [PLAN.md](PLAN.md) indexes the design
+documents, and [PROGRESS.md](PROGRESS.md) says what works.
+
+To try the app without a cluster, run it with invented data:
+
+```bash
+BINNACLE_DEMO=1 build/Binnacle.app/Contents/MacOS/Binnacle
+```

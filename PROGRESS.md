@@ -1,0 +1,50 @@
+# Progress
+
+What is built and works, and what is known not to work or is unverified.
+[PLAN.md](PLAN.md) lists the documents that explain each part.
+
+## Built and working
+
+- Contexts from `KUBECONFIG` or `~/.kube/config`, with client-certificate and bearer-token
+  credentials. One context per window; the toolbar switches it.
+- A sidebar of every resource type the cluster serves, grouped by API group, with pinned types
+  on top. Pin and unpin from a row's context menu.
+- Tables with the API server's own columns for every type, custom resources included. Rows are
+  colored by health. A watch keeps the table current.
+- Filter (`/`) across every cell, with `!` to invert. Sort by any column.
+- The command field (`:` or `⌘K`): resource names and short names, `ns`, `ctx`, `pf`, with
+  completions.
+- The inspector: Describe, YAML with managed fields removed, Events, and Logs.
+- Logs: follow, the previous run, pod and container pickers, every pod of a workload merged, a
+  regular-expression filter, wrap, timestamps, copy, save. The buffer keeps 50,000 lines.
+- Read-only contexts in Settings. Delete, restart, and scale ask for confirmation and name the
+  object, namespace, and context.
+- k9s keys on the table, and every action in the menu bar and the row's context menu.
+- Demo data (`BINNACLE_DEMO=1`) and offscreen snapshots (`BINNACLE_SNAPSHOT_DIR`).
+
+Reading has been run against a k3s v1.37 cluster with both credential kinds: tables, discovery of
+50 API groups, descriptions, YAML, events, and logs.
+
+## Built, not yet run against a cluster
+
+- Delete, restart, and scale. The requests are written and the confirmation flow is tested
+  against demo data, but no real object has been changed. Try them on a local `kind` cluster.
+- Port-forward in the app. The WebSocket protocol was proven against a real pod from a
+  standalone script, and the framing is tested. The app's listener and its Port-Forwards screen
+  have only run on demo data.
+- Credential plugins (`exec` in the kubeconfig). swiftkube runs them; no context here uses one.
+
+## Not built
+
+- A test suite that runs against a `kind` cluster.
+- A release workflow. `make dist` exists and has not been run.
+- CPU and memory columns, a container shell, YAML editing, Helm, iPadOS and iOS.
+  [PLAN.md](PLAN.md#later) lists them.
+
+## Known problems
+
+- The Name column truncates in a narrow window even when other columns have room to give.
+- The inspector header takes its status from the table's Status column, which for some custom
+  resources is a long message.
+- Dark-mode snapshots draw some labels too dark. See
+  [plans/build-system.md](plans/build-system.md#what-snapshots-get-wrong).
