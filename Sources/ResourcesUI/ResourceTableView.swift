@@ -46,12 +46,14 @@ public struct ResourceTableView: View {
         }
         .onKeyPress(phases: .down) { press in
             // Command shortcuts belong to the menu bar.
-            guard !press.modifiers.contains(.command), let character = press.characters.first else { return .ignored }
+            // With Control held, `characters` is a control code, so the key itself is read.
+            let control = press.modifiers.contains(.control)
+            guard !press.modifiers.contains(.command), let character = control ? press.key.character : press.characters.first else { return .ignored }
             if press.key == .escape, !model.filterText.isEmpty {
                 model.perform(.clearFilter)
                 return .handled
             }
-            guard let action = WindowAction.forKey(character, control: press.modifiers.contains(.control)) else { return .ignored }
+            guard let action = WindowAction.forKey(character, control: control) else { return .ignored }
             model.perform(action)
             return .handled
         }
