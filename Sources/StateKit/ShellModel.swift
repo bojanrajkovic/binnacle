@@ -11,21 +11,21 @@ public final class ShellModel {
     /// The object the shell belongs to: a pod, or a workload or service whose pods it can run in.
     public private(set) var target: ObjectRef?
     public private(set) var pods: [PodInfo] = []
-    /// The pod the shell runs in. Changing it opens a new shell.
+    /// The pod the shell runs in. Changing it opens a new shell, except in a read-only context.
     public var pod: PodInfo.ID? {
         get { chosenPod }
         set {
-            guard newValue != chosenPod else { return }
+            guard newValue != chosenPod, readOnly == nil else { return }
             chosenPod = newValue
             Task { await connect() }
         }
     }
     /// The container the shell runs in. Nil means the pod's first container. Changing it opens a
-    /// new shell.
+    /// new shell, except in a read-only context.
     public var container: String? {
         get { chosenContainer }
         set {
-            guard newValue != chosenContainer else { return }
+            guard newValue != chosenContainer, readOnly == nil else { return }
             chosenContainer = newValue
             Task { await connect() }
         }
@@ -44,6 +44,13 @@ public final class ShellModel {
     public private(set) var problem: String?
     /// Why the shell ended, once it has.
     public private(set) var ended: String?
+    /// Why the context refuses new shells, or nil when it allows them. `WindowModel` sets it.
+    public private(set) var readOnly: String?
+    /// Why the shell stayed open when the context became read-only.
+    private var keptOpen: String?
+    /// The value of `BINNACLE_SHELL` in the open shell's environment, which the foreground probe
+    /// looks for.
+    private var marker = ""
 
     private var cluster: (any ClusterClient)?
 
@@ -78,11 +85,24 @@ public final class ShellModel {
         await connect()
     }
 
-    /// Records why the shell ended. A nil status means the connection closed without sending a
-    /// `Status`.
-    public func end(_ status: ExecStatus?) {
-        connection?.close()
-        connection = nil
+    /// The note that the tab shows above the terminal, or nil.
+    public var note: String? {
+        if let keptOpen { return keptOpen }
+        guard connection == nil, target != nil, problem == nil else { return nil }
+        return ended ?? readOnly
+    }
+
+    /// Whether the tab shows the Reconnect button.
+    public var canReconnect: Bool { connection == nil && ended != nil && readOnly == nil }
+
+    /// Records why the shell with the given connection ID ended. A nil status means the connection
+    /// closed without sending a `Status`. Ignores the call when a newer connection replaced that one
+    /// or Binnacle already closed it.
+    public func end(_ status: ExecStatus?, connection id: Int) {
+        guard id == connectionID, let connection else { return }
+        connection.close()
+        self.connection = nil
+        keptOpen = nil
         ended = switch status {
         case .exited(let code): "The shell exited with code \(code)."
         case .failed(let message): message
@@ -101,21 +121,59 @@ public final class ShellModel {
         chosenContainer = nil
         problem = nil
         ended = nil
+        keptOpen = nil
+    }
+
+    /// Records whether the context refuses new shells. When the context starts refusing them,
+    /// `setReadOnly` closes an open shell that's waiting at its prompt. The shell stays open if
+    /// it's running a command or if the probe fails, so a long job keeps running.
+    public func setReadOnly(_ refusal: String?) async {
+        guard refusal != readOnly else { return }
+        readOnly = refusal
+        keptOpen = nil
+        guard let refusal, connection != nil, let cluster, let pod = activePod, let container = activeContainer else {
+            return
+        }
+        let attempt = attempt
+        let activity = await cluster.shellActivity(pod: pod, container: container, marker: marker)
+        // The shell ended or changed, or the setting changed back, while the probe ran.
+        guard attempt == self.attempt, connection != nil, readOnly == refusal else { return }
+        apply(activity, refusal: refusal)
+    }
+
+    /// Closes an idle shell, or records why the shell stays open.
+    func apply(_ activity: ShellActivity, refusal: String) {
+        switch activity {
+        case .idle:
+            connection?.close()
+            connection = nil
+            ended = "Binnacle closed the shell because \(refusal)"
+        case .busy:
+            keptOpen = "\(refusal) The shell stays open because a command is running."
+        case .unknown:
+            keptOpen = "\(refusal) The shell stays open because Binnacle can't tell whether a command is running."
+        }
     }
 
     private func connect() async {
+        // In a read-only context, `connect` leaves the current shell open and returns without
+        // opening another.
+        guard readOnly == nil else { return }
         connection?.close()
         connection = nil
         ended = nil
+        keptOpen = nil
         attempt += 1
         let attempt = attempt
         guard let cluster, let pod = activePod, let container = activeContainer else { return }
+        let marker = UUID().uuidString
         do {
-            let opened = try await cluster.exec(pod: pod, container: container, command: ExecFrame.shell)
+            let opened = try await cluster.exec(pod: pod, container: container, command: ExecFrame.shell(marker: marker))
             // Close the connection if a later `connect` or `close` ran while `exec` was waiting.
             guard attempt == self.attempt else { return opened.close() }
             problem = nil
             connection = opened
+            self.marker = marker
             connectionID += 1
         } catch {
             guard attempt == self.attempt else { return }

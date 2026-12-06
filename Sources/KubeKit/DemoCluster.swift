@@ -142,6 +142,11 @@ public struct DemoCluster: ClusterClient {
         DemoExecConnection(prompt: "root@\(pod.name):/app# ")
     }
 
+    /// The demo shell echoes keystrokes and prints a new prompt on Return, so it's always idle.
+    public func shellActivity(pod: PodInfo, container: String, marker: String) async -> ShellActivity {
+        .idle
+    }
+
     public func shutdown() async {}
 
     // MARK: - Data

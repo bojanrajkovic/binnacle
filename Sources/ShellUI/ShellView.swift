@@ -43,16 +43,20 @@ public struct ShellView: View {
                     ForEach(model.pods) { pod in Text(pod.name).tag(PodInfo.ID?.some(pod.id)) }
                 }
                 .fixedSize()
+                .disabled(model.readOnly != nil)
             }
             if model.containers.count > 1 {
                 Picker("Container", selection: Binding(get: { model.activeContainer }, set: { model.container = $0 })) {
                     ForEach(model.containers, id: \.self) { name in Text(name).tag(String?.some(name)) }
                 }
                 .fixedSize()
+                .disabled(model.readOnly != nil)
             }
             Spacer()
-            if let ended = model.ended {
-                Text(ended).foregroundStyle(.secondary).lineLimit(1)
+            if let note = model.note {
+                Text(note).foregroundStyle(.secondary).lineLimit(1).help(note)
+            }
+            if model.canReconnect {
                 Button("Reconnect") { Task { await model.reconnect() } }
             }
         }
@@ -70,9 +74,7 @@ public struct ShellView: View {
         attached.state.isSurfaceVisible = isVisible
         terminal = attached
         let status = await attached.run()
-        // A newer connection or a closed page cancelled this task, so skip reporting the end.
-        guard !Task.isCancelled, model.connectionID == id else { return }
-        model.end(status)
+        model.end(status, connection: id)
     }
 }
 

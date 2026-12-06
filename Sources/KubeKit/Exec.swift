@@ -19,8 +19,32 @@ public enum ExecFrame: Sendable, Equatable {
     /// the same exec channels. v5 adds only a close signal, which the client doesn't send.
     public static let subprotocols = ["v5.channel.k8s.io", "v4.channel.k8s.io"]
 
-    /// A command that runs bash if the container has it, and sh otherwise.
-    public static let shell = ["sh", "-c", "command -v bash >/dev/null && exec bash || exec sh"]
+    /// Returns a command that runs bash if the container has it, and sh otherwise. The command
+    /// exports `BINNACLE_SHELL=<marker>`, so ``foregroundProbe(marker:)`` can find the shell.
+    public static func shell(marker: String) -> [String] {
+        ["sh", "-c", "export BINNACLE_SHELL=\(marker); command -v bash >/dev/null && exec bash || exec sh"]
+    }
+
+    /// Returns a command that prints `idle` when the marked shell is waiting at its prompt, and
+    /// `busy` when a command runs in the foreground.
+    ///
+    /// The probe finds the shell in `/proc` by its marker. The shell's children inherit the marker
+    /// too, but only the shell leads its session, so the probe skips any process whose ID differs
+    /// from its session ID. In `/proc/<pid>/stat`, after the command name in parentheses, the
+    /// fields are state, parent, process group, session, terminal, and the terminal's foreground
+    /// process group. The shell is idle when its own process group is in the foreground.
+    public static func foregroundProbe(marker: String) -> [String] {
+        let script = """
+            for d in /proc/[0-9]*; do
+              grep -q "BINNACLE_SHELL=\(marker)" "$d/environ" 2>/dev/null || continue
+              s=$(cat "$d/stat") || continue
+              set -- ${s##*) }
+              [ "${d#/proc/}" = "$4" ] || continue
+              if [ "$3" = "$6" ]; then echo idle; else echo busy; fi
+            done
+            """
+        return ["sh", "-c", script]
+    }
 
     /// Decodes one message. Returns nil for an empty message or for any channel other than 1, 2, or 3.
     public init?(message: Data) {
@@ -53,6 +77,49 @@ public enum ExecFrame: Sendable, Equatable {
             URLQueryItem(name: "stderr", value: "false"),
             URLQueryItem(name: "tty", value: "true"),
         ] + command.map { URLQueryItem(name: "command", value: $0) }
+    }
+}
+
+/// Whether a shell is waiting at its prompt, as ``ExecFrame/foregroundProbe(marker:)`` reports it.
+public enum ShellActivity: Sendable, Equatable {
+    /// The shell waits at its prompt.
+    case idle
+    /// A command runs in the foreground.
+    case busy
+    /// The probe failed, for example because the image lacks `grep` or hides `/proc`.
+    case unknown
+
+    init(output: String) {
+        self = switch output.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "idle": .idle
+        case "busy": .busy
+        default: .unknown
+        }
+    }
+
+    /// Reads the probe's output until the probe reports its exit status, then closes the probe. If
+    /// the probe doesn't finish within `timeout`, the result is `unknown`.
+    public init(reading probe: any ExecConnection, timeout: Duration = .seconds(5)) async {
+        let deadline = Task {
+            try await Task.sleep(for: timeout)
+            probe.close()
+        }
+        defer {
+            deadline.cancel()
+            probe.close()
+        }
+        var output = Data()
+        do {
+            while true {
+                switch try await probe.receive() {
+                case .output(let data): output += data
+                case .status: self.init(output: String(decoding: output, as: UTF8.self)); return
+                case nil: continue
+                }
+            }
+        } catch {
+            self = .unknown
+        }
     }
 }
 

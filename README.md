@@ -18,7 +18,8 @@ details slide in over the table, like a pushed page on iOS.
 - Opens a shell in a container, in a terminal on the detail page.
 - Forwards a pod's or service's port to this Mac.
 - Deletes, restarts, and scales, after a confirmation that names the object and the context.
-  A context marked read-only in Settings refuses all three and won't open a shell.
+  A context marked read-only in Settings refuses all three and won't open a shell. Turning
+  read-only on closes any shell that's waiting at its prompt.
 
 ![The detail page of a crash-looping pod, on its Logs tab](plans/screenshots/pods-logs.png)
 

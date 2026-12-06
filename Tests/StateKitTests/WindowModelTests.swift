@@ -254,14 +254,56 @@ import Testing
         #expect(WindowAction.forKey("s", type: deployments) == .scale)
     }
 
-    @Test func anEndedShellSaysWhy() {
-        let shell = ShellModel()
-        shell.end(.exited(code: 3))
-        #expect(shell.ended == "The shell exited with code 3.")
-        shell.end(.failed("container sidecar is not valid"))
-        #expect(shell.ended == "container sidecar is not valid")
-        shell.end(nil)
-        #expect(shell.ended == "The connection closed.")
+    @Test(arguments: [
+        (ExecStatus?.some(.exited(code: 3)), "The shell exited with code 3."),
+        (.failed("container sidecar is not valid"), "container sidecar is not valid"),
+        (nil, "The connection closed."),
+    ])
+    func anEndedShellSaysWhyAndOffersReconnect(status: ExecStatus?, note: String) async {
+        window.detail = .shell
+        await window.refreshDetail()
+        window.shell.end(status, connection: window.shell.connectionID)
+        #expect(window.shell.connection == nil)
+        #expect(window.shell.note == note)
+        #expect(window.shell.canReconnect)
+    }
+
+    @Test func theEndOfAReplacedConnectionIsIgnored() async {
+        window.detail = .shell
+        await window.refreshDetail()
+        let old = window.shell.connectionID
+        await window.shell.reconnect()
+        window.shell.end(nil, connection: old)
+        #expect(window.shell.connection != nil)
+        #expect(window.shell.note == nil)
+    }
+
+    @Test func turningOnReadOnlyClosesAnIdleShell() async throws {
+        window.detail = .shell
+        await window.refreshDetail()
+        let context = try #require(window.context).name
+        settings.setReadOnly(true, context: context)
+        try await until { window.shell.connection == nil }
+        #expect(window.shell.note == "Binnacle closed the shell because prod-us-east is read-only.")
+        #expect(!window.shell.canReconnect)
+        await window.shell.reconnect()
+        #expect(window.shell.connection == nil)
+        settings.setReadOnly(false, context: context)
+        try await until { window.shell.canReconnect }
+    }
+
+    @Test(arguments: [
+        (ShellActivity.busy, "prod-us-east is read-only. The shell stays open because a command is running."),
+        (.unknown, "prod-us-east is read-only. The shell stays open because Binnacle can't tell whether a command is running."),
+    ])
+    func aShellThatMayBeRunningACommandStaysOpen(activity: ShellActivity, note: String) async {
+        window.detail = .shell
+        await window.refreshDetail()
+        window.shell.apply(activity, refusal: "prod-us-east is read-only.")
+        #expect(window.shell.connection != nil)
+        #expect(window.shell.note == note)
+        window.shell.end(.exited(code: 0), connection: window.shell.connectionID)
+        #expect(window.shell.note == "The shell exited with code 0.")
     }
 
     @Test func steppingThroughRowsKeepsTheTabAndFollowsTheSelection() async throws {
@@ -492,4 +534,12 @@ import Testing
         window.filterText = "-[01]$"
         #expect(window.rows.map(\.name).sorted() == ["webhook-relay-0", "webhook-relay-1"])
     }
+}
+
+/// Waits up to a second for a background task to make the condition true.
+@MainActor private func until(_ condition: () -> Bool) async throws {
+    for _ in 0..<100 where !condition() {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(condition())
 }

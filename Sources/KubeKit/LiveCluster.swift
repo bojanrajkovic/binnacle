@@ -165,7 +165,16 @@ public final class LiveCluster: ClusterClient {
             path: "/api/v1/namespaces/\(pod.namespace)/pods/\(pod.name)/exec",
             query: ExecFrame.query(container: container, command: command),
             protocols: ExecFrame.subprotocols)
-        log.notice("opened a shell in \(pod.name, privacy: .public)/\(container, privacy: .public) in \(pod.namespace, privacy: .public)")
+        log.notice("started \(command.first ?? "", privacy: .public) in \(pod.name, privacy: .public)/\(container, privacy: .public) in \(pod.namespace, privacy: .public)")
         return WebSocketExecConnection(task: task)
+    }
+
+    public func shellActivity(pod: PodInfo, container: String, marker: String) async -> ShellActivity {
+        guard let probe = try? await exec(pod: pod, container: container, command: ExecFrame.foregroundProbe(marker: marker)) else {
+            return .unknown
+        }
+        let activity = await ShellActivity(reading: probe)
+        log.notice("the shell in \(pod.name, privacy: .public)/\(container, privacy: .public) is \(String(describing: activity), privacy: .public)")
+        return activity
     }
 }

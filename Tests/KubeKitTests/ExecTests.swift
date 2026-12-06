@@ -70,3 +70,48 @@ import Testing
         #expect(try await shell.receive() == .output(Data("\r\n$ ".utf8)))
     }
 }
+
+/// A connection that delivers scripted frames, then waits until it's closed.
+private final class ScriptedConnection: ExecConnection {
+    private let frames: AsyncStream<ExecFrame>
+    private let continuation: AsyncStream<ExecFrame>.Continuation
+
+    init(_ scripted: [ExecFrame]) {
+        (frames, continuation) = AsyncStream.makeStream()
+        scripted.forEach { continuation.yield($0) }
+    }
+
+    func send(_ message: Data) async throws {}
+
+    func receive() async throws -> ExecFrame? {
+        for await frame in frames { return frame }
+        throw CancellationError()
+    }
+
+    func close() { continuation.finish() }
+}
+
+@Suite struct ShellActivityTests {
+    @Test func theShellAndProbeCommandsIncludeTheMarker() {
+        #expect(ExecFrame.shell(marker: "m1") == [
+            "sh", "-c", "export BINNACLE_SHELL=m1; command -v bash >/dev/null && exec bash || exec sh",
+        ])
+        #expect(ExecFrame.foregroundProbe(marker: "m1").last?.contains(#"grep -q "BINNACLE_SHELL=m1""#) == true)
+    }
+
+    @Test(arguments: [
+        ("idle\r\n", ShellActivity.idle),
+        ("busy\r\n", .busy),
+        ("", .unknown),
+        ("sh: grep: not found\r\n", .unknown),
+    ])
+    func readsTheProbeOutput(output: String, activity: ShellActivity) async {
+        let probe = ScriptedConnection([.output(Data(output.utf8)), .status(.exited(code: 0))])
+        #expect(await ShellActivity(reading: probe) == activity)
+    }
+
+    @Test func aProbeThatNeverFinishesIsUnknown() async {
+        let probe = ScriptedConnection([])
+        #expect(await ShellActivity(reading: probe, timeout: .milliseconds(50)) == .unknown)
+    }
+}

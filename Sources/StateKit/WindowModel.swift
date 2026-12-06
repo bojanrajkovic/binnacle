@@ -152,6 +152,7 @@ public final class WindowModel {
     private var logsTask: Task<Void, Never>?
     private var metricsPoll: Task<Void, Never>?
     private var countPoll: Task<Void, Never>?
+    private var readOnlyWatch: Task<Void, Never>?
     private let log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "window")
 
     public init(app: AppModel) {
@@ -267,6 +268,7 @@ public final class WindowModel {
             return
         }
 
+        watchReadOnly()
         if let first = pinnedTypes.first ?? types.first {
             await show(.resource(first))
         }
@@ -283,6 +285,7 @@ public final class WindowModel {
         scheduledReload = nil
         metricsPoll?.cancel()
         countPoll?.cancel()
+        readOnlyWatch?.cancel()
         logsTask?.cancel()
         logs.close()
         shell.close()
@@ -390,6 +393,19 @@ public final class WindowModel {
             while !Task.isCancelled {
                 await self?.refreshCounts()
                 try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    /// Passes the context's read-only setting to the shell now and each time it changes, until the
+    /// window disconnects.
+    private func watchReadOnly() {
+        readOnlyWatch?.cancel()
+        let refusals = Observations { [weak self] in self?.readOnlyRefusal }
+        readOnlyWatch = Task { [weak self] in
+            for await refusal in refusals {
+                guard let self else { return }
+                await shell.setReadOnly(refusal)
             }
         }
     }

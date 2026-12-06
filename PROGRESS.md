@@ -33,7 +33,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
   regular-expression filter, wrap, timestamps, copy, save. The buffer keeps about the latest
   50,000 lines.
 - A shell in a container (`s` on a pod). It runs bash when the image has it, and sh otherwise. The
-  shell keeps running on other tabs and ends when the page closes. Read-only contexts refuse it.
+  shell keeps running on other tabs and ends when the page closes. Read-only contexts refuse new
+  shells. Turning read-only on closes a shell that's waiting at its prompt. A shell that's
+  running a command stays open.
 - Delete, restart, and scale, each after a confirmation that names the object, namespace, and
   context. Deleting a pod makes its Deployment replace it. Deleting a Deployment also removes its
   ReplicaSets and pods. Restart rolls out new pods for Deployments and StatefulSets.
@@ -50,13 +52,16 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
 50 API groups, descriptions, YAML, events, logs, and the usage columns. Changes and port-forwards
 have been run against a `kind` v1.37 cluster through `WindowModel` and `ForwardStore`, the calls
 the confirmation dialog and the Port-Forward sheet make, and checked with `kubectl` and `curl`.
+The exec connection has been run against a `kind` v1.37 cluster with a Debian image (bash) and a
+BusyBox image (sh). Those runs checked the prompt, a resize, an exit code, and the foreground
+probe's `idle` and `busy` output.
 
 ## Built, not yet run against a cluster
 
 - The Port-Forwards screen with real forwards. It has shown only demo data.
-- The Shell tab. It has run only against the demo shell, so the exec WebSocket framing is
-  untested against a real API server. Nobody has typed into it by hand yet. While the terminal
-  has focus, Esc goes to the shell, so use ⌘[ or Back to leave the page.
+- The Shell tab in the app. The exec connection behind it has been run against a cluster, but
+  nobody has typed into the tab by hand yet. While the terminal has focus, Esc goes to the shell, so use
+  ⌘[ or Back to leave the page.
 - Credential plugins (`exec` in the kubeconfig). swiftkube runs them, but none of the
   contexts tested uses one.
 

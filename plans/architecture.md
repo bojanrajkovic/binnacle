@@ -185,8 +185,14 @@ falls back to `v4`. The first byte of every frame is a channel:
 | 4 | to the pod | The terminal size, as `{"Width":80,"Height":24}` |
 
 `ExecFrame` encodes and decodes the frames, and `ExecStatus` reads the `Status`. The command is
-`sh -c "command -v bash >/dev/null && exec bash || exec sh"`, so the shell is bash when the image has
-it and sh otherwise.
+`sh -c "export BINNACLE_SHELL=<marker>; command -v bash >/dev/null && exec bash || exec sh"`, so
+the shell is bash when the image has it and sh otherwise. The marker is a new UUID for each
+connection.
+
+Each argument of the command is a query item, so shell syntax ends up in the query. `Transport`
+escapes every query character except letters, digits, and `-._~`, because the API server's Go
+HTTP library reads an unescaped `+` as a space and rejects any query that contains an unescaped
+`;`.
 
 ```mermaid
 sequenceDiagram
@@ -208,8 +214,22 @@ through one `AsyncStream` to keep them in order. `ShellView` creates a new termi
 connection, because the view reads the light or dark theme only when it appears.
 
 The shell keeps running while the page shows another tab, and ends when the page closes or the
-selection moves to another object. A read-only context refuses the shell, since a shell can
+selection moves to another object. A read-only context refuses new shells, since a shell can
 change anything in the container. When the shell exits, the tab says why and offers Reconnect.
+
+When read-only turns on while a shell is open, `ShellModel` runs a second exec,
+`ExecFrame.foregroundProbe`, in the same container. The probe finds the shell in `/proc` by its marker and compares the shell's
+process group with the terminal's foreground process group:
+
+| Answer | Meaning | What happens |
+| --- | --- | --- |
+| `idle` | The groups match, so the shell waits at its prompt. | The shell closes. |
+| `busy` | A command such as `vim` or a build runs in the foreground. | The shell stays open. |
+| anything else | The image lacks `grep` or hides `/proc`, or the probe didn't finish within 5 seconds. | The shell stays open. |
+
+A shell that stays open runs until it exits or the page closes. While the context is read-only,
+the tab hides Reconnect and disables the pod and container pickers.
+`WindowModel` watches the setting with `Observations` and passes it to `ShellModel.setReadOnly`.
 
 ## A window
 
