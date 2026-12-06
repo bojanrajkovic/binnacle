@@ -62,7 +62,14 @@ public final class WindowModel {
     public private(set) var namespace: NamespaceChoice = .all
 
     public private(set) var destination: Destination?
+    /// The table on screen: the server's table, plus usage columns for Pods and Nodes when the
+    /// cluster serves metrics.
     public private(set) var table: ResourceTable = .empty
+    /// The table as the server sent it. Kept apart from the usage, so a watch reload and a
+    /// metrics poll each replace only their own part.
+    private var listed: ResourceTable = .empty { didSet { mergeUsage() } }
+    /// The latest metrics, or nil when the type isn't measured or the metrics API failed.
+    private var usage: [String: ComputeAmounts]? { didSet { mergeUsage() } }
     public private(set) var isLoading = false
     public private(set) var tableProblem: String?
     public private(set) var lastUpdated: Date?
@@ -110,6 +117,7 @@ public final class WindowModel {
     private var inspectorLoad = 0
     private var inspectorTask: Task<Void, Never>?
     private var logsTask: Task<Void, Never>?
+    private var metricsPoll: Task<Void, Never>?
     private let log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "window")
 
     public init(app: AppModel) {
@@ -203,12 +211,14 @@ public final class WindowModel {
         watch?.cancel()
         scheduledReload?.cancel()
         scheduledReload = nil
+        metricsPoll?.cancel()
         logsTask?.cancel()
         logs.close()
         cluster = nil
         types = []
         namespaces = []
-        table = .empty
+        listed = .empty
+        usage = nil
         destination = nil
         selection = nil
         connection = .idle
@@ -219,11 +229,13 @@ public final class WindowModel {
     public func show(_ destination: Destination) async {
         guard destination != self.destination else { return }
         self.destination = destination
-        table = .empty
+        listed = .empty
+        usage = nil
         tableProblem = nil
         selection = nil
         sort = nil
         watch?.cancel()
+        metricsPoll?.cancel()
         guard case .resource(let type) = destination, let cluster else { return }
 
         await reload()
@@ -236,6 +248,51 @@ public final class WindowModel {
         watch?.cancel()
         watch = Task { [weak self] in
             for await _ in stream { self?.scheduleReload() }
+        }
+        await startMetricsPoll(for: type, cluster: cluster)
+    }
+
+    /// Whether the cluster serves the metrics API, from discovery.
+    public var servesMetrics: Bool {
+        types.contains { $0.group == Metrics.group }
+    }
+
+    /// Fetches usage for a Pods or Nodes table now, then every 15 seconds until the window shows
+    /// something else. A failed fetch hides the usage columns until a fetch succeeds.
+    private func startMetricsPoll(for type: ResourceType, cluster: any ClusterClient) async {
+        guard let kind = MeteredKind(type), servesMetrics else { return }
+        let namespace = namespace.name
+        let destination = destination
+
+        func fetch() async -> [String: ComputeAmounts]? {
+            do {
+                return try await cluster.usage(of: kind, namespace: namespace)
+            } catch {
+                log.notice("metrics for \(kind.resource, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+        }
+
+        let first = await fetch()
+        guard destination == self.destination else { return }
+        usage = first
+        metricsPoll?.cancel()
+        metricsPoll = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(15))
+                guard !Task.isCancelled else { return }
+                let fresh = await fetch()
+                guard !Task.isCancelled else { return }
+                self?.usage = fresh
+            }
+        }
+    }
+
+    private func mergeUsage() {
+        if let usage, let kind = currentType.flatMap(MeteredKind.init) {
+            table = listed.adding(usage: usage, for: kind)
+        } else {
+            table = listed
         }
     }
 
@@ -258,7 +315,7 @@ public final class WindowModel {
             // A newer load covers a later type, namespace, or label selector.
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
-            if fresh != table { table = fresh }
+            if fresh != listed { listed = fresh }
             tableProblem = nil
             lastUpdated = .now
             if let selection, !fresh.rows.contains(where: { $0.id == selection }) { self.selection = rows.first?.id }

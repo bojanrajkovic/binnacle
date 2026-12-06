@@ -10,6 +10,7 @@ actions of [k9s](https://k9scli.io) in a native window, with a sidebar, an inspe
 - Lists every resource type the cluster serves, custom resources included, with the columns
   `kubectl get` prints.
 - Filters the table as you type, and sorts by any column.
+- Shows CPU and memory use on Pods and Nodes, like k9s, when the cluster runs metrics-server.
 - Shows an object's description, YAML, and events in the inspector.
 - Follows logs in a pane under the table, from one pod or every pod of a workload, with a
   regular-expression filter. The pane follows the selected row.

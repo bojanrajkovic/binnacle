@@ -34,6 +34,8 @@ public struct DemoCluster: ClusterClient {
         ResourceType(group: "networking.k8s.io", version: "v1", resource: "networkpolicies", kind: "NetworkPolicy", namespaced: true, shortNames: ["netpol"]),
         ResourceType(group: "cert-manager.io", version: "v1", resource: "certificates", kind: "Certificate", namespaced: true, shortNames: ["cert"]),
         ResourceType(group: "cert-manager.io", version: "v1", resource: "issuers", kind: "Issuer", namespaced: true),
+        ResourceType(group: "metrics.k8s.io", version: "v1beta1", resource: "nodes", kind: "NodeMetrics", namespaced: false, verbs: ["get", "list"]),
+        ResourceType(group: "metrics.k8s.io", version: "v1beta1", resource: "pods", kind: "PodMetrics", namespaced: true, verbs: ["get", "list"]),
     ]
 
     /// The pod the screenshots select.
@@ -51,8 +53,17 @@ public struct DemoCluster: ClusterClient {
                 ResourceTable.Row(
                     id: "\(type.resource)-\(index)", name: cells[0], namespace: type.namespaced ? "payments" : nil,
                     created: Self.created(age: cells.last ?? ""),
-                    cells: cells.map { cell in Double(cell).map(ResourceTable.Cell.number) ?? .text(cell) })
+                    cells: cells.map { cell in Double(cell).map(ResourceTable.Cell.number) ?? .text(cell) },
+                    allotment: MeteredKind(type).flatMap { Self.allotment(of: cells[0], kind: $0) })
             })
+    }
+
+    public func usage(of kind: MeteredKind, namespace: String?) async throws -> [String: ComputeAmounts] {
+        var usage: [String: ComputeAmounts] = [:]
+        for (name, used) in Self.used where (kind == .node) == name.hasPrefix("ip-") {
+            usage[ResourceTable.Row.metricsKey(namespace: kind == .pod ? "payments" : nil, name: name)] = Self.amounts(used.cpu, used.memory)
+        }
+        return usage
     }
 
     public func changes(_ type: ResourceType, namespace: String?) -> AsyncStream<Void> {
@@ -109,6 +120,41 @@ public struct DemoCluster: ClusterClient {
     public func shutdown() async {}
 
     // MARK: - Data
+
+    /// Requests and limits in millicores and MiB, for pods whose name starts with the prefix.
+    static let podResources: [(prefix: String, requests: (cpu: Int?, memory: Int?), limits: (cpu: Int?, memory: Int?))] = [
+        ("checkout-api", (350, 448), (1200, 1152)),
+        ("checkout-worker", (200, 256), (500, 512)),
+        ("checkout-migrate", (100, 128), (500, 256)),
+        ("checkout-cache", (100, 512), (nil, 1024)),
+        ("ledger", (1000, 2048), (nil, nil)),
+        ("webhook-relay", (50, 64), (200, 128)),
+    ]
+
+    /// Current use in millicores and MiB. Pods that aren't running have none.
+    static let used: [String: (cpu: Int, memory: Int)] = [
+        "checkout-api-7d9f8b6c4-m8wzn": (250, 311), "checkout-api-7d9f8b6c4-q4tjr": (4, 38), "checkout-api-7d9f8b6c4-x2kqp": (231, 296),
+        "checkout-worker-5c6d7f9b8-hn2vd": (462, 489), "checkout-worker-5c6d7f9b8-zk7pl": (118, 204),
+        "checkout-cache-0": (41, 640), "checkout-cache-1": (37, 598), "ledger-0": (1210, 2048), "ledger-1": (186, 1350),
+        "webhook-relay-0": (12, 41), "webhook-relay-1": (9, 39),
+        "ip-10-0-1-42": (1835, 6144), "ip-10-0-2-8": (2410, 9830), "ip-10-0-3-17": (620, 3100),
+    ]
+
+    static func allotment(of name: String, kind: MeteredKind) -> Allotment? {
+        switch kind {
+        case .node:
+            return .node(allocatable: amounts(4000, 16384))
+        case .pod:
+            guard let resources = podResources.first(where: { name.hasPrefix($0.prefix) }) else { return nil }
+            return .pod(
+                requests: amounts(resources.requests.cpu, resources.requests.memory),
+                limits: amounts(resources.limits.cpu, resources.limits.memory))
+        }
+    }
+
+    static func amounts(_ millicores: Int?, _ mebibytes: Int?) -> ComputeAmounts {
+        ComputeAmounts(cpu: millicores.map { Double($0) / 1000 }, memory: mebibytes.map { Double($0) * 0x1p20 })
+    }
 
     /// Turns an age such as `41m` or `6d` into a creation date, so the Age column sorts.
     static func created(age: String) -> Date? {

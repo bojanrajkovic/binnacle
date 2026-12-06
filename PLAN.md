@@ -32,6 +32,5 @@ k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) says what works
 
 - A shell in a container (`exec`).
 - Editing YAML and applying it.
-- CPU and memory columns from the metrics API.
 - Helm releases.
 - iPadOS and iOS.

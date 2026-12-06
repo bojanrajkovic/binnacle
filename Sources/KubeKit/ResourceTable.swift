@@ -25,26 +25,41 @@ public struct ResourceTable: Sendable, Equatable {
         public let created: Date?
         /// One value per column, in column order.
         public let cells: [Cell]
+        /// A pod's requests and limits or a node's allocatable resources. Present only when the
+        /// table was asked for whole objects.
+        public let allotment: Allotment?
 
-        public init(id: String, name: String, namespace: String?, created: Date?, cells: [Cell]) {
+        public init(id: String, name: String, namespace: String?, created: Date?, cells: [Cell], allotment: Allotment? = nil) {
             self.id = id
             self.name = name
             self.namespace = namespace
             self.created = created
             self.cells = cells
+            self.allotment = allotment
         }
     }
 
     public enum Cell: Sendable, Hashable {
         case text(String)
         case number(Double)
+        /// A number shown with its unit, such as `250m` or `83%`. It sorts by the number.
+        case measured(Double, String)
         case empty
 
         public var text: String {
             switch self {
             case .text(let value): value
             case .number(let value): value == value.rounded() ? String(Int(value)) : String(value)
+            case .measured(_, let text): text
             case .empty: ""
+            }
+        }
+
+        /// The value to sort by, for cells that hold a number.
+        public var value: Double? {
+            switch self {
+            case .number(let value), .measured(let value, _): value
+            case .text, .empty: nil
             }
         }
     }
@@ -74,7 +89,8 @@ public struct ResourceTable: Sendable, Equatable {
                 name: name,
                 namespace: metadata?.namespace,
                 created: metadata?.creationTimestamp.flatMap { try? Date($0, strategy: .iso8601) },
-                cells: row.cells)
+                cells: row.cells,
+                allotment: row.object?.allotment)
         }
     }
 
@@ -91,8 +107,44 @@ public struct ResourceTable: Sendable, Equatable {
             let cells: [Cell]
             let object: Object?
         }
+        /// The row's object. With `includeObject=Object` it is the whole object, and a Pod's or
+        /// Node's resources are read from it. Otherwise it is metadata only.
         struct Object: Decodable {
             let metadata: Metadata?
+            let allotment: Allotment?
+
+            struct Spec: Decodable {
+                struct Container: Decodable {
+                    struct Resources: Decodable {
+                        let requests: [String: String]?
+                        let limits: [String: String]?
+                    }
+                    let resources: Resources?
+                }
+                let containers: [Container]
+            }
+            struct Status: Decodable {
+                let allocatable: [String: String]
+            }
+
+            enum CodingKeys: CodingKey { case kind, metadata, spec, status }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                metadata = try container.decodeIfPresent(Metadata.self, forKey: .metadata)
+                // Other kinds' spec and status have other shapes, so only Pods and Nodes are read.
+                switch try container.decodeIfPresent(String.self, forKey: .kind) {
+                case "Pod":
+                    let containers = (try? container.decode(Spec.self, forKey: .spec))?.containers ?? []
+                    allotment = .pod(containers: containers.map {
+                        (ComputeAmounts($0.resources?.requests), ComputeAmounts($0.resources?.limits))
+                    })
+                case "Node":
+                    allotment = (try? container.decode(Status.self, forKey: .status)).map { .node(allocatable: ComputeAmounts($0.allocatable)) }
+                default:
+                    allotment = nil
+                }
+            }
         }
         struct Metadata: Decodable {
             let name: String?
@@ -160,10 +212,11 @@ extension ResourceTable {
                 // A younger object has a later creation time and a smaller age.
                 return leftDate > rightDate ? .orderedAscending : .orderedDescending
             }
-            switch (left.cells[safe: index] ?? .empty, right.cells[safe: index] ?? .empty) {
-            case (.number(let leftValue), .number(let rightValue)) where leftValue != rightValue:
+            let (leftCell, rightCell) = (left.cells[safe: index] ?? .empty, right.cells[safe: index] ?? .empty)
+            switch (leftCell.value, rightCell.value) {
+            case (let leftValue?, let rightValue?) where leftValue != rightValue:
                 return leftValue < rightValue ? .orderedAscending : .orderedDescending
-            case (let leftCell, let rightCell):
+            default:
                 return leftCell.text.localizedStandardCompare(rightCell.text)
             }
         }

@@ -15,6 +15,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
   `-l <selector>` sends a label selector to the server. Sort by any column.
 - The command field (`:` or `⌘K`): resource names and short names, `ns <name>`, `ctx <name>`,
   `pf`, with completions.
+- CPU and memory use on Pods and Nodes when the cluster runs metrics-server, refreshed every 15
+  seconds. Pods also show each as a percentage of their requests and limits, and Nodes as a
+  percentage of what they can allocate.
 - The inspector: Describe, YAML with managed fields removed, and Events.
 - The logs pane under the table follows the selected row. Its height can be dragged and is
   remembered.
@@ -28,7 +31,7 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - Demo data (`BINNACLE_DEMO=1`) and offscreen snapshots (`BINNACLE_SNAPSHOT_DIR`).
 
 Reading has been run against a k3s v1.37 cluster with both credential kinds: tables, discovery of
-50 API groups, descriptions, YAML, events, and logs.
+50 API groups, descriptions, YAML, events, logs, and CPU and memory use.
 
 ## Built, not yet run against a cluster
 
@@ -43,12 +46,14 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
 
 - A test suite that runs against a `kind` cluster.
 - A release workflow. `make dist` exists and has not been run.
-- CPU and memory columns, a container shell, YAML editing, Helm, iPadOS and iOS.
+- A container shell, YAML editing, Helm, iPadOS and iOS.
   [PLAN.md](PLAN.md#later) lists them.
 
 ## Known problems
 
 - The Name column truncates in a narrow window even when other columns have room to give.
+- With the inspector open, the Pods table is wider than its pane, because of the six usage
+  columns. It scrolls sideways. Columns can't be hidden yet.
 - The inspector header takes its status from the table's Status column, which for some custom
   resources is a long message.
 - Dark-mode snapshots draw some labels too dark. See

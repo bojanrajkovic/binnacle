@@ -192,6 +192,24 @@ import Testing
         #expect(window.logs.target == nil)
     }
 
+    @Test func podsShowUsageFromTheMetricsAPI() throws {
+        #expect(window.columns.map(\.name) == ["Name", "Ready", "Status", "Restarts", "Node", "CPU", "MEM", "%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L", "Age"])
+        let ledger = try #require(window.rows.first { $0.name == "ledger-0" })
+        #expect(ledger.cells[5...10].map(\.text) == ["1210m", "2048Mi", "121%", "", "100%", ""])
+    }
+
+    @Test func usageSurvivesATableReload() async {
+        await window.reload()
+        #expect(window.columns.contains { $0.name == "CPU" })
+    }
+
+    @Test func onlyPodsAndNodesShowUsage() async {
+        await window.run(command: "nodes")
+        #expect(window.columns.map(\.name).contains("%CPU"))
+        await window.run(command: "deploy")
+        #expect(!window.columns.contains { $0.name == "CPU" })
+    }
+
     @Test func settingsPersist() throws {
         let suite = "binnacle-tests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

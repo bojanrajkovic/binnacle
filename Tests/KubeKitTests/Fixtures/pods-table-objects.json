@@ -1,0 +1,54 @@
+{
+  "kind": "Table",
+  "apiVersion": "meta.k8s.io/v1",
+  "metadata": { "resourceVersion": "48233" },
+  "columnDefinitions": [
+    { "name": "Name", "type": "string", "format": "name", "priority": 0 },
+    { "name": "Ready", "type": "string", "format": "", "priority": 0 },
+    { "name": "Status", "type": "string", "format": "", "priority": 0 },
+    { "name": "Restarts", "type": "integer", "format": "", "priority": 0 },
+    { "name": "Age", "type": "string", "format": "", "priority": 0 },
+    { "name": "IP", "type": "string", "format": "", "priority": 1 }
+  ],
+  "rows": [
+    {
+      "cells": ["checkout-api-7d9f8b6c4-m8wzn", "2/2", "Running", 0, "6d", "10.244.1.14"],
+      "object": {
+        "kind": "Pod",
+        "apiVersion": "v1",
+        "metadata": { "name": "checkout-api-7d9f8b6c4-m8wzn", "namespace": "payments", "uid": "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a01", "creationTimestamp": "2026-03-08T09:15:02Z" },
+        "spec": {
+          "containers": [
+            { "name": "api", "image": "registry.example.com/checkout-api:4f1c2ab", "resources": { "requests": { "cpu": "250m", "memory": "384Mi" }, "limits": { "cpu": "1", "memory": "1Gi" } } },
+            { "name": "envoy", "image": "envoyproxy/envoy:v1.34.1", "resources": { "requests": { "cpu": "100m", "memory": "64Mi" }, "limits": { "cpu": "200m", "memory": "128Mi" } } }
+          ]
+        },
+        "status": { "phase": "Running" }
+      }
+    },
+    {
+      "cells": ["ledger-0", "1/1", "Running", 0, "33d", "10.244.1.20"],
+      "object": {
+        "kind": "Pod",
+        "apiVersion": "v1",
+        "metadata": { "name": "ledger-0", "namespace": "payments", "uid": "6b0d1f7a-0a5e-4c83-a2c4-d2f1e0b7c311", "creationTimestamp": "2026-02-10T11:02:44Z" },
+        "spec": {
+          "containers": [
+            { "name": "postgres", "image": "postgres:17.4", "resources": { "requests": { "cpu": "1", "memory": "2Gi" } } }
+          ]
+        },
+        "status": { "phase": "Running" }
+      }
+    },
+    {
+      "cells": ["webhook-relay-3", "0/1", "Pending", 0, "3m", null],
+      "object": {
+        "kind": "Pod",
+        "apiVersion": "v1",
+        "metadata": { "name": "webhook-relay-3", "namespace": "payments", "uid": "a9e7c1d2-3f4b-4e5a-8c6d-7e8f9a0b1c2d", "creationTimestamp": "2026-03-14T14:16:02Z" },
+        "spec": { "containers": [{ "name": "relay", "image": "registry.example.com/webhook-relay:2.9.0", "resources": {} }] },
+        "status": { "phase": "Pending" }
+      }
+    }
+  ]
+}

@@ -54,9 +54,15 @@ public final class LiveCluster: ClusterClient {
     }
 
     public func table(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable {
-        let query = labelSelector.map { [URLQueryItem(name: "labelSelector", value: $0)] } ?? []
+        var query = labelSelector.map { [URLQueryItem(name: "labelSelector", value: $0)] } ?? []
+        // Whole objects carry the requests, limits, and allocatable that usage percentages need.
+        if MeteredKind(type) != nil { query.append(URLQueryItem(name: "includeObject", value: "Object")) }
         let data = try await transport.get(path: type.path(namespace: namespace), query: query, accept: ResourceTable.acceptHeader)
         return try ResourceTable(json: data)
+    }
+
+    public func usage(of kind: MeteredKind, namespace: String?) async throws -> [String: ComputeAmounts] {
+        try Metrics.usage(json: try await transport.get(path: Metrics.path(for: kind, namespace: namespace)))
     }
 
     public func changes(_ type: ResourceType, namespace: String?) -> AsyncStream<Void> {

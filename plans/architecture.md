@@ -87,6 +87,32 @@ that something changed, and fetches the table again. It waits 400 ms first, and 
 arrive during the wait share one fetch. A rollout that touches fifty pods causes a few fetches,
 not fifty.
 
+### CPU and memory
+
+When discovery lists the `metrics.k8s.io` group, the Pods and Nodes tables get usage columns
+before Age, as in k9s:
+
+| Table | Columns |
+| --- | --- |
+| Pods | CPU, MEM, %CPU/R, %CPU/L, %MEM/R, %MEM/L |
+| Nodes | CPU, MEM, %CPU, %MEM |
+
+The percentages need each pod's requests and limits, or each node's allocatable resources. The
+Pods and Nodes table requests add `includeObject=Object`, so every row arrives with its whole
+object, and `ResourceTable` reads an `Allotment` from it. A pod's requests are the sum of its
+containers' requests. A pod has a limit only when every container sets one, because a container
+without a limit can use the whole node.
+
+`Metrics` reads the metrics API's pod and node lists, and `Quantity` parses values such as `250m`
+and `512Mi`. `ResourceTable.adding(usage:for:)` inserts the columns. A cell is empty when the
+pod has no metrics yet or nothing to take a percentage of. Usage cells are `Cell.measured`: they
+show `250m` or `83%` and sort by the number.
+
+`WindowModel` keeps the server's table and the latest usage apart and merges them into `table`.
+A watch reload replaces only the server's table and a metrics poll only the usage, so neither
+erases the other. It fetches usage when the table opens and every 15 seconds after that. A
+failed fetch hides the columns until the next one succeeds.
+
 ### Logs
 
 `LogsModel` reads one pod, or every pod of a workload merged. `podSelector(for:)` finds a
@@ -141,5 +167,5 @@ answer never replaces a newer one.
 
 Tests never contact a cluster. `KubeKitTests` decodes recorded API responses from
 `Tests/KubeKitTests/Fixtures` and covers table decoding, sorting, filtering, health, the resource
-catalog, command parsing, log parsing, and port-forward framing. `StateKitTests` drives a
+catalog, command parsing, log parsing, quantities and usage columns, and port-forward framing. `StateKitTests` drives a
 `WindowModel` against `DemoCluster`.

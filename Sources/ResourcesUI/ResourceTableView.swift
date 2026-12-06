@@ -27,7 +27,7 @@ public struct ResourceTableView: View {
             TableColumnForEach(model.columns) { column in
                 let index = table.index(ofColumn: column.name) ?? 0
                 TableColumn(column.name, sortUsing: ColumnComparator(column: column.name)) { row in
-                    cell(row, index: index, isStatus: statusColumns.contains(index), table: table)
+                    cell(row, column: column, index: index, isStatus: statusColumns.contains(index), table: table)
                 }
                 // Every column has a maximum. Without one, the table gives each column an equal
                 // share, which cuts names short while a two-digit count sits in a wide column.
@@ -77,10 +77,21 @@ public struct ResourceTableView: View {
         return min(CGFloat(characters) * 8 + 18, index == 0 ? 420 : 260)
     }
 
+    /// Usage columns whose percentage nears a ceiling: a pod's limit, or what a node can allocate.
+    private static let ceilingColumns: Set<String> = ["%CPU/L", "%MEM/L", "%CPU", "%MEM"]
+
     @ViewBuilder
-    private func cell(_ row: ResourceTable.Row, index: Int, isStatus: Bool, table: ResourceTable) -> some View {
+    private func cell(_ row: ResourceTable.Row, column: ResourceTable.Column, index: Int, isStatus: Bool, table: ResourceTable) -> some View {
         let text = row.cells[safe: index]?.text ?? ""
-        if isStatus {
+        if case .measured(let value, _)? = row.cells[safe: index] {
+            // Usage is right-aligned so the digits line up, and turns orange from 90% of a ceiling.
+            let nearCeiling = Self.ceilingColumns.contains(column.name) && value >= 90
+            Text(text)
+                .font(Theme.data)
+                .foregroundStyle(nearCeiling ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        } else if isStatus {
             let health = Health(row: row, in: table)
             Text(text)
                 .font(Theme.data)
