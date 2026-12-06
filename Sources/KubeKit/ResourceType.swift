@@ -44,8 +44,11 @@ public struct ResourceType: Identifiable, Hashable, Sendable {
         }
         guard let last = words.popLast() else { return resource }
         let plural: String
-        if last.hasSuffix("s") || last.hasSuffix("x") || last.hasSuffix("ch") {
+        if ["ss", "us", "x", "ch"].contains(where: last.hasSuffix) {
             plural = last + "es"
+        } else if last.hasSuffix("s") {
+            // Already plural, as in Endpoints.
+            plural = last
         } else if last.hasSuffix("y"), let before = last.dropLast().last, !"aeiou".contains(before) {
             plural = last.dropLast() + "ies"
         } else {

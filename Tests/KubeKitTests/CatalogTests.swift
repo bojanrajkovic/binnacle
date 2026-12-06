@@ -47,7 +47,7 @@ import Testing
         #expect(nodes.path(namespace: "payments", name: "n1") == "/api/v1/nodes/n1")
     }
 
-    @Test(arguments: [("Pod", "Pods"), ("StatefulSet", "Stateful Sets"), ("NetworkPolicy", "Network Policies"), ("Ingress", "Ingresses"), ("HorizontalPodAutoscaler", "Horizontal Pod Autoscalers"), ("Gateway", "Gateways")])
+    @Test(arguments: [("Pod", "Pods"), ("StatefulSet", "Stateful Sets"), ("NetworkPolicy", "Network Policies"), ("Ingress", "Ingresses"), ("HorizontalPodAutoscaler", "Horizontal Pod Autoscalers"), ("Gateway", "Gateways"), ("Endpoints", "Endpoints"), ("ComponentStatus", "Component Statuses")])
     func titlesArePluralWords(kind: String, title: String) {
         #expect(ResourceType(group: "", version: "v1", resource: "x", kind: kind, namespaced: true).title == title)
     }
