@@ -1,27 +1,63 @@
 import Foundation
 import OSLog
+import Synchronization
 import SwiftkubeClient
 import SwiftkubeModel
 
 /// A connection to one API server.
 ///
-/// swiftkube loads the kubeconfig, runs exec plugins, performs discovery, and holds the watch
-/// connections with their reconnects. ``Transport`` sends everything swiftkube has no call for:
-/// tables, patches, log streams, and the port-forward WebSocket.
+/// swiftkube loads the kubeconfig and performs discovery. ``Transport`` sends everything else:
+/// tables, watches, patches, log streams, and the port-forward and exec WebSockets.
+///
+/// For a user with an exec plugin, ``Credentials`` runs the plugin. swiftkube's client takes a
+/// fixed token, so ``kubeClient()`` replaces the client when the token changes.
 public final class LiveCluster: ClusterClient {
     public let context: ContextInfo
-    private let client: KubernetesClient
+    private let kubeconfig: Kubeconfig
+    private let credentials: Credentials?
+    private let current: Mutex<CurrentClient>
     private let transport: Transport
     private let log: Logger
 
-    /// Connects to a context. This runs the context's exec plugin when it has one, which can take
-    /// seconds, so call it off the main actor.
-    public init(kubeconfig: Kubeconfig, context: ContextInfo) throws {
-        let config = try kubeconfig.clientConfig(context: context.name)
+    /// swiftkube's client and the credential it was built with.
+    private struct CurrentClient {
+        var client: KubernetesClient
+        var credential: ExecCredential?
+    }
+
+    /// Connects to a context. For a user with an exec plugin, this runs the plugin, which can take
+    /// seconds or wait for a sign-in in the browser.
+    public init(kubeconfig: Kubeconfig, context: ContextInfo) async throws {
+        let credentials = kubeconfig.plugin(context: context.name).map { Credentials(plugin: $0) }
+        let credential = try await credentials?.current()
+        let config = try kubeconfig.clientConfig(context: context.name, credential: credential)
         self.context = context
-        client = KubernetesClient(config: config)
-        transport = try Transport(config: config)
+        self.kubeconfig = kubeconfig
+        self.credentials = credentials
+        current = Mutex(CurrentClient(client: KubernetesClient(config: config), credential: credential))
+        transport = try Transport(config: config, credentials: credentials)
         log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "cluster.\(context.name)")
+    }
+
+    /// Returns swiftkube's client for the current credential. If the exec plugin has printed a new
+    /// credential since the client was built, this builds a new client and shuts the old one down.
+    private func kubeClient() async throws -> KubernetesClient {
+        guard let credentials else { return current.withLock(\.client) }
+        let credential = try await credentials.current()
+        if let client = current.withLock({ $0.credential == credential ? $0.client : nil }) { return client }
+        let config = try kubeconfig.clientConfig(context: context.name, credential: credential)
+        let (client, replaced): (KubernetesClient, KubernetesClient?) = current.withLock { current in
+            // Another caller replaced the client while this one built its config.
+            if current.credential == credential { return (current.client, nil) }
+            let replaced = current.client
+            current = CurrentClient(client: KubernetesClient(config: config), credential: credential)
+            return (current.client, replaced)
+        }
+        if let replaced {
+            log.notice("the credential plugin printed a new credential")
+            Task { try? await replaced.shutdown() }
+        }
+        return client
     }
 
     /// Closes the connections. A cluster that is dropped without this call crashes: the HTTP
@@ -29,7 +65,7 @@ public final class LiveCluster: ClusterClient {
     public func shutdown() async {
         transport.invalidate()
         do {
-            try await client.shutdown()
+            try await current.withLock(\.client).shutdown()
         } catch {
             log.error("shutdown failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -40,7 +76,7 @@ public final class LiveCluster: ClusterClient {
     }
 
     public func resourceTypes() async throws -> [ResourceType] {
-        let lists = try await client.discoveryClient.serverResources()
+        let lists = try await kubeClient().discoveryClient.serverResources()
         return ResourceType.catalog(from: lists.map { list in
             (list.groupVersion, list.resources.map {
                 DiscoveredResource(name: $0.name, kind: $0.kind, namespaced: $0.namespaced, shortNames: $0.shortNames ?? [], verbs: $0.verbs)
@@ -67,25 +103,20 @@ public final class LiveCluster: ClusterClient {
     }
 
     public func changes(_ type: ResourceType, namespace: String?) -> AsyncStream<Void> {
-        let gvr = GroupVersionResource(group: type.group, version: type.version, resource: type.resource)
-        let selector: NamespaceSelector = type.namespaced ? namespace.map(NamespaceSelector.namespace) ?? .allNamespaces : .allNamespaces
+        let path = type.path(namespace: namespace)
         let watchable = type.verbs.contains("watch")
-        let client = client
+        let transport = transport
         let log = log
 
         return AsyncStream { continuation in
             let task = Task {
                 while !Task.isCancelled {
                     if watchable {
+                        // A watch response has one JSON event per line. swiftkube's watch ends its
+                        // stream whenever a network read stops partway through a line.
                         do {
-                            // swiftkube reconnects a dropped watch itself. The stream ends only when
-                            // its retries run out.
-                            let watch = try await client.for(gvr: gvr).watch(in: selector)
-                            // swiftkube's watch stays connected until it is cancelled by name.
-                            try await withTaskCancellationHandler {
-                                for try await _ in await watch.start() { continuation.yield() }
-                            } onCancel: {
-                                Task { await watch.cancel() }
+                            for try await _ in try await transport.lines(path: path, query: [URLQueryItem(name: "watch", value: "true")]) {
+                                continuation.yield()
                             }
                         } catch {
                             log.notice("watch on \(type.id, privacy: .public) ended: \(error.localizedDescription, privacy: .public)")
@@ -93,7 +124,8 @@ public final class LiveCluster: ClusterClient {
                     } else {
                         continuation.yield()
                     }
-                    // A type without watch is polled. A watch that ended is restarted after the same pause.
+                    // Types without the watch verb are polled every five seconds. The API server
+                    // closes a watch after a few minutes, and the loop restarts it after the same pause.
                     try? await Task.sleep(for: .seconds(5))
                 }
                 continuation.finish()
@@ -153,7 +185,7 @@ public final class LiveCluster: ClusterClient {
     }
 
     public func forward(pod: PodInfo, port: Int) async throws -> any ForwardConnection {
-        let task = try transport.webSocket(
+        let task = try await transport.webSocket(
             path: "/api/v1/namespaces/\(pod.namespace)/pods/\(pod.name)/portforward",
             query: [URLQueryItem(name: "ports", value: String(port))],
             protocols: [PortForwardFrame.subprotocol])
@@ -161,7 +193,7 @@ public final class LiveCluster: ClusterClient {
     }
 
     public func exec(pod: PodInfo, container: String, command: [String]) async throws -> any ExecConnection {
-        let task = try transport.webSocket(
+        let task = try await transport.webSocket(
             path: "/api/v1/namespaces/\(pod.namespace)/pods/\(pod.name)/exec",
             query: ExecFrame.query(container: container, command: command),
             protocols: ExecFrame.subprotocols)

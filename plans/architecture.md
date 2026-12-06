@@ -44,14 +44,60 @@ AppKit or SwiftUI, so tests run without a window and an iOS app can reuse them.
 
 `LiveCluster` talks to a real API server through two clients:
 
-- [swiftkube/client](https://github.com/swiftkube/client) parses the kubeconfig, runs credential
-  plugins, discovers resource types, and watches for changes.
-- `Transport`, a thin layer over `URLSession`, makes the requests swiftkube has no API for:
-  server-side tables, YAML, patches, deletes, log streams, and the port-forward and exec WebSockets.
+- [swiftkube/client](https://github.com/swiftkube/client) parses the kubeconfig and discovers
+  resource types.
+- `Transport`, a thin layer over `URLSession`, makes every other request: server-side tables,
+  watches, YAML, patches, deletes, log streams, and the port-forward and exec WebSockets.
+
+Watches go through `Transport` because swiftkube's watch ends its stream whenever a network read
+stops partway through a line. Most large events arrive in more than one read.
 
 `Transport` takes its credentials from the same kubeconfig. A client certificate becomes a
 PKCS#12 identity in memory, and a custom CA becomes the trust anchor for the server's
 certificate.
+
+### Credential plugins
+
+A kubeconfig user can name an exec plugin, which is a command that prints a credential. Examples
+are `kubelogin` for OIDC, `aws eks get-token`, and `gke-gcloud-auth-plugin`. Binnacle runs exec
+plugins itself, in `ExecPlugin`, instead of letting swiftkube run them, for three reasons:
+
+- An app opened from Finder gets launchd's PATH, `/usr/bin:/bin:/usr/sbin:/sbin`, so swiftkube
+  can't find a plugin that Homebrew or mise installed. `LoginPath` reads the PATH from the user's login
+  shell once per launch, with a five-second limit, and `ExecPlugin` looks the command up there.
+- swiftkube ignores the kubeconfig's `env` entries and reads the credential once. Binnacle passes
+  `env` and `KUBERNETES_EXEC_INFO` to the plugin, and runs it again before the credential expires.
+- swiftkube keeps only the token from a plugin's output, but a plugin can print a client
+  certificate instead.
+
+```mermaid
+sequenceDiagram
+    participant T as Transport
+    participant C as Credentials
+    participant P as exec plugin
+    participant A as API server
+    T->>C: current()
+    alt no credential, or it expires within 30 s
+        C->>P: run with env and KUBERNETES_EXEC_INFO
+        P-->>C: ExecCredential
+    end
+    C-->>T: token
+    T->>A: request with Authorization: Bearer
+    opt 401
+        T->>C: reject, then current()
+        T->>A: the same request, once
+    end
+```
+
+Each `LiveCluster` has one `Credentials` actor. Callers that ask for a credential while the plugin
+runs wait for that run instead of starting another. `Transport` asks `Credentials` for the token
+before every request, so the first request after a refresh uses the new token. swiftkube's client
+takes a fixed token, so `LiveCluster` builds a new client when the token changes and shuts the old
+client down.
+
+A client certificate from a plugin is read once, when the context connects, because `Transport`
+builds its TLS identity once. When that certificate expires, the user has to reconnect the
+context.
 
 `DemoCluster` serves invented data for one namespace, `payments`. Docs, screenshots, and the
 model tests use it. `BINNACLE_DEMO=1` runs the whole app on it.

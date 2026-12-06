@@ -58,7 +58,7 @@ public final class AppModel {
             opened = DemoCluster(context: context)
         } else {
             guard let kubeconfig else { throw KubeconfigError.unusableContext(context.name) }
-            opened = try await Task.detached { try LiveCluster(kubeconfig: kubeconfig, context: context) }.value
+            opened = try await LiveCluster(kubeconfig: kubeconfig, context: context)
         }
         // Another window opened the same context while this one waited.
         if let cluster = clusters[context.name] {

@@ -1,0 +1,135 @@
+import Foundation
+import SwiftkubeClient
+
+/// A kubeconfig user's `exec` entry: a command that prints a credential, such as `kubelogin`,
+/// `aws eks get-token`, or `gcloud`.
+///
+/// Binnacle runs exec plugins itself instead of letting swiftkube run them. `resolve` looks the
+/// command up on the login shell's PATH (``LoginPath``), `run` passes the kubeconfig's `env`
+/// entries to the plugin, and ``Credentials`` runs the plugin again before its credential expires.
+public struct ExecPlugin: Sendable, Equatable {
+    public let command: String
+    public let arguments: [String]
+    /// The kubeconfig's `env` entries.
+    public let environment: [String: String]
+    public let apiVersion: String
+    public let installHint: String?
+
+    public init(command: String, arguments: [String], environment: [String: String], apiVersion: String, installHint: String?) {
+        self.command = command
+        self.arguments = arguments
+        self.environment = environment
+        self.apiVersion = apiVersion
+        self.installHint = installHint
+    }
+
+    init(_ config: ExecConfig) {
+        self.init(
+            command: config.command, arguments: config.args ?? [],
+            environment: Dictionary((config.env ?? []).map { ($0.name, $0.value) }, uniquingKeysWith: { _, last in last }),
+            apiVersion: config.apiVersion, installHint: config.installHint)
+    }
+
+    /// Returns the path of the executable that `command` names, or nil if none matches. A command
+    /// that contains a slash is a path and is used as is. For any other command, `resolve` checks
+    /// each PATH directory in order, as a shell does.
+    static func resolve(_ command: String, path: String, isExecutable: (String) -> Bool = FileManager.default.isExecutableFile) -> String? {
+        if command.contains("/") { return isExecutable(command) ? command : nil }
+        return path.split(separator: ":").lazy.map { "\($0)/\(command)" }.first(where: isExecutable)
+    }
+
+    /// Builds the plugin's environment from `base`. It sets PATH to `path`, adds the kubeconfig's
+    /// `env` entries, and sets `KUBERNETES_EXEC_INFO`. That variable tells the plugin which output
+    /// version to print and that it can't prompt the user.
+    func environment(base: [String: String], path: String) -> [String: String] {
+        var result = base
+        result["PATH"] = path
+        result.merge(environment) { _, kubeconfig in kubeconfig }
+        let info: [String: Any] = ["apiVersion": apiVersion, "kind": "ExecCredential", "spec": ["interactive": false]]
+        result["KUBERNETES_EXEC_INFO"] = String(decoding: (try? JSONSerialization.data(withJSONObject: info)) ?? Data(), as: UTF8.self)
+        return result
+    }
+
+    /// Runs the plugin and decodes what it prints. Standard input is empty, because Binnacle has no
+    /// terminal to prompt in.
+    func run(path: String, base: [String: String], timeout: Duration = .seconds(60)) async throws -> ExecCredential {
+        guard let executable = Self.resolve(command, path: path) else { throw ExecPluginError.notFound(command, installHint: installHint) }
+        let running = RunningProcess()
+        let process = running.process
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.environment = environment(base: base, path: path)
+        process.standardInput = FileHandle.nullDevice
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardOutput = output
+        process.standardError = errors
+        let (exits, exited) = AsyncStream.makeStream(of: Int32.self)
+        process.terminationHandler = { exited.yield($0.terminationStatus); exited.finish() }
+        try process.run()
+
+        // Two tasks read standard output and standard error while the plugin runs, so a plugin that
+        // prints more than a pipe's buffer can keep writing.
+        let stdout = Task.detached { output.fileHandleForReading.readDataToEndOfFile() }
+        let stderr = Task.detached { errors.fileHandleForReading.readDataToEndOfFile() }
+        let status: Int32? = await withTaskGroup(of: Int32?.self) { group in
+            group.addTask { await exits.first { _ in true } }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let status else {
+            running.process.terminate()
+            throw ExecPluginError.timedOut(command)
+        }
+        guard status == 0 else {
+            let message = String(decoding: await stderr.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw ExecPluginError.failed(command, status: status, message: message)
+        }
+        return try ExecCredential(json: await stdout.value)
+    }
+}
+
+/// Wraps a `Process` so a timeout task can call `terminate()` on it. `Process` isn't `Sendable`,
+/// but `terminate()` is safe to call from any thread.
+final class RunningProcess: @unchecked Sendable {
+    let process = Process()
+}
+
+/// Caches the credential from one exec plugin. `current(now:)` runs the plugin when no credential
+/// is cached or the cached one expires within 30 seconds. Callers that ask while the plugin runs
+/// wait for that run.
+public actor Credentials {
+    private let plugin: ExecPlugin
+    private let path: @Sendable () async -> String
+    private var cached: ExecCredential?
+    private var running: Task<ExecCredential, Error>?
+
+    public init(plugin: ExecPlugin, path: @escaping @Sendable () async -> String = { await LoginPath.current }) {
+        self.plugin = plugin
+        self.path = path
+    }
+
+    public func current(now: Date = .now) async throws -> ExecCredential {
+        if let cached, !cached.needsRefresh(now: now) { return cached }
+        if let running { return try await running.value }
+        let plugin = plugin
+        let path = path
+        let task = Task { try await plugin.run(path: await path(), base: ProcessInfo.processInfo.environment) }
+        running = task
+        defer { running = nil }
+        let credential = try await task.value
+        cached = credential
+        return credential
+    }
+
+    /// Clears the cached token if it matches `token`, so the next call to `current(now:)` runs the
+    /// plugin again. If another request already replaced the cached token, this does nothing.
+    public func reject(token: String) {
+        if case .token(token) = cached?.secret { cached = nil }
+    }
+}

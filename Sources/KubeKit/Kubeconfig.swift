@@ -69,13 +69,38 @@ public struct Kubeconfig: Sendable {
         return try Kubeconfig(documents: documents)
     }
 
-    /// The connection settings for a context. This runs the context's exec plugin when it has one,
-    /// so call it off the main actor.
-    func clientConfig(context: String) throws -> KubernetesClientConfig {
-        guard let config = try KubernetesClientConfig.from(kubeConfig: merged, contextName: context, logger: nil) else {
+    /// Returns the exec plugin that the context's user names, or nil when the user authenticates
+    /// another way.
+    func plugin(context: String) -> ExecPlugin? {
+        userIndex(context: context).flatMap { merged.users?[$0].authInfo.exec }.map(ExecPlugin.init)
+    }
+
+    /// Builds the connection settings for a context. For a user with an exec plugin, pass the
+    /// credential that the plugin printed. This replaces the user's `exec` entry with the
+    /// credential's token or certificate, so swiftkube doesn't run the plugin.
+    func clientConfig(context: String, credential: ExecCredential? = nil) throws -> KubernetesClientConfig {
+        var config = merged
+        if let index = userIndex(context: context), config.users?[index].authInfo.exec != nil {
+            config.users?[index].authInfo.exec = nil
+            switch credential?.secret {
+            case .token(let token):
+                config.users?[index].authInfo.token = token
+            case .certificate(let certificate, let key):
+                config.users?[index].authInfo.clientCertificateData = Data(certificate.utf8)
+                config.users?[index].authInfo.clientKeyData = Data(key.utf8)
+            case nil:
+                break
+            }
+        }
+        guard let result = try KubernetesClientConfig.from(kubeConfig: config, contextName: context, logger: nil) else {
             throw KubeconfigError.unusableContext(context)
         }
-        return config
+        return result
+    }
+
+    private func userIndex(context: String) -> Int? {
+        guard let user = merged.contexts?.first(where: { $0.name == context })?.context.user else { return nil }
+        return merged.users?.firstIndex { $0.name == user }
     }
 }
 
@@ -88,7 +113,7 @@ public enum KubeconfigError: Error, LocalizedError, Equatable {
         case .noFiles(let paths):
             "No kubeconfig found. Binnacle looked for \(paths.joined(separator: ", "))."
         case .unusableContext(let name):
-            "Context \(name) can't be used. Its cluster, user, or credentials are missing from the kubeconfig, or its exec plugin failed."
+            "Context \(name) can't be used. Its cluster, user, or credentials are missing from the kubeconfig."
         }
     }
 }

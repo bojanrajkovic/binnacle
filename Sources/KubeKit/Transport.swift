@@ -7,19 +7,22 @@ import SwiftkubeClient
 ///
 /// It authenticates the same way the swiftkube client does, from the same `KubernetesClientConfig`:
 /// a bearer token or basic credentials go in the `Authorization` header, and a client certificate
-/// answers the TLS challenge.
+/// answers the TLS challenge. For a user with an exec plugin, `Transport` asks ``Credentials`` for
+/// the current token before each request, so the first request after a refresh uses the new token.
 public final class Transport: NSObject, Sendable {
     public let baseURL: URL
     private let authentication: KubernetesClientAuthentication
+    private let credentials: Credentials?
     private let identity: Identity?
     private let anchors: Anchors?
     private let skipsVerification: Bool
     // URLSession retains its delegate, so the session is made after `super.init` and stored once.
     private nonisolated(unsafe) var session: URLSession!
 
-    public init(config: KubernetesClientConfig) throws {
+    public init(config: KubernetesClientConfig, credentials: Credentials? = nil) throws {
         baseURL = config.masterURL
         authentication = config.authentication
+        self.credentials = credentials
         skipsVerification = config.insecureSkipTLSVerify
         if case .x509(let certificate, let key) = config.authentication {
             identity = try Identity(certificate: certificate, key: key)
@@ -40,7 +43,7 @@ public final class Transport: NSObject, Sendable {
     }
 
     /// Builds a request for an API path such as `/api/v1/pods`, with the credentials attached.
-    public func request(path: String, query: [URLQueryItem] = [], accept: String = "application/json") throws -> URLRequest {
+    public func request(path: String, query: [URLQueryItem] = [], accept: String = "application/json") async throws -> URLRequest {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw TransportError.badURL(path)
         }
@@ -50,7 +53,7 @@ public final class Transport: NSObject, Sendable {
 
         var request = URLRequest(url: url)
         request.setValue(accept, forHTTPHeaderField: "Accept")
-        if let header = authorizationHeader() {
+        if let header = try await authorizationHeader() {
             request.setValue(header, forHTTPHeaderField: "Authorization")
         }
         return request
@@ -68,12 +71,12 @@ public final class Transport: NSObject, Sendable {
     /// Fetches a path and returns the body. A status outside 200–299 throws ``TransportError/status(_:message:)``
     /// with the API server's message.
     public func get(path: String, query: [URLQueryItem] = [], accept: String = "application/json") async throws -> Data {
-        try await send(try request(path: path, query: query, accept: accept))
+        try await send(try await request(path: path, query: query, accept: accept))
     }
 
     /// Sends a request with a body, such as a PATCH or a DELETE. Errors are the same as ``get(path:query:accept:)``.
     public func send(method: String, path: String, body: Data? = nil, contentType: String = "application/json") async throws -> Data {
-        var request = try request(path: path)
+        var request = try await request(path: path)
         request.httpMethod = method
         request.httpBody = body
         if body != nil { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
@@ -83,7 +86,7 @@ public final class Transport: NSObject, Sendable {
     /// Streams a response body line by line, for following logs. The request has no timeout,
     /// since a quiet container sends nothing for as long as it likes.
     public func lines(path: String, query: [URLQueryItem]) async throws -> AsyncThrowingStream<String, Error> {
-        var request = try request(path: path, query: query, accept: "*/*")
+        var request = try await request(path: path, query: query, accept: "*/*")
         request.timeoutInterval = .infinity
         let (bytes, response) = try await session.bytes(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -105,9 +108,18 @@ public final class Transport: NSObject, Sendable {
         }
     }
 
-    private func send(_ request: URLRequest) async throws -> Data {
+    private func send(_ request: URLRequest, retrying: Bool = true) async throws -> Data {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw TransportError.status(0, message: "no HTTP response") }
+        // The API server can revoke an exec plugin's token before it expires. On a 401, drop the
+        // token, get a new one from the plugin, and resend the request once, as kubectl does.
+        if http.statusCode == 401, retrying, let credentials,
+           let sent = request.value(forHTTPHeaderField: "Authorization"), sent.hasPrefix("Bearer ") {
+            await credentials.reject(token: String(sent.dropFirst("Bearer ".count)))
+            var resent = request
+            resent.setValue(try await authorizationHeader(), forHTTPHeaderField: "Authorization")
+            return try await send(resent, retrying: false)
+        }
         guard (200..<300).contains(http.statusCode) else {
             let status = try? JSONDecoder().decode(StatusBody.self, from: data)
             throw TransportError.status(http.statusCode, message: status?.message ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
@@ -116,9 +128,9 @@ public final class Transport: NSObject, Sendable {
     }
 
     /// Opens a WebSocket on a path. The caller resumes the task.
-    public func webSocket(path: String, query: [URLQueryItem], protocols: [String]) throws -> URLSessionWebSocketTask {
+    public func webSocket(path: String, query: [URLQueryItem], protocols: [String]) async throws -> URLSessionWebSocketTask {
         // The API server answers 406 to an upgrade that asks for JSON.
-        var request = try request(path: path, query: query, accept: "*/*")
+        var request = try await request(path: path, query: query, accept: "*/*")
         request.setValue(protocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol")
         // A forwarded connection can sit idle for as long as its client likes.
         request.timeoutInterval = .infinity
@@ -134,8 +146,9 @@ public final class Transport: NSObject, Sendable {
         session.invalidateAndCancel()
     }
 
-    private func authorizationHeader() -> String? {
-        switch authentication {
+    private func authorizationHeader() async throws -> String? {
+        if let credentials, case .token(let token) = try await credentials.current().secret { return "Bearer \(token)" }
+        return switch authentication {
         case .basicAuth(let username, let password):
             "Basic " + Data("\(username):\(password)".utf8).base64EncodedString()
         case .bearer(let token):
