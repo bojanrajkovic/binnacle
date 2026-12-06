@@ -35,6 +35,8 @@ let package = Package(
         .target(name: "BinnacleUI", dependencies: ["KubeKit"], swiftSettings: swift6),
         // The resource table and the Describe and Events tabs.
         .target(name: "ResourcesUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
+        // The log viewer.
+        .target(name: "LogsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
 
         .executableTarget(name: "Binnacle", swiftSettings: swift6),
 
