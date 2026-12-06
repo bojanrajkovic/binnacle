@@ -74,7 +74,12 @@ public final class LiveCluster: ClusterClient {
                             // swiftkube reconnects a dropped watch itself. The stream ends only when
                             // its retries run out.
                             let watch = try await client.for(gvr: gvr).watch(in: selector)
-                            for try await _ in await watch.start() { continuation.yield() }
+                            // swiftkube's watch stays connected until it is cancelled by name.
+                            try await withTaskCancellationHandler {
+                                for try await _ in await watch.start() { continuation.yield() }
+                            } onCancel: {
+                                Task { await watch.cancel() }
+                            }
                         } catch {
                             log.notice("watch on \(type.id, privacy: .public) ended: \(error.localizedDescription, privacy: .public)")
                         }
@@ -119,7 +124,9 @@ public final class LiveCluster: ClusterClient {
     }
 
     public func delete(_ ref: ObjectRef) async throws {
-        _ = try await transport.send(method: "DELETE", path: ref.path)
+        // Background deletion removes what the object owns, such as a Job's pods. It is what
+        // `kubectl delete` asks for; the API server's own default for a Job leaves them.
+        _ = try await transport.send(method: "DELETE", path: ref.path, body: Data(#"{"propagationPolicy":"Background"}"#.utf8))
         log.notice("deleted \(ref.title, privacy: .public) in \(ref.namespace ?? "-", privacy: .public)")
     }
 

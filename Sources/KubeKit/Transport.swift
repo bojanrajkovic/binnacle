@@ -111,6 +111,8 @@ public final class Transport: NSObject, Sendable {
         // The API server answers 406 to an upgrade that asks for JSON.
         var request = try request(path: path, query: query, accept: "*/*")
         request.setValue(protocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol")
+        // A forwarded connection can sit idle for as long as its client likes.
+        request.timeoutInterval = .infinity
         // URLSession only upgrades ws and wss URLs.
         if let url = request.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             components.scheme = components.scheme == "http" ? "ws" : "wss"
