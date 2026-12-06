@@ -37,6 +37,8 @@ let package = Package(
         .target(name: "ResourcesUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
         // The log viewer.
         .target(name: "LogsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
+        // The port-forward list and the sheet that starts one.
+        .target(name: "ForwardsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
 
         .executableTarget(name: "Binnacle", swiftSettings: swift6),
 
