@@ -66,7 +66,7 @@ PROVISION_PROFILE ?=
 
 .PHONY: all deps build check test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
-        checksum verify-release dist github-release print-version kind-up kind-down
+        checksum verify-release dist github-release print-version kind-up kind-down test-kind
 
 all: build
 
@@ -84,6 +84,7 @@ help:
 	@echo "Test cluster (see plans/testing.md):"
 	@echo "  kind-up           Create the binnacle-test kind cluster with Dex and write build/kind/kubeconfig"
 	@echo "  kind-down         Delete the binnacle-test cluster and build/kind/"
+	@echo "  test-kind         Run KindTests against the binnacle-test cluster (runs kind-up first)"
 	@echo ""
 	@echo "Local install:"
 	@echo "  install           Copy $(APP_NAME).app to /Applications/ and register it"
@@ -165,6 +166,11 @@ test: deps
 
 kind-up:
 	scripts/kind/up.sh
+
+# Run KindTests against the binnacle-test cluster, creating it first if needed.
+test-kind: kind-up
+	BINNACLE_KIND_KUBECONFIG=$(CURDIR)/build/kind/kubeconfig swift test --filter KindTests
+	@echo "✓ kind tests pass"
 
 kind-down:
 	scripts/kind/down.sh

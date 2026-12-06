@@ -9,7 +9,8 @@ the Xcode the Makefile selects.
 | Command | Result |
 | --- | --- |
 | `make check` | Compiles. No bundle and no signing. |
-| `make test` | Runs the tests. |
+| `make test` | Runs the unit tests against recorded API responses. |
+| `make test-kind` | Creates the kind test cluster if it isn't running, then runs `KindTests` against it. See [testing.md](testing.md). |
 | `make build` | Assembles and signs `build/Binnacle.app` from a debug build. |
 | `make run` | Builds the optimized app and opens it. |
 | `make install` | Copies the app to `/Applications`. |

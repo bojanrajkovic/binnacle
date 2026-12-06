@@ -1,7 +1,29 @@
 # Testing
 
 `make test` runs the unit tests. They decode recorded API responses from `Tests/*/Fixtures` and
-never contact a cluster.
+never contact a cluster. `make test-kind` runs `KindTests` against a local kind cluster.
+
+## The kind test suite
+
+`make test-kind` runs `make kind-up`, then runs the `KindTests` target with
+`BINNACLE_KIND_KUBECONFIG` set to `build/kind/kubeconfig`. Without that variable, every test in
+`KindTests` is skipped, so `make test` compiles the target and stays offline.
+
+The suite calls `LiveCluster` through `ClusterClient`, as the app does:
+
+| Suite | Contexts | What it checks |
+| --- | --- | --- |
+| `ReadingTests` | `kind-binnacle-test` | version, discovery, namespaces, and a pod's table row, YAML, and events |
+| `WorkloadTests` | `kind-binnacle-test` | scale, restart, and pod delete each fire `changes()`; exec, port-forward, and logs reach the container |
+| `PluginCredentialTests` | `oidc-*`, `cert-admin` | each plugin user can list namespaces, the viewer can't delete, and requests keep working after the first credential expires |
+
+`WorkloadTests` and the viewer test change only objects that they create. Each test creates a namespace
+called `binnacle-kt-<random>` with a one-replica busybox Deployment called `web`, and deletes the
+namespace when it finishes.
+
+The `requestsKeepWorkingAfterTheFirstCredentialExpires` tests take about 140 seconds each, because kubelogin returns its cached token until the
+token expires. Swift Testing runs them in parallel with the other tests, so the whole suite takes
+about two and a half minutes.
 
 ## The kind test cluster
 

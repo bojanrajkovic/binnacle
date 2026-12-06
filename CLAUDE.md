@@ -19,7 +19,9 @@ Read [PLAN.md](PLAN.md) and [PROGRESS.md](PROGRESS.md) first. Read
 
 ## Testing against clusters
 
-* Tests never contact a cluster. They decode recorded API responses from `Tests/*/Fixtures`.
+* Unit tests never contact a cluster. They decode recorded API responses from `Tests/*/Fixtures`.
+
+* `make test-kind` runs `KindTests` against the local kind cluster.
 
 * When you exercise the app against a real cluster, only read. Deleting, restarting, and scaling
   are for a local `kind` cluster.

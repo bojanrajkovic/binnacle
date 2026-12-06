@@ -70,7 +70,6 @@ closed.
 
 ## Not built
 
-- A test suite that runs against a `kind` cluster.
 - A release workflow. `make dist` exists and has not been run.
 - YAML editing, Helm, iPadOS and iOS.
   [PLAN.md](PLAN.md#later) lists them.
