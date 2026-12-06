@@ -40,7 +40,11 @@ let package = Package(
         // The port-forward list and the sheet that starts one.
         .target(name: "ForwardsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
 
-        .executableTarget(name: "Binnacle", swiftSettings: swift6),
+        .executableTarget(
+            name: "Binnacle",
+            dependencies: ["BinnacleUI", "ResourcesUI", "LogsUI", "ForwardsUI", "KubeKit", "StateKit"],
+            swiftSettings: swift6
+        ),
 
         .testTarget(name: "KubeKitTests", dependencies: ["KubeKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StateKitTests", dependencies: ["StateKit", "KubeKit"]),

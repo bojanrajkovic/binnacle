@@ -1,11 +1,72 @@
+import AppKit
+import StateKit
 import SwiftUI
 
 @main
-struct BinnacleApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentUnavailableView("No cluster", systemImage: "helm", description: Text("Binnacle hasn't connected to a cluster yet."))
-                .frame(minWidth: 720, minHeight: 480)
+enum Main {
+    static func main() {
+        let environment = ProcessInfo.processInfo.environment
+        // A developer tool: renders the app's screens to PNG files and exits.
+        if let directory = environment["BINNACLE_SNAPSHOT_DIR"] {
+            Snapshots.run(into: URL(fileURLWithPath: directory, isDirectory: true), demo: environment["BINNACLE_DEMO"] == "1")
+        } else {
+            BinnacleApp.main()
         }
     }
+}
+
+/// Owns the state every window shares, and stops the port-forwards when the app quits.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// `BINNACLE_DEMO=1` shows invented data and contacts no cluster.
+    let app = AppModel(demo: ProcessInfo.processInfo.environment["BINNACLE_DEMO"] == "1")
+
+    func applicationWillTerminate(_ notification: Notification) {
+        app.forwards.stopAll()
+    }
+}
+
+struct BinnacleApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+
+    var body: some Scene {
+        WindowGroup {
+            WindowRoot(app: delegate.app)
+        }
+        .defaultSize(width: 1280, height: 800)
+        .commands { AppCommands() }
+
+        SwiftUI.Settings {
+            SettingsView(app: delegate.app)
+        }
+    }
+}
+
+/// One window: its own model and connection, so windows can show different clusters.
+struct WindowRoot: View {
+    let app: AppModel
+    @State private var model: WindowModel
+
+    init(app: AppModel) {
+        self.app = app
+        _model = State(initialValue: WindowModel(app: app))
+    }
+
+    var body: some View {
+        MainView(model: model)
+            .focusedSceneValue(\.windowModel, model)
+            .task {
+                if model.context == nil, let context = app.initialContext {
+                    await model.connect(to: context)
+                }
+            }
+            .onDisappear {
+                Task { await model.disconnect() }
+            }
+    }
+}
+
+extension FocusedValues {
+    /// The model of the window the menu bar acts on.
+    @Entry var windowModel: WindowModel?
 }
