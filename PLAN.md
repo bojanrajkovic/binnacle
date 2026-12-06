@@ -34,3 +34,7 @@ k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) says what works
 - Editing YAML and applying it.
 - Helm releases.
 - iPadOS and iOS.
+- Rethink filter chips. Only `-l` label selectors become chips, while patterns and `!` patterns
+  stay as typed text, so the field mixes two kinds of filter in a way that's hard to predict. One
+  option is to make every filter a chip on Return, so several patterns can combine. Another is to
+  drop chips and show the active label selector some other way.
