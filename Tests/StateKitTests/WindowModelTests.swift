@@ -125,8 +125,8 @@ import Testing
     }
 
     @Test func logsReadTheSelectedPod() async throws {
-        let ref = try #require(window.selectedRef)
-        await window.logs.open(ref, cluster: try #require(window.activeCluster))
+        window.inspectorTab = .logs
+        await window.refreshInspector()
         try await Task.sleep(for: .milliseconds(100))
         #expect(window.logs.lines.count == 9)
         #expect(window.logs.lines.last?.level == .error)

@@ -77,7 +77,8 @@ public final class WindowModel {
     public var sort: TableSort?
     public var selection: ResourceTable.Row.ID? { didSet { if selection != oldValue { Task { await loadInspector() } } } }
     public var inspectorTab: InspectorTab = .describe { didSet { if inspectorTab != oldValue { Task { await loadInspector() } } } }
-    public var showsInspector = true
+    /// A hidden inspector loads nothing, so showing it loads the selection.
+    public var showsInspector = true { didSet { if showsInspector != oldValue { Task { await loadInspector() } } } }
 
     public private(set) var description: ObjectDescription?
     public private(set) var yaml: String?

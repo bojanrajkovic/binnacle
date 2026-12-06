@@ -23,6 +23,9 @@ public final class LogsModel {
 
     private var cluster: (any ClusterClient)?
     private var streams: [Task<Void, Never>] = []
+    /// Counts restarts. A cancelled stream can still deliver lines it had buffered, and those
+    /// belong to an earlier run, so each stream appends only while its number is current.
+    private var run = 0
 
     public init() {}
 
@@ -47,16 +50,24 @@ public final class LogsModel {
         pod = nil
         container = nil
         previous = false
+        let run = run
+        var found: [PodInfo] = []
+        var failure: String?
         do {
-            pods = try await cluster.pods(for: ref)
-            problem = pods.isEmpty ? "\(ref.title) has no pods." : nil
+            found = try await cluster.pods(for: ref)
+            if found.isEmpty { failure = "\(ref.title) has no pods." }
         } catch {
-            problem = error.localizedDescription
+            failure = error.localizedDescription
         }
+        // A later open or stop replaced this one while it waited.
+        guard run == self.run else { return }
+        pods = found
+        problem = failure
         restart()
     }
 
     public func stop() {
+        run += 1
         for stream in streams { stream.cancel() }
         streams = []
         isStreaming = false
@@ -81,6 +92,7 @@ public final class LogsModel {
         isStreaming = true
         let options = LogOptions(container: container, previous: previous, follow: follow, tailLines: activePods.count > 1 ? 200 : 1000)
         var remaining = activePods.count
+        let run = run
 
         streams = activePods.map { pod in
             Task { [weak self] in
@@ -89,17 +101,16 @@ public final class LogsModel {
                     var options = options
                     options.container = name.isEmpty ? nil : name
                     for try await line in try await cluster.logs(pod: pod, options: options) {
-                        self?.buffer.append(raw: line, pod: pod.name, container: name)
+                        guard let self, run == self.run else { return }
+                        self.buffer.append(raw: line, pod: pod.name, container: name)
                     }
-                } catch is CancellationError {
-                    return
                 } catch {
-                    // A cancelled URLSession stream reports URLError.cancelled, which isn't a problem to show.
-                    if !Task.isCancelled { self?.problem = error.localizedDescription }
+                    // A cancelled stream reports an error too, and that isn't a problem to show.
+                    if let self, run == self.run { self.problem = error.localizedDescription }
                 }
-                guard !Task.isCancelled else { return }
+                guard let self, run == self.run else { return }
                 remaining -= 1
-                if remaining == 0 { self?.isStreaming = false }
+                if remaining == 0 { self.isStreaming = false }
             }
         }
     }
