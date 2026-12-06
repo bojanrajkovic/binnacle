@@ -1,0 +1,239 @@
+import Foundation
+
+/// A cluster of invented data: a `payments` namespace with one crash-looping pod.
+///
+/// Screenshots and docs use it so they never show a real cluster, and model tests use it so they
+/// run without a network. Changes are accepted and do nothing.
+public struct DemoCluster: ClusterClient {
+    public let context: ContextInfo
+
+    public init(context: ContextInfo = ContextInfo(name: "prod-us-east", cluster: "prod-us-east", user: "sre", namespace: "payments")) {
+        self.context = context
+    }
+
+    public static let contexts = [
+        ContextInfo(name: "prod-us-east", cluster: "prod-us-east", user: "sre", namespace: "payments"),
+        ContextInfo(name: "staging", cluster: "staging", user: "sre", namespace: "payments"),
+        ContextInfo(name: "kind-local", cluster: "kind-local", user: "kind-local", namespace: nil),
+    ]
+
+    public static let types: [ResourceType] = [
+        ResourceType(group: "", version: "v1", resource: "pods", kind: "Pod", namespaced: true, shortNames: ["po"], verbs: ["get", "list", "watch", "delete", "patch"]),
+        ResourceType(group: "", version: "v1", resource: "services", kind: "Service", namespaced: true, shortNames: ["svc"], verbs: ["get", "list", "watch", "delete", "patch"]),
+        ResourceType(group: "", version: "v1", resource: "configmaps", kind: "ConfigMap", namespaced: true, shortNames: ["cm"]),
+        ResourceType(group: "", version: "v1", resource: "secrets", kind: "Secret", namespaced: true),
+        ResourceType(group: "", version: "v1", resource: "events", kind: "Event", namespaced: true, shortNames: ["ev"]),
+        ResourceType(group: "", version: "v1", resource: "namespaces", kind: "Namespace", namespaced: false, shortNames: ["ns"]),
+        ResourceType(group: "", version: "v1", resource: "nodes", kind: "Node", namespaced: false, shortNames: ["no"]),
+        ResourceType(group: "apps", version: "v1", resource: "deployments", kind: "Deployment", namespaced: true, shortNames: ["deploy"], verbs: ["get", "list", "watch", "delete", "patch"], scalable: true),
+        ResourceType(group: "apps", version: "v1", resource: "statefulsets", kind: "StatefulSet", namespaced: true, shortNames: ["sts"], verbs: ["get", "list", "watch", "delete", "patch"], scalable: true),
+        ResourceType(group: "apps", version: "v1", resource: "daemonsets", kind: "DaemonSet", namespaced: true, shortNames: ["ds"], verbs: ["get", "list", "watch", "delete", "patch"]),
+        ResourceType(group: "batch", version: "v1", resource: "jobs", kind: "Job", namespaced: true),
+        ResourceType(group: "batch", version: "v1", resource: "cronjobs", kind: "CronJob", namespaced: true, shortNames: ["cj"]),
+        ResourceType(group: "networking.k8s.io", version: "v1", resource: "ingresses", kind: "Ingress", namespaced: true, shortNames: ["ing"]),
+        ResourceType(group: "networking.k8s.io", version: "v1", resource: "networkpolicies", kind: "NetworkPolicy", namespaced: true, shortNames: ["netpol"]),
+        ResourceType(group: "cert-manager.io", version: "v1", resource: "certificates", kind: "Certificate", namespaced: true, shortNames: ["cert"]),
+        ResourceType(group: "cert-manager.io", version: "v1", resource: "issuers", kind: "Issuer", namespaced: true),
+    ]
+
+    /// The pod the screenshots select.
+    public static let failingPod = "checkout-api-7d9f8b6c4-q4tjr"
+
+    public func serverVersion() async throws -> String { "v1.33.2" }
+    public func resourceTypes() async throws -> [ResourceType] { Self.types }
+    public func namespaces() async throws -> [String] { ["default", "ingress", "kube-system", "observability", "payments"] }
+
+    public func table(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable {
+        let (columns, rows) = Self.tables[type.resource] ?? (["Name", "Age"], [])
+        return ResourceTable(
+            columns: columns.map { ResourceTable.Column(name: $0) },
+            rows: rows.enumerated().map { index, cells in
+                ResourceTable.Row(
+                    id: "\(type.resource)-\(index)", name: cells[0], namespace: type.namespaced ? "payments" : nil,
+                    created: Self.created(age: cells.last ?? ""),
+                    cells: cells.map { cell in Double(cell).map(ResourceTable.Cell.number) ?? .text(cell) })
+            })
+    }
+
+    public func changes(_ type: ResourceType, namespace: String?) -> AsyncStream<Void> {
+        AsyncStream { $0.finish() }
+    }
+
+    public func object(_ ref: ObjectRef) async throws -> JSONValue {
+        try JSONValue(json: Data(Self.objectJSON(name: ref.name, kind: ref.type.kind).utf8))
+    }
+
+    public func yaml(_ ref: ObjectRef) async throws -> String {
+        Self.yaml.replacingOccurrences(of: "NAME", with: ref.name).replacingOccurrences(of: "KIND", with: ref.type.kind)
+    }
+
+    public func events(for ref: ObjectRef) async throws -> ResourceTable {
+        ResourceTable(
+            columns: ["Last Seen", "Type", "Reason", "Object", "Message"].map { ResourceTable.Column(name: $0) },
+            rows: [
+                ["41m", "Normal", "Scheduled", "Successfully assigned payments/\(ref.name) to ip-10-0-2-8"],
+                ["40m", "Normal", "Pulled", "Container image \"registry.example.com/checkout-api:4f1c2ab\" already present on machine"],
+                ["2m", "Warning", "BackOff", "Back-off restarting failed container api in pod \(ref.name)"],
+            ].enumerated().map { index, cells in
+                ResourceTable.Row(
+                    id: "event-\(index)", name: cells[2], namespace: "payments", created: nil,
+                    cells: [cells[0], cells[1], cells[2], ref.title, cells[3]].map(ResourceTable.Cell.text))
+            })
+    }
+
+    public func pods(for ref: ObjectRef) async throws -> [PodInfo] {
+        let names = ref.type.isPod ? [ref.name] : (Self.tables["pods"]?.rows ?? []).map { $0[0] }.filter { $0.hasPrefix(ref.name) }
+        return names.map { name in
+            PodInfo(
+                name: name, namespace: "payments", containers: ["api", "envoy"],
+                ports: [.init(name: "http", number: 8080, container: "api"), .init(name: "admin", number: 9901, container: "envoy")],
+                ready: name != Self.failingPod)
+        }
+    }
+
+    public func delete(_ ref: ObjectRef) async throws {}
+    public func restart(_ ref: ObjectRef) async throws {}
+    public func scale(_ ref: ObjectRef, replicas: Int) async throws {}
+
+    public func logs(pod: PodInfo, options: LogOptions) async throws -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            for line in Self.logLines { continuation.yield(line) }
+            continuation.finish()
+        }
+    }
+
+    public func forward(pod: PodInfo, port: Int) async throws -> any ForwardConnection {
+        throw ClusterError.unsupported("The demo cluster has no pods to forward to.")
+    }
+
+    // MARK: - Data
+
+    /// Turns an age such as `41m` or `6d` into a creation date, so the Age column sorts.
+    static func created(age: String) -> Date? {
+        guard let unit = age.last, let count = Double(age.dropLast()) else { return nil }
+        let seconds: Double? = switch unit {
+        case "s": 1
+        case "m": 60
+        case "h": 3600
+        case "d": 86400
+        default: nil
+        }
+        return seconds.map { Date(timeIntervalSinceReferenceDate: 820_000_000 - count * $0) }
+    }
+
+    static let tables: [String: (columns: [String], rows: [[String]])] = [
+        "pods": (["Name", "Ready", "Status", "Restarts", "Node", "Age"], [
+            ["checkout-api-7d9f8b6c4-m8wzn", "2/2", "Running", "0", "ip-10-0-1-42", "6d"],
+            ["checkout-api-7d9f8b6c4-q4tjr", "1/2", "CrashLoopBackOff", "17", "ip-10-0-2-8", "41m"],
+            ["checkout-api-7d9f8b6c4-x2kqp", "2/2", "Running", "0", "ip-10-0-3-17", "6d"],
+            ["checkout-worker-5c6d7f9b8-hn2vd", "1/1", "Running", "1", "ip-10-0-1-42", "6d"],
+            ["checkout-worker-5c6d7f9b8-zk7pl", "1/1", "Running", "0", "ip-10-0-3-17", "6d"],
+            ["checkout-migrate-28891440-lp9sx", "0/1", "Completed", "0", "ip-10-0-2-8", "2h"],
+            ["checkout-cache-0", "1/1", "Running", "0", "ip-10-0-1-42", "19d"],
+            ["checkout-cache-1", "1/1", "Running", "0", "ip-10-0-2-8", "19d"],
+            ["ledger-0", "1/1", "Running", "0", "ip-10-0-1-42", "33d"],
+            ["ledger-1", "1/1", "Running", "0", "ip-10-0-3-17", "33d"],
+            ["webhook-relay-0", "1/1", "Running", "0", "ip-10-0-1-42", "12d"],
+            ["webhook-relay-1", "1/1", "Running", "0", "ip-10-0-2-8", "12d"],
+            ["webhook-relay-2", "0/1", "ImagePullBackOff", "0", "ip-10-0-3-17", "9m"],
+            ["webhook-relay-3", "0/1", "Pending", "0", "", "3m"],
+        ]),
+        "deployments": (["Name", "Ready", "Up-to-date", "Available", "Age"], [
+            ["checkout-api", "2/3", "3", "2", "48d"],
+            ["checkout-worker", "2/2", "2", "2", "48d"],
+            ["pgbouncer", "2/2", "2", "2", "90d"],
+        ]),
+        "statefulsets": (["Name", "Ready", "Age"], [["checkout-cache", "2/2", "19d"], ["ledger", "2/2", "33d"], ["webhook-relay", "2/4", "12d"]]),
+        "services": (["Name", "Type", "Cluster-IP", "External-IP", "Port(s)", "Age"], [
+            ["checkout-api", "ClusterIP", "10.96.31.4", "<none>", "80/TCP,9901/TCP", "48d"],
+            ["checkout-cache", "ClusterIP", "None", "<none>", "6379/TCP", "19d"],
+            ["ledger", "ClusterIP", "10.96.14.7", "<none>", "5432/TCP", "33d"],
+            ["webhook-relay", "LoadBalancer", "10.96.80.12", "203.0.113.24", "443:31443/TCP", "12d"],
+        ]),
+        "nodes": (["Name", "Status", "Roles", "Age", "Version"], [
+            ["ip-10-0-1-42", "Ready", "<none>", "61d", "v1.33.2"],
+            ["ip-10-0-2-8", "Ready", "<none>", "61d", "v1.33.2"],
+            ["ip-10-0-3-17", "Ready,SchedulingDisabled", "<none>", "61d", "v1.33.2"],
+        ]),
+        "namespaces": (["Name", "Status", "Age"], [
+            ["default", "Active", "400d"], ["ingress", "Active", "380d"], ["kube-system", "Active", "400d"],
+            ["observability", "Active", "212d"], ["payments", "Active", "190d"],
+        ]),
+        "certificates": (["Name", "Ready", "Secret", "Age"], [["checkout-tls", "True", "checkout-tls", "48d"], ["webhook-relay-tls", "False", "webhook-relay-tls", "12d"]]),
+        "jobs": (["Name", "Status", "Completions", "Duration", "Age"], [["checkout-migrate-28891440", "Complete", "1/1", "38s", "2h"]]),
+        "cronjobs": (["Name", "Schedule", "Suspend", "Active", "Last Schedule", "Age"], [["checkout-migrate", "0 */6 * * *", "False", "0", "2h", "48d"]]),
+        "events": (["Last Seen", "Type", "Reason", "Object", "Message"], [
+            ["2m", "Warning", "BackOff", "pod/checkout-api-7d9f8b6c4-q4tjr", "Back-off restarting failed container api"],
+            ["9m", "Warning", "Failed", "pod/webhook-relay-2", "Failed to pull image \"registry.example.com/webhook-relay:2.9.0\": not found"],
+            ["3m", "Warning", "FailedScheduling", "pod/webhook-relay-3", "0/3 nodes are available: 1 node(s) were unschedulable, 2 Insufficient memory"],
+        ]),
+    ]
+
+    static let logLines = [
+        "2026-03-14T14:02:11.103482Z INFO  starting checkout-api rev 4f1c2ab",
+        "2026-03-14T14:02:11.220915Z INFO  config loaded from /etc/checkout/config.yaml",
+        "2026-03-14T14:02:12.004120Z INFO  connecting to ledger at ledger.payments.svc:5432",
+        "2026-03-14T14:02:12.310044Z WARN  pool: 0 of 20 connections ready",
+        "2026-03-14T14:02:17.311870Z WARN  retry 1/3 dial tcp 10.96.14.7:5432",
+        "2026-03-14T14:02:22.313002Z WARN  retry 2/3 dial tcp 10.96.14.7:5432",
+        "2026-03-14T14:02:27.314561Z WARN  retry 3/3 dial tcp 10.96.14.7:5432",
+        "2026-03-14T14:02:27.901337Z ERROR password authentication failed for user \"checkout\"",
+        "2026-03-14T14:02:27.901902Z FATAL cannot start without ledger, exiting",
+    ]
+
+    static func objectJSON(name: String, kind: String) -> String {
+        """
+        {"apiVersion":"v1","kind":"\(kind)","metadata":{"name":"\(name)","namespace":"payments","creationTimestamp":"2026-03-14T13:21:40Z",
+        "labels":{"app":"checkout-api","pod-template-hash":"7d9f8b6c4"},"annotations":{"checksum/config":"9b1d4e0"},
+        "ownerReferences":[{"kind":"ReplicaSet","name":"checkout-api-7d9f8b6c4"}]},
+        "spec":{"nodeName":"ip-10-0-2-8","serviceAccountName":"checkout","selector":{"matchLabels":{"app":"checkout-api"}},
+        "ports":[{"name":"http","port":80,"targetPort":"http","protocol":"TCP"},{"name":"admin","port":9901,"targetPort":9901,"protocol":"TCP"}],
+        "containers":[{"name":"api","image":"registry.example.com/checkout-api:4f1c2ab","ports":[{"name":"http","containerPort":8080,"protocol":"TCP"}]},
+        {"name":"envoy","image":"envoyproxy/envoy:v1.34.1","ports":[{"name":"admin","containerPort":9901,"protocol":"TCP"}]}]},
+        "status":{"phase":"Running","podIP":"10.244.2.19","qosClass":"Burstable",
+        "conditions":[{"type":"Ready","status":"False","reason":"ContainersNotReady","message":"containers with unready status: [api]"},
+        {"type":"PodScheduled","status":"True"}],
+        "containerStatuses":[{"name":"api","restartCount":17,"state":{"waiting":{"reason":"CrashLoopBackOff"}}},
+        {"name":"envoy","restartCount":0,"state":{"running":{}}}]}}
+        """
+    }
+
+    static let yaml = """
+        apiVersion: v1
+        kind: KIND
+        metadata:
+          name: NAME
+          namespace: payments
+          labels:
+            app: checkout-api
+            pod-template-hash: 7d9f8b6c4
+          annotations:
+            checksum/config: 9b1d4e0
+        spec:
+          serviceAccountName: checkout
+          nodeName: ip-10-0-2-8
+          containers:
+            - name: api
+              image: registry.example.com/checkout-api:4f1c2ab
+              ports:
+                - name: http
+                  containerPort: 8080
+              env:
+                - name: LEDGER_DSN
+                  valueFrom:
+                    secretKeyRef:
+                      name: checkout-db
+                      key: dsn
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 256Mi
+                limits:
+                  memory: 512Mi
+            - name: envoy
+              image: envoyproxy/envoy:v1.34.1
+        status:
+          phase: Running
+          podIP: 10.244.2.19
+        """
+}

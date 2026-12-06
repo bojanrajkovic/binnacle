@@ -1,0 +1,163 @@
+import Foundation
+import Testing
+@testable import KubeKit
+
+@Suite struct ObjectTests {
+    let pod: JSONValue
+
+    init() throws {
+        pod = try JSONValue(json: Data(DemoCluster.objectJSON(name: "checkout-api-7d9f8b6c4-q4tjr", kind: "Pod").utf8))
+    }
+
+    @Test func missingKeysReadAsNull() {
+        #expect(pod.metadata.name.string == "checkout-api-7d9f8b6c4-q4tjr")
+        #expect(pod.spec.nope.deeper.string == nil)
+        #expect(pod.spec.nope.array.isEmpty)
+    }
+
+    @Test func podInfoListsContainersPortsAndReadiness() {
+        let info = PodInfo(object: pod)
+        #expect(info.containers == ["api", "envoy"])
+        #expect(info.ports.map(\.number) == [8080, 9901])
+        #expect(info.ready == false)
+    }
+
+    @Test func selectorComesFromMatchLabelsOrPlainLabels() throws {
+        #expect(podSelector(for: pod) == "app=checkout-api")
+        let service = try JSONValue(json: Data(#"{"spec":{"selector":{"app":"ledger","tier":"db"}}}"#.utf8))
+        #expect(podSelector(for: service) == "app=ledger,tier=db")
+        #expect(podSelector(for: try JSONValue(json: Data(#"{"spec":{}}"#.utf8))) == nil)
+    }
+
+    @Test func descriptionHasTheSectionsAPersonChecksFirst() throws {
+        let description = ObjectDescription(object: pod)
+        #expect(description.sections.map(\.title) == ["Overview", "Labels", "Annotations", "Conditions", "Containers"])
+        let overview = try #require(description.sections.first)
+        #expect(overview.rows.contains(.init(label: "Owner", value: "ReplicaSet/checkout-api-7d9f8b6c4")))
+        #expect(overview.rows.contains(.init(label: "status.phase", value: "Running")))
+        let containers = try #require(description.sections.last)
+        #expect(containers.rows[0].value == "registry.example.com/checkout-api:4f1c2ab · waiting: CrashLoopBackOff · 17 restarts")
+        let conditions = description.sections[3]
+        #expect(conditions.rows[0].value == "False · ContainersNotReady · containers with unready status: [api]")
+    }
+
+    @Test func servicePortsResolveNamedTargets() {
+        let ports = ServicePort.ports(ofService: pod)
+        let info = PodInfo(object: pod)
+        #expect(ports.map(\.port) == [80, 9901])
+        #expect(ports[0].containerPort(in: info) == 8080)
+        #expect(ports[1].containerPort(in: info) == 9901)
+        #expect(ServicePort(name: nil, port: 1, target: .named("missing")).containerPort(in: info) == nil)
+    }
+
+    @Test func stripsManagedFieldsAndKeepsTheRest() {
+        let yaml = """
+            apiVersion: v1
+            metadata:
+              labels:
+                app: web
+              managedFields:
+              - apiVersion: v1
+                manager: kubelet
+                fieldsV1:
+                  f:status: {}
+              - manager: kubectl
+              name: web-0
+            spec:
+              nodeName: n1
+            """
+        #expect(strippingManagedFields(fromYAML: yaml) == """
+            apiVersion: v1
+            metadata:
+              labels:
+                app: web
+              name: web-0
+            spec:
+              nodeName: n1
+            """)
+    }
+
+    @Test func managedFieldsAsTheLastMetadataKey() {
+        let yaml = "metadata:\n  name: a\n  managedFields:\n  - manager: x\nspec:\n  a: 1"
+        #expect(strippingManagedFields(fromYAML: yaml) == "metadata:\n  name: a\nspec:\n  a: 1")
+    }
+
+    @Test func patchBodies() throws {
+        let restart = try JSONValue(json: Patch.restart(at: Date(timeIntervalSince1970: 0)))
+        #expect(restart.spec.template.metadata.annotations["kubectl.kubernetes.io/restartedAt"].string == "1970-01-01T00:00:00Z")
+        #expect(String(decoding: Patch.scale(replicas: 3), as: UTF8.self) == #"{"spec":{"replicas":3}}"#)
+        #expect(String(decoding: Patch.scale(replicas: -2), as: UTF8.self) == #"{"spec":{"replicas":0}}"#)
+    }
+}
+
+@Suite struct LogTests {
+    @Test func splitsTimestampFromText() {
+        let (timestamp, text) = LogLine.split("2026-03-14T14:02:27.901337Z ERROR password authentication failed")
+        #expect(timestamp == "2026-03-14T14:02:27.901337Z")
+        #expect(text == "ERROR password authentication failed")
+        #expect(LogLine.split("no timestamp here").timestamp == "")
+        #expect(LogLine.split("").text == "")
+    }
+
+    @Test func clockIsTheTimeOfDay() {
+        #expect(LogLine(id: 0, pod: "p", container: "c", timestamp: "2026-03-14T14:02:27.901337Z", text: "x").clock == "14:02:27")
+    }
+
+    @Test(arguments: [
+        ("ERROR password authentication failed", LogLevel.error), ("level=warn msg=slow", .warning),
+        ("FATAL cannot start", .error), ("INFO starting", .normal), ("panic: runtime error", .error),
+    ])
+    func guessesLevels(line: String, level: LogLevel) {
+        #expect(LogLevel(line: line) == level)
+    }
+
+    @Test func bufferDropsOldLinesPastCapacity() {
+        var buffer = LogBuffer(capacity: 100)
+        for index in 0..<250 { buffer.append(raw: "2026-03-14T14:02:27Z line \(index)", pod: "p", container: "c") }
+        #expect(buffer.lines.count <= 110)
+        #expect(buffer.lines.last?.text == "line 249")
+        #expect(buffer.dropped + buffer.lines.count == 250)
+        #expect(Set(buffer.lines.map(\.id)).count == buffer.lines.count)
+    }
+
+    @Test func filterMatchesRegexOrPlainText() {
+        var buffer = LogBuffer()
+        for line in DemoCluster.logLines { buffer.append(raw: line, pod: "p", container: "c") }
+        #expect(buffer.filtered(by: "retry [23]/3").count == 2)
+        #expect(buffer.filtered(by: "warn").count == 4)
+        #expect(buffer.filtered(by: "retry (").isEmpty)
+        #expect(buffer.filtered(by: "").count == 9)
+    }
+
+    @Test func previousLogsAreNotFollowed() {
+        let names = LogOptions(container: "api", previous: true, follow: true).query.map(\.name)
+        #expect(names.contains("previous") && !names.contains("follow"))
+        #expect(LogOptions().query.contains(URLQueryItem(name: "follow", value: "true")))
+    }
+}
+
+@Suite struct PortForwardFrameTests {
+    @Test func firstMessageOnEachChannelIsThePortAnnouncement() {
+        var decoder = PortForwardFrame.Decoder()
+        #expect(decoder.decode(Data([0, 0x39, 0x30])) == .opened(channel: 0))
+        #expect(decoder.decode(Data([1, 0x39, 0x30])) == .opened(channel: 1))
+        #expect(decoder.decode(Data([0]) + Data("HTTP/1.0 200 OK".utf8)) == .data(Data("HTTP/1.0 200 OK".utf8)))
+        #expect(decoder.decode(Data([1]) + Data("connection refused".utf8)) == .error("connection refused"))
+    }
+
+    @Test func dataThatLooksLikeAPortIsStillDataOnceOpened() {
+        var decoder = PortForwardFrame.Decoder()
+        _ = decoder.decode(Data([0, 0x50, 0x00]))
+        #expect(decoder.decode(Data([0, 0x50, 0x00])) == .data(Data([0x50, 0x00])))
+    }
+
+    @Test func ignoresEmptyMessagesAndUnknownChannels() {
+        var decoder = PortForwardFrame.Decoder()
+        #expect(decoder.decode(Data()) == nil)
+        #expect(decoder.decode(Data([7, 1, 2])) == nil)
+    }
+
+    @Test func encodePrefixesTheDataChannel() {
+        #expect(PortForwardFrame.encode(Data([1, 2, 3])) == Data([0, 1, 2, 3]))
+    }
+}
