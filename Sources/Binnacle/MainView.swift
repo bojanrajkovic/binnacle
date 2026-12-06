@@ -17,7 +17,10 @@ struct MainView: View {
                 .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: 230)
         } detail: {
             NavigationStack {
+                // The empty-state views are only as tall as their text. The frame stretches
+                // `content` to the full height so the hint bar stays at the bottom of the window.
                 content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .safeAreaBar(edge: .bottom, spacing: 0) { HintBar(model: model) }
                     .navigationTitle(model.context?.name ?? "Binnacle")
                     .navigationDestination(isPresented: Binding(

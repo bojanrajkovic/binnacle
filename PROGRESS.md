@@ -46,7 +46,8 @@ This file lists what works, what is built but unverified, what isn't built, and 
   notice before the confirmation, and again at confirmation if the setting changed while the
   dialog was open.
 - Port-forward to a pod or a service. A service forward keeps working after its pods are replaced,
-  because each new connection picks a ready pod. Stopping a forward closes the local port.
+  because each new connection picks a ready pod. If a pod declares no ports, the Port-Forward
+  sheet accepts any port you type, as `kubectl port-forward` does. Stopping a forward closes the local port.
 - k9s keys on the table. Every action on an object is also in the menu bar and the row's context
   menu.
 - Demo data (`BINNACLE_DEMO=1`) and window snapshots (`BINNACLE_SNAPSHOT_DIR`).
@@ -58,11 +59,14 @@ the confirmation dialog and the Port-Forward sheet make, and checked with `kubec
 The exec connection has been run against a `kind` v1.37 cluster with a Debian image (bash) and a
 BusyBox image (sh). Those runs checked the prompt, a resize, an exit code, and the foreground
 probe's `idle` and `busy` output. The Shell tab has also been tested by hand against the same
-cluster: typing, ⌘[ to go back, ⌘, to open Settings, and turning read-only on and off.
+cluster: typing, ⌘[ to go back, ⌘, to open Settings, and turning read-only on and off. The
+Port-Forwards screen has also been tested by hand against that cluster in an 800-point window.
+The tests started a service forward and a pod forward, watched the traffic counts update,
+replaced a service's pods during a forward, and stopped a forward to check that the local port
+closed.
 
 ## Built, not yet run against a cluster
 
-- The Port-Forwards screen with real forwards. It has shown only demo data.
 - Credential plugins (`exec` in the kubeconfig). swiftkube runs them, but none of the
   contexts tested uses one.
 

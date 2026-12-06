@@ -200,10 +200,9 @@ extension WindowModel {
         return try await cluster.pods(for: ref).first?.ports.map { ForwardPort(number: $0.number, name: $0.name) } ?? []
     }
 
-    /// Starts a port-forward to the object and shows the forwards list.
+    /// Starts a port-forward to the object.
     public func startForward(to ref: ObjectRef, remotePort: Int, localPort: Int) async throws {
         guard let cluster = activeCluster else { return }
-        let forward = try await app.forwards.start(cluster: cluster, target: ref, remotePort: remotePort, localPort: localPort)
-        notice = "Forwarding \(forward.localAddress) to \(ref.title):\(remotePort)."
+        _ = try await app.forwards.start(cluster: cluster, target: ref, remotePort: remotePort, localPort: localPort)
     }
 }
