@@ -59,3 +59,14 @@ import Testing
         ])
     }
 }
+
+@Suite struct DemoShellTests {
+    @Test func startsWithAListingAndEchoesTyping() async throws {
+        let shell = DemoExecConnection(prompt: "$ ")
+        #expect(try await shell.receive() == .output(Data("$ ls\r\nconfig  migrations  server  static\r\n$ ".utf8)))
+        try await shell.send(ExecFrame.input(Data("pwd".utf8)))
+        #expect(try await shell.receive() == .output(Data("pwd".utf8)))
+        try await shell.send(ExecFrame.input(Data("\r".utf8)))
+        #expect(try await shell.receive() == .output(Data("\r\n$ ".utf8)))
+    }
+}

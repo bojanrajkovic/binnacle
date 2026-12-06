@@ -232,12 +232,12 @@ struct HintBar: View {
     /// The hints for each width, widest first. Each narrower list keeps the keys that get around
     /// the window: Filter and Go to Resource on the table, Back and the row keys on a page.
     private static let onTable: [[WindowAction]] = [
-        [.describe, .logs, .yaml, .events, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand],
+        [.describe, .logs, .yaml, .events, .shell, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand],
         [.describe, .logs, .yaml, .events, .focusFilter, .focusCommand],
         [.describe, .focusFilter, .focusCommand],
     ]
     private static let onDetail: [[WindowAction]] = [
-        [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .portForward, .scale, .restart, .delete],
+        [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .shell, .portForward, .scale, .restart, .delete],
         [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs],
         [.back, .moveDown, .moveUp],
     ]

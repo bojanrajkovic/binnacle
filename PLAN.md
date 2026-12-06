@@ -30,7 +30,6 @@ k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) says what works
 
 ## Later
 
-- A shell in a container (`exec`).
 - Editing YAML and applying it.
 - Helm releases.
 - iPadOS and iOS.

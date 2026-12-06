@@ -8,12 +8,16 @@ graph TD
     Binnacle[Binnacle executable] --> ResourcesUI
     Binnacle --> LogsUI
     Binnacle --> ForwardsUI
+    Binnacle --> ShellUI
     ResourcesUI --> BinnacleUI
     LogsUI --> BinnacleUI
     ForwardsUI --> BinnacleUI
+    ShellUI --> BinnacleUI
     ResourcesUI --> StateKit
     LogsUI --> StateKit
     ForwardsUI --> StateKit
+    ShellUI --> StateKit
+    ShellUI --> GhosttyTerminal
     Binnacle --> StateKit
     BinnacleUI --> KubeKit
     StateKit --> KubeKit
@@ -22,12 +26,13 @@ graph TD
 
 | Target | Holds |
 | --- | --- |
-| `KubeKit` | Everything about Kubernetes: kubeconfig, resource types, tables, logs, port-forward, the cluster client. |
+| `KubeKit` | Everything about Kubernetes: kubeconfig, resource types, tables, logs, port-forward, exec, the cluster client. |
 | `StateKit` | The `@Observable @MainActor` models: one per window, plus the app-wide settings and port-forwards. |
 | `BinnacleUI` | Fonts, metrics, colors, and small shared views. |
 | `ResourcesUI` | The resource table and the Describe and Events views. |
 | `LogsUI` | The log view. |
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
+| `ShellUI` | The Shell tab: a terminal from libghostty-spm attached to a shell in a container. |
 | `Binnacle` | The app: windows, sidebar, detail page, command field, menus, settings, snapshots. |
 
 A `*UI` target never imports another feature's `*UI` target. `KubeKit` and `StateKit` import no
@@ -42,7 +47,7 @@ AppKit or SwiftUI, so tests run without a window and an iOS app can reuse them.
 - [swiftkube/client](https://github.com/swiftkube/client) parses the kubeconfig, runs credential
   plugins, discovers resource types, and watches for changes.
 - `Transport`, a thin layer over `URLSession`, makes the requests swiftkube has no API for:
-  server-side tables, YAML, patches, deletes, log streams, and the port-forward WebSocket.
+  server-side tables, YAML, patches, deletes, log streams, and the port-forward and exec WebSockets.
 
 `Transport` takes its credentials from the same kubeconfig. A client certificate becomes a
 PKCS#12 identity in memory, and a custom CA becomes the trust anchor for the server's
@@ -166,6 +171,46 @@ WebSocket to the pod's `portforward` subresource, using the `v4.channel.k8s.io` 
 first pod when none is ready, and resolves the service's port to that pod's container port.
 `ForwardStore` owns every forward in the app and stops them all on quit.
 
+### Shell
+
+The Shell tab runs a shell in one container of a pod. `ClusterClient.exec` opens a WebSocket to
+the pod's `exec` subresource and requests a TTY and stdin. It offers `v5.channel.k8s.io` and
+falls back to `v4`. The first byte of every frame is a channel:
+
+| Channel | Direction | Carries |
+| --- | --- | --- |
+| 0 | to the pod | Keystrokes |
+| 1 | from the pod | Output. With a TTY, stderr arrives here too. |
+| 3 | from the pod | A `Status` when the shell ends. The exit code is in `details.causes`. |
+| 4 | to the pod | The terminal size, as `{"Width":80,"Height":24}` |
+
+`ExecFrame` encodes and decodes the frames, and `ExecStatus` reads the `Status`. The command is
+`sh -c "command -v bash >/dev/null && exec bash || exec sh"`, so the shell is bash when the image has
+it and sh otherwise.
+
+```mermaid
+sequenceDiagram
+    participant T as Terminal (ShellUI)
+    participant C as ExecConnection
+    participant P as Pod
+    T->>C: keystrokes, resizes (channels 0 and 4)
+    C->>P: WebSocket frames
+    P->>C: output (channel 1)
+    C->>T: ExecFrame.output
+    P->>C: Status (channel 3), then close
+    C->>T: ExecFrame.status
+    T->>T: ShellModel.end shows why
+```
+
+`ShellModel` picks the pod and container and owns the connection. `ShellView` draws the terminal
+with libghostty-spm. The terminal calls back on its own thread, so keystrokes and resizes go
+through one `AsyncStream` to keep them in order. `ShellView` creates a new terminal view for each
+connection, because the view reads the light or dark theme only when it appears.
+
+The shell keeps running while the page shows another tab, and ends when the page closes or the
+selection moves to another object. A read-only context refuses the shell, since a shell can
+change anything in the container. When the shell exits, the tab says why and offers Reconnect.
+
 ## A window
 
 Each window has one `WindowModel`, bound to one context. It holds the connection state, the
@@ -183,8 +228,8 @@ says only that it's no longer in the table.
 
 ```mermaid
 stateDiagram-v2
-    Table --> Detail: d y e l, Return, double-click
-    Detail --> Detail: d y e l switch tabs, j k step rows
+    Table --> Detail: d y e l s, Return, double-click
+    Detail --> Detail: d y e l s switch tabs, j k step rows
     Detail --> Table: esc, ⌘[, Back, object gone
 ```
 

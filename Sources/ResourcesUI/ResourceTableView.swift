@@ -153,7 +153,7 @@ public struct ResourceTableView: View {
 
     @ViewBuilder
     private func menu(selecting id: ResourceTable.Row.ID) -> some View {
-        let actions: [WindowAction] = [.describe, .yaml, .logs, .events]
+        let actions: [WindowAction] = [.describe, .yaml, .logs, .events, .shell]
         let changes: [WindowAction] = [.portForward, .scale, .restart, .delete]
         ForEach(actions, id: \.self) { action in
             Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))

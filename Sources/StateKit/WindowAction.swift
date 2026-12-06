@@ -7,6 +7,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     case yaml
     case logs
     case events
+    case shell
     /// Closes the detail page and returns to the table.
     case back
     case delete
@@ -27,6 +28,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .yaml: "YAML"
         case .logs: "Logs"
         case .events: "Events"
+        case .shell: "Shell"
         case .back: "Back"
         case .delete: "Delete…"
         case .restart: "Restart…"
@@ -48,6 +50,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .yaml: "y"
         case .logs: "l"
         case .events: "e"
+        case .shell: "s"
         case .back: "esc"
         case .delete: "⌃D"
         case .restart: "r"
@@ -63,8 +66,8 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     }
 
     /// The action a key press means while the table has focus, following k9s. Typing in a text
-    /// field never reaches this.
-    public static func forKey(_ character: Character, control: Bool = false) -> WindowAction? {
+    /// field never reaches this. As in k9s, `s` opens a shell on pods and scales other types.
+    public static func forKey(_ character: Character, control: Bool = false, type: ResourceType? = nil) -> WindowAction? {
         if control { return character == "d" ? .delete : nil }
         return switch character {
         case "d": .describe
@@ -72,7 +75,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case "l": .logs
         case "e": .events
         case "r": .restart
-        case "s": .scale
+        case "s": type?.isPod == true ? .shell : .scale
         case "F": .portForward
         case ":": .focusCommand
         case "/": .focusFilter
@@ -123,6 +126,9 @@ extension WindowModel {
         switch action {
         case .describe, .yaml, .events: selectedRef != nil
         case .logs: selectedRef?.type.hasLogs ?? false
+        // Workloads have pods, but `s` scales them, so on a workload the shell opens only from the
+        // Shell tab.
+        case .shell: selectedRef?.type.isPod == true && readOnlyRefusal == nil
         case .back: detail != nil
         case .delete: selectedRef.map { refusal(for: .delete($0)) == nil } ?? false
         case .restart: selectedRef.map { refusal(for: .restart($0)) == nil } ?? false
@@ -139,6 +145,8 @@ extension WindowModel {
         case .yaml: open(.yaml)
         case .logs: open(.logs)
         case .events: open(.events)
+        case .shell:
+            if let readOnlyRefusal { notice = readOnlyRefusal } else { open(.shell) }
         case .back:
             detail = nil
             // Popping the page doesn't run the table's onAppear again, which is where it takes focus.

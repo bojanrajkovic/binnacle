@@ -2,11 +2,12 @@ import BinnacleUI
 import KubeKit
 import LogsUI
 import ResourcesUI
+import ShellUI
 import StateKit
 import SwiftUI
 
-/// The page that slides in over the table: the selected object's description, YAML, events, and
-/// logs, each at the window's full width.
+/// The page that slides in over the table: the selected object's description, YAML, events, logs,
+/// and a shell, each at the window's full width.
 struct DetailPage: View {
     @Bindable var model: WindowModel
     @FocusState private var focused: Bool
@@ -17,8 +18,19 @@ struct DetailPage: View {
                 VStack(spacing: 0) {
                     header(ref, row)
                     Divider()
-                    content(tab)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ZStack {
+                        // The shell stays in place under the other tabs, so it keeps running and
+                        // keeps its screen. It closes with the page.
+                        if model.shell.target != nil {
+                            ShellView(model: model.shell, isVisible: tab == .shell)
+                                .opacity(tab == .shell ? 1 : 0)
+                                .allowsHitTesting(tab == .shell)
+                        }
+                        if tab != .shell || model.detailProblem != nil {
+                            content(tab)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
                 ContentUnavailableView("Nothing selected", systemImage: "list.bullet.rectangle", description: Text("The filter hides the object."))
@@ -84,6 +96,9 @@ struct DetailPage: View {
                 if let events = model.events { EventsView(events: events) } else { ProgressView() }
             case .logs:
                 LogView(model: model.logs)
+            case .shell:
+                // ShellView sits under the tabs in the ZStack above.
+                EmptyView()
             }
         }
     }

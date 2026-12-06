@@ -38,6 +38,7 @@ public enum DetailTab: String, CaseIterable, Sendable, Identifiable {
     case yaml = "YAML"
     case events = "Events"
     case logs = "Logs"
+    case shell = "Shell"
 
     public var id: String { rawValue }
 }
@@ -80,6 +81,7 @@ public final class WindowModel {
 
     public let app: AppModel
     public let logs = LogsModel()
+    public let shell = ShellModel()
 
     public private(set) var context: ContextInfo?
     public private(set) var connection: Connection = .idle
@@ -283,6 +285,7 @@ public final class WindowModel {
         countPoll?.cancel()
         logsTask?.cancel()
         logs.close()
+        shell.close()
         counted = [:]
         cluster = nil
         types = []
@@ -526,6 +529,12 @@ public final class WindowModel {
                 if load == detailLoad { events = loaded }
             case .logs:
                 if !ref.type.hasLogs { detailProblem = "\(ref.type.title) have no logs." }
+            case .shell:
+                if !ref.type.hasLogs {
+                    detailProblem = "\(ref.type.title) have no containers to run a shell in."
+                } else if let refusal = readOnlyRefusal {
+                    detailProblem = refusal
+                }
             }
         } catch {
             if load == detailLoad { detailProblem = error.localizedDescription }
@@ -563,22 +572,46 @@ public final class WindowModel {
         await logs.open(ref, cluster: cluster)
     }
 
-    /// Starts reading logs after a wait. After a selection change the wait is 150 ms, so holding an
-    /// arrow key opens one stream, for the row where the selection stops, instead of one per row.
+    /// Starts reading logs, and opens or closes the shell, after a wait. After a selection change
+    /// the wait is 150 ms, so holding an arrow key opens one stream, for the row where the
+    /// selection stops, instead of one per row.
     private func startLogsLoad(waiting delay: Duration) {
         logsTask?.cancel()
         logsTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled else { return }
             await self?.loadLogs()
+            await self?.loadShell()
         }
+    }
+
+    // MARK: - Shell
+
+    /// Opens a shell when the Shell tab shows a new object. The shell stays open on the other tabs
+    /// and closes when the detail page closes or moves to another object.
+    private func loadShell() async {
+        guard detail != nil, let ref = selectedRef, ref == shell.target || detail == .shell else {
+            shell.close()
+            return
+        }
+        guard detail == .shell, ref != shell.target else { return }
+        guard ref.type.hasLogs, readOnlyRefusal == nil, let cluster else {
+            shell.close()
+            return
+        }
+        await shell.open(ref, cluster: cluster)
     }
 
     // MARK: - Changes
 
+    /// Why a read-only context refuses changes and shells, or nil when the context allows them.
+    var readOnlyRefusal: String? {
+        isReadOnly ? "\(context?.name ?? "This context") is read-only." : nil
+    }
+
     /// Why an action can't run on the selection, or nil when it can.
     public func refusal(for action: PendingAction) -> String? {
-        if isReadOnly { return "\(context?.name ?? "This context") is read-only." }
+        if let readOnlyRefusal { return readOnlyRefusal }
         let type = action.ref.type
         switch action {
         case .delete: return type.canDelete ? nil : "\(type.title) can't be deleted."

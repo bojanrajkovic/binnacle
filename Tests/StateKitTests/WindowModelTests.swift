@@ -213,6 +213,57 @@ import Testing
         #expect(window.logs.text().split(separator: "\n").count == 3)
     }
 
+    @Test func aShellOpensInTheSelectedPodsFirstContainer() async throws {
+        window.detail = .shell
+        await window.refreshDetail()
+        let ref = try #require(window.selectedRef)
+        #expect(window.shell.target == ref)
+        #expect(window.shell.pod == window.shell.pods.first { $0.name == ref.name }?.id)
+        #expect(window.shell.activeContainer == "api")
+        #expect(window.shell.connection != nil)
+    }
+
+    @Test func aShellKeepsRunningOnOtherTabsAndEndsWithThePage() async {
+        window.detail = .shell
+        await window.refreshDetail()
+        let connected = window.shell.connectionID
+        window.detail = .logs
+        await window.refreshDetail()
+        #expect(window.shell.connectionID == connected)
+        #expect(window.shell.connection != nil)
+        window.detail = nil
+        await window.refreshDetail()
+        #expect(window.shell.connection == nil)
+        #expect(window.shell.target == nil)
+    }
+
+    @Test func aReadOnlyContextRefusesAShell() async throws {
+        settings.setReadOnly(true, context: try #require(window.context).name)
+        window.perform(.shell)
+        #expect(window.notice == "prod-us-east is read-only.")
+        window.detail = .shell
+        await window.refreshDetail()
+        #expect(window.detailProblem == "prod-us-east is read-only.")
+        #expect(window.shell.connection == nil)
+    }
+
+    @Test func sOpensAShellOnPodsAndScalesOtherTypes() throws {
+        let pods = try #require(window.types.first { $0.isPod })
+        let deployments = try #require(window.types.first { $0.id == "deployments.apps" })
+        #expect(WindowAction.forKey("s", type: pods) == .shell)
+        #expect(WindowAction.forKey("s", type: deployments) == .scale)
+    }
+
+    @Test func anEndedShellSaysWhy() {
+        let shell = ShellModel()
+        shell.end(.exited(code: 3))
+        #expect(shell.ended == "The shell exited with code 3.")
+        shell.end(.failed("container sidecar is not valid"))
+        #expect(shell.ended == "container sidecar is not valid")
+        shell.end(nil)
+        #expect(shell.ended == "The connection closed.")
+    }
+
     @Test func steppingThroughRowsKeepsTheTabAndFollowsTheSelection() async throws {
         window.detail = .logs
         await window.refreshDetail()
@@ -350,9 +401,11 @@ import Testing
     }
 
     @Test func everyKeyHintMapsBackToItsAction() {
+        // `s` opens a shell only on pods.
+        let pods = ResourceType(group: "", version: "v1", resource: "pods", kind: "Pod", namespaced: true, shortNames: ["po"])
         for action in WindowAction.allCases {
             guard let hint = action.keyHint, hint.count == 1, let character = hint.first else { continue }
-            #expect(WindowAction.forKey(character) == action)
+            #expect(WindowAction.forKey(character, type: action == .shell ? pods : nil) == action)
         }
     }
 

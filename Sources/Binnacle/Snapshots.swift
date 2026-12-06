@@ -91,6 +91,10 @@ enum Snapshots {
             try await scene("pods-\(tab.rawValue.lowercased())", settle: .seconds(tab == .logs ? 4 : 2), MainView(model: model)) {
                 model.detail = tab
                 await model.refreshDetail()
+                // Each scene is a new window with a new terminal screen. A new screen shows
+                // only what the shell prints after the screen attaches, so each scene
+                // reconnects to get a prompt.
+                if tab == .shell { await model.shell.reconnect() }
             }
             model.detail = nil
         }
@@ -182,7 +186,11 @@ enum Snapshots {
         try await Task.sleep(for: .milliseconds(300))
         await onScreen()
         try await Task.sleep(for: settle)
-        defer { window.close() }
+        defer {
+            // Removing the views ends their tasks, so a closed scene stops reading the model.
+            window.contentView = nil
+            window.close()
+        }
 
         let image = try await capture(window)
         try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)

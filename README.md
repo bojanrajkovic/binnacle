@@ -15,9 +15,10 @@ details slide in over the table, like a pushed page on iOS.
 - Shows an object's description, YAML, events, and logs on a detail page at the window's full
   width. `j` and `k` step to the next or previous object without leaving the page.
 - Follows logs from one pod or every pod of a workload, with a regular-expression filter.
+- Opens a shell in a container, in a terminal on the detail page.
 - Forwards a pod's or service's port to this Mac.
 - Deletes, restarts, and scales, after a confirmation that names the object and the context.
-  A context marked read-only in Settings refuses all three.
+  A context marked read-only in Settings refuses all three and won't open a shell.
 
 ![The detail page of a crash-looping pod, on its Logs tab](plans/screenshots/pods-logs.png)
 
@@ -29,9 +30,10 @@ The table and the detail page handle k9s keys. Every action on an object is also
 | --- | --- |
 | `j` / `k` | Move down / up. On a detail page, show the next / previous object |
 | `d` `y` `e` `l` or `⌘1`–`⌘4` | Open the detail page's Describe, YAML, Events, or Logs tab |
+| `s` or `⌘5` on a pod | Open a shell in the pod |
 | `esc` or `⌘[` | Return to the table |
 | `⇧F` | Forward a port |
-| `s` | Scale |
+| `s` on other types | Scale |
 | `r` | Restart |
 | `⌃D` | Delete |
 | `/` | Filter the table |

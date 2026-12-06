@@ -33,7 +33,7 @@ extension View {
             // With Control held, `characters` is a control code, so this reads `press.key` instead.
             let control = press.modifiers.contains(.control)
             guard let character = control ? press.key.character : press.characters.first,
-                  let action = WindowAction.forKey(character, control: control) else { return .ignored }
+                  let action = WindowAction.forKey(character, control: control, type: model.currentType) else { return .ignored }
             model.perform(action)
             return .handled
         }
