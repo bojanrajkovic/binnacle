@@ -34,7 +34,14 @@ struct MainView: View {
         // The window still has a title, which the Window menu and Mission Control show.
         .toolbar(removing: .title)
         .toolbar { toolbar }
-        .searchable(text: $model.filterText, placement: .toolbar, prompt: "Filter  /")
+        .searchable(
+            text: $model.filterText,
+            tokens: Binding(get: { model.labelChips }, set: { chips in Task { await model.setLabelChips(chips) } }),
+            placement: .toolbar, prompt: "Filter  /"
+        ) { chip in
+            Text(chip.selector)
+        }
+        .onSubmit(of: .search) { Task { await model.commitFilter() } }
         .searchFocused($filterFocused)
         .onChange(of: model.focusRequest) { _, request in
             if request == .filter {
@@ -121,7 +128,7 @@ struct MainView: View {
     }
 
     private func emptyReason(_ type: ResourceType) -> String {
-        if RowFilter(model.filterText).labelSelector != nil { return "No object has the labels in the filter." }
+        if !model.labelChips.isEmpty { return "No object has the labels in the filter." }
         return type.namespaced && model.namespace != .all ? "Nothing in \(model.namespace.title)." : "The cluster has none."
     }
 

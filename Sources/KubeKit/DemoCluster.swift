@@ -56,7 +56,14 @@ public struct DemoCluster: ClusterClient {
     public func table(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable {
         let (columns, listed) = Self.tables[type.resource] ?? (["Name", "Age"], [])
         let deleted = deleted.names.withLock(\.self)
-        let rows = listed.filter { !deleted.contains($0[0]) }
+        // The demo objects are labeled app=<name without its suffix>, so an app requirement keeps
+        // the rows whose names start with its value. Other requirements match every row.
+        let apps = (labelSelector ?? "").split(separator: ",").compactMap { requirement in
+            requirement.hasPrefix("app=") ? "\(requirement.dropFirst(4))-" : nil
+        }
+        let rows = listed.filter { cells in
+            !deleted.contains(cells[0]) && apps.allSatisfy { cells[0].hasPrefix($0) }
+        }
         return ResourceTable(
             columns: columns.map { ResourceTable.Column(name: $0) },
             rows: rows.map { cells in

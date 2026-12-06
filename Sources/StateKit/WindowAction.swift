@@ -128,7 +128,7 @@ extension WindowModel {
         case .restart: selectedRef.map { refusal(for: .restart($0)) == nil } ?? false
         case .scale: selectedRef.map { refusal(for: .scale($0, replicas: 0)) == nil } ?? false
         case .portForward: selectedRef?.type.canForward ?? false
-        case .clearFilter: !filterText.isEmpty
+        case .clearFilter: !filterText.isEmpty || !labelChips.isEmpty
         case .focusCommand, .focusFilter, .reload, .moveDown, .moveUp: true
         }
     }
@@ -166,6 +166,10 @@ extension WindowModel {
         case .focusFilter: focusRequest = .filter
         case .clearFilter:
             filterText = ""
+            if !labelChips.isEmpty {
+                labelChips = []
+                Task { await reload() }
+            }
             focusRequest = .table
         case .reload: Task { await reload() }
         case .moveDown: moveSelection(by: 1)

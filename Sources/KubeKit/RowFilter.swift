@@ -1,49 +1,67 @@
 import Foundation
 
-/// What the `/` filter field means, following k9s:
+/// The two parts of the `/` filter field: typed text, which follows k9s, and label chips:
 ///
 /// - `checkout` keeps rows where any cell matches the regular expression, ignoring case.
 /// - `!checkout` keeps rows where no cell matches.
-/// - `-l app=checkout` asks the server for objects with that label selector.
-public enum RowFilter: Sendable, Equatable {
-    case none
-    case matching(pattern: String, inverted: Bool)
-    case labels(String)
+/// - `-l app=checkout` becomes a label chip when you press Return. The window sends the chips to
+///   the server as one label selector, and the typed pattern then filters what comes back.
+public struct RowFilter: Sendable, Equatable {
+    public struct Pattern: Sendable, Equatable {
+        public let text: String
+        public let inverted: Bool
 
-    public init(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
-            self = .none
-        } else if trimmed.hasPrefix("-l") {
-            let selector = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
-            self = selector.isEmpty ? .none : .labels(selector)
-        } else if trimmed.hasPrefix("!") {
-            let pattern = String(trimmed.dropFirst())
-            self = pattern.isEmpty ? .none : .matching(pattern: pattern, inverted: true)
-        } else {
-            self = .matching(pattern: trimmed, inverted: false)
+        public init(text: String, inverted: Bool) {
+            self.text = text
+            self.inverted = inverted
         }
     }
 
-    /// The label selector to send with the list request, when the filter is one.
-    public var labelSelector: String? {
-        if case .labels(let selector) = self { selector } else { nil }
+    /// The selector to send with the list request: the chips joined with commas, which
+    /// Kubernetes reads as "all of these". Nil when there are no chips.
+    public let labelSelector: String?
+    /// The typed pattern, or nil when the field is empty or contains `-l` text that is waiting for
+    /// Return. Matching that text as a pattern would hide every row.
+    public let pattern: Pattern?
+
+    public init(text: String, labels: [String] = []) {
+        labelSelector = labels.isEmpty ? nil : labels.joined(separator: ",")
+
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty || trimmed.hasPrefix("-l") {
+            pattern = nil
+        } else if trimmed.hasPrefix("!") {
+            let text = String(trimmed.dropFirst())
+            pattern = text.isEmpty ? nil : Pattern(text: text, inverted: true)
+        } else {
+            pattern = Pattern(text: trimmed, inverted: false)
+        }
     }
 
-    /// Returns the rows the filter keeps. A pattern that isn't a valid regular expression is
-    /// matched as plain text, so a half-typed `(` doesn't empty the table.
+    /// Returns the selector from `-l <selector>` text, or nil when the text doesn't start with
+    /// `-l` or has nothing after it.
+    public static func labelSelector(in text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("-l") else { return nil }
+        let selector = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
+        return selector.isEmpty ? nil : selector
+    }
+
+    /// Returns the rows the pattern keeps. A pattern that isn't a valid regular expression is
+    /// matched as plain text, so a half-typed `(` doesn't empty the table. The server applies the
+    /// label selector before the rows arrive.
     public func apply(to rows: [ResourceTable.Row]) -> [ResourceTable.Row] {
-        guard case .matching(let pattern, let inverted) = self else { return rows }
-        let regex = try? Regex(pattern).ignoresCase()
+        guard let pattern else { return rows }
+        let regex = try? Regex(pattern.text).ignoresCase()
 
         func matches(_ text: String) -> Bool {
             if let regex { return text.contains(regex) }
-            return text.localizedCaseInsensitiveContains(pattern)
+            return text.localizedCaseInsensitiveContains(pattern.text)
         }
 
         return rows.filter { row in
             let hit = row.cells.contains { matches($0.text) } || (row.namespace.map(matches) ?? false)
-            return hit != inverted
+            return hit != pattern.inverted
         }
     }
 }

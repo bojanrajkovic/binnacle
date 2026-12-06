@@ -42,6 +42,16 @@ public enum DetailTab: String, CaseIterable, Sendable, Identifiable {
     public var id: String { rawValue }
 }
 
+/// One label selector in the filter field, such as `app=checkout`, drawn as a chip.
+public struct LabelChip: Identifiable, Hashable, Sendable {
+    public let selector: String
+    public var id: String { selector }
+
+    public init(_ selector: String) {
+        self.selector = selector
+    }
+}
+
 /// The number of rows a type has in the window's namespace, and whether any of them needs
 /// attention. The sidebar shows both.
 public struct TypeCount: Equatable, Sendable {
@@ -93,12 +103,9 @@ public final class WindowModel {
     public private(set) var tableProblem: String?
     public private(set) var lastUpdated: Date?
 
-    public var filterText = "" {
-        didSet {
-            // A label selector is applied by the server, so changing it needs a new list.
-            if RowFilter(filterText).labelSelector != RowFilter(oldValue).labelSelector { Task { await reload() } }
-        }
-    }
+    public var filterText = ""
+    /// The label selectors typed after `-l`, one per chip in the filter field.
+    public internal(set) var labelChips: [LabelChip] = []
     public var sort: TableSort?
     public var selection: ResourceTable.Row.ID? {
         didSet {
@@ -151,11 +158,32 @@ public final class WindowModel {
 
     // MARK: - Derived
 
+    /// The filter field's typed text and chips together.
+    public var filter: RowFilter {
+        RowFilter(text: filterText, labels: labelChips.map(\.selector))
+    }
+
     /// The rows after the text filter and the sort.
     public var rows: [ResourceTable.Row] {
         var filtered = table
-        filtered.rows = RowFilter(filterText).apply(to: table.rows)
+        filtered.rows = filter.apply(to: table.rows)
         return filtered.sortedRows(by: sort)
+    }
+
+    /// Turns typed `-l <selector>` text into a chip and clears the field. The filter field calls
+    /// this on Return. Other text stays as it is.
+    public func commitFilter() async {
+        guard let selector = RowFilter.labelSelector(in: filterText) else { return }
+        filterText = ""
+        let chip = LabelChip(selector)
+        if !labelChips.contains(chip) { await setLabelChips(labelChips + [chip]) }
+    }
+
+    /// Replaces the chips and lists the type again, because the server applies label selectors.
+    public func setLabelChips(_ chips: [LabelChip]) async {
+        guard chips != labelChips else { return }
+        labelChips = chips
+        await reload()
     }
 
     /// The columns to show: the server's default ones, plus Namespace when the table spans namespaces.
@@ -390,7 +418,7 @@ public final class WindowModel {
         let load = tableLoad
         isLoading = true
         do {
-            let fresh = try await cluster.table(type, namespace: namespace.name, labelSelector: RowFilter(filterText).labelSelector)
+            let fresh = try await cluster.table(type, namespace: namespace.name, labelSelector: filter.labelSelector)
             // A newer load covers a later type, namespace, or label selector.
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
@@ -400,7 +428,7 @@ public final class WindowModel {
             if fresh != listed { listed = fresh }
             // With a label selector, the list returns only matching objects, so its row count is
             // lower than the type's total.
-            if RowFilter(filterText).labelSelector == nil { counted[type.id] = TypeCount(fresh) }
+            if labelChips.isEmpty { counted[type.id] = TypeCount(fresh) }
             tableProblem = nil
             lastUpdated = .now
             if let selection, !fresh.rows.contains(where: { $0.id == selection }) {

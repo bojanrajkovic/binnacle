@@ -61,7 +61,25 @@ no code for it.
 
 `ResourceTable` decodes the answer. It sorts Age by creation time and numeric columns as numbers.
 `Health` grades a row from its Status (or Phase) and Ready cells, and the table colors the row by
-that grade. `RowFilter` matches the filter text against every cell; a leading `!` inverts it.
+that grade.
+
+`RowFilter` holds the filter field's two parts. The label chips go to the server as one label
+selector, joined with commas, which Kubernetes reads as "all of these". The typed pattern then
+keeps the rows where any cell matches; a leading `!` inverts it. Typing `-l <selector>` and
+pressing Return turns the selector into a chip. The selector reaches the server only after
+Return, so typing it doesn't list the type again on every keystroke. Until then, `RowFilter`
+ignores the `-l` text instead of matching it as a pattern. Return makes one chip from the whole
+selector, even when it contains commas, because a set-based requirement such as
+`env in (prod,staging)` has commas of its own.
+
+```mermaid
+flowchart LR
+    Field["Filter field"] -->|"Return on -l text"| Chips["Label chips"]
+    Field -->|"typed pattern"| Pattern
+    Chips -->|"joined with commas"| Server["List request"]
+    Server --> Rows["Rows"]
+    Pattern -->|"matches cells"| Rows
+```
 
 ### Keeping a table current
 

@@ -13,8 +13,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
   every minute. The count turns orange when a row is failing or is a Warning event.
 - Tables with the API server's own columns for every type, custom resources included. Rows are
   colored by health. A watch keeps the table current.
-- Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it, and
-  `-l <selector>` sends a label selector to the server. Sort by any column.
+- Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
+  Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
+  pattern then filters the rows that come back. Sort by any column.
 - The command field (`:` or `⌘K`): resource names and short names, `ns <name>`, `ctx <name>`,
   `pf`, with completions.
 - CPU and memory use on Pods and Nodes when the cluster runs metrics-server, refreshed every 15

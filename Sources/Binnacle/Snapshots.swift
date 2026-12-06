@@ -95,9 +95,11 @@ enum Snapshots {
             model.detail = nil
         }
 
-        model.filterText = demo ? "relay" : ""
+        if demo { await model.setLabelChips([LabelChip("app=webhook-relay")]) }
+        model.filterText = demo ? "!Running" : ""
         model.sort = TableSort(column: "Age")
         try await scene("pods-filtered", MainView(model: model))
+        await model.setLabelChips([])
         model.filterText = ""
         model.sort = nil
 

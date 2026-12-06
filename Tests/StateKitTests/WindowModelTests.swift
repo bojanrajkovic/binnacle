@@ -58,8 +58,8 @@ import Testing
     }
 
     @Test func aLabelSelectorDoesNotChangeTheCount() async {
-        window.filterText = "-l app=webhook-relay"
-        await window.reload()
+        await window.setLabelChips([LabelChip("app=webhook-relay")])
+        #expect(window.rows.count == 4)
         #expect(window.counts["pods"]?.rows == 14)
     }
 
@@ -389,5 +389,41 @@ import Testing
         window.perform(.clearFilter)
         #expect(window.filterText.isEmpty)
         #expect(window.focusRequest == .table)
+    }
+
+    @Test func clearFilterRemovesTheChipsToo() async {
+        await window.setLabelChips([LabelChip("app=ledger")])
+        #expect(window.isEnabled(.clearFilter))
+        window.perform(.clearFilter)
+        #expect(window.labelChips.isEmpty)
+    }
+
+    @Test func returnTurnsLabelTextIntoAChip() async {
+        window.filterText = " -l app=webhook-relay"
+        await window.commitFilter()
+        #expect(window.labelChips == [LabelChip("app=webhook-relay")])
+        #expect(window.filterText.isEmpty)
+        #expect(window.rows.count == 4)
+    }
+
+    @Test func returnOnAPatternKeepsTheText() async {
+        window.filterText = "relay"
+        await window.commitFilter()
+        #expect(window.labelChips.isEmpty)
+        #expect(window.filterText == "relay")
+    }
+
+    @Test func aRepeatedSelectorMakesOneChip() async {
+        await window.setLabelChips([LabelChip("app=ledger")])
+        window.filterText = "-l app=ledger"
+        await window.commitFilter()
+        #expect(window.labelChips.count == 1)
+    }
+
+    /// `-[01]$` alone also matches the ledger and cache pods. The chip leaves only the relays.
+    @Test func aChipCombinesWithTypedText() async {
+        await window.setLabelChips([LabelChip("app=webhook-relay")])
+        window.filterText = "-[01]$"
+        #expect(window.rows.map(\.name).sorted() == ["webhook-relay-0", "webhook-relay-1"])
     }
 }

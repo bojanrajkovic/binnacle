@@ -72,35 +72,58 @@ func fixture(_ name: String) throws -> Data {
         table = try ResourceTable(json: try fixture("pods-table"))
     }
 
-    @Test func parsesTheThreeForms() {
-        #expect(RowFilter("") == .none)
-        #expect(RowFilter("  relay ") == .matching(pattern: "relay", inverted: false))
-        #expect(RowFilter("!relay") == .matching(pattern: "relay", inverted: true))
-        #expect(RowFilter("-l app=checkout") == .labels("app=checkout"))
-        #expect(RowFilter("-l").labelSelector == nil)
+    @Test func parsesTheTypedText() {
+        #expect(RowFilter(text: "").pattern == nil)
+        #expect(RowFilter(text: "  relay ").pattern == .init(text: "relay", inverted: false))
+        #expect(RowFilter(text: "!relay").pattern == .init(text: "relay", inverted: true))
+        #expect(RowFilter(text: "!").pattern == nil)
+    }
+
+    @Test func typedLabelTextIsIgnoredUntilReturn() {
+        let filter = RowFilter(text: "-l app=checkout")
+        #expect(filter.pattern == nil)
+        #expect(filter.labelSelector == nil)
+    }
+
+    @Test func readsALabelSelectorFromTypedText() {
+        #expect(RowFilter.labelSelector(in: " -l app=checkout ") == "app=checkout")
+        #expect(RowFilter.labelSelector(in: "-l env in (prod,staging)") == "env in (prod,staging)")
+        #expect(RowFilter.labelSelector(in: "-l") == nil)
+        #expect(RowFilter.labelSelector(in: "relay") == nil)
+    }
+
+    @Test func joinsLabelChipsWithCommas() {
+        #expect(RowFilter(text: "", labels: ["app=checkout", "tier!=db"]).labelSelector == "app=checkout,tier!=db")
+        #expect(RowFilter(text: "", labels: []).labelSelector == nil)
+    }
+
+    @Test func combinesLabelsWithAPattern() {
+        let filter = RowFilter(text: "relay-2$", labels: ["app=x"])
+        #expect(filter.labelSelector == "app=x")
+        #expect(filter.apply(to: table.rows).count == 1)
     }
 
     @Test func matchesAnyCellIgnoringCase() {
-        #expect(RowFilter("crashloop").apply(to: table.rows).map(\.name) == ["checkout-api-7d9f8b6c4-q4tjr"])
-        #expect(RowFilter("ip-10-0-3").apply(to: table.rows).map(\.name) == ["webhook-relay-10"])
+        #expect(RowFilter(text: "crashloop").apply(to: table.rows).map(\.name) == ["checkout-api-7d9f8b6c4-q4tjr"])
+        #expect(RowFilter(text: "ip-10-0-3").apply(to: table.rows).map(\.name) == ["webhook-relay-10"])
     }
 
     @Test func matchesRegularExpressions() {
-        #expect(RowFilter("m8wzn|relay-2$").apply(to: table.rows).count == 2)
+        #expect(RowFilter(text: "m8wzn|relay-2$").apply(to: table.rows).count == 2)
     }
 
     @Test func invertedFilterKeepsTheRest() {
-        #expect(RowFilter("!Running").apply(to: table.rows).count == 2)
+        #expect(RowFilter(text: "!Running").apply(to: table.rows).count == 2)
     }
 
     @Test func invalidRegexFallsBackToPlainText() {
-        #expect(RowFilter("relay-(").apply(to: table.rows).isEmpty)
-        #expect(RowFilter("(").apply(to: table.rows).isEmpty)
-        #expect(RowFilter("[api").apply(to: table.rows).isEmpty)
+        #expect(RowFilter(text: "relay-(").apply(to: table.rows).isEmpty)
+        #expect(RowFilter(text: "(").apply(to: table.rows).isEmpty)
+        #expect(RowFilter(text: "[api").apply(to: table.rows).isEmpty)
     }
 
-    @Test func labelFilterLeavesRowsToTheServer() {
-        #expect(RowFilter("-l app=x").apply(to: table.rows).count == 4)
+    @Test func labelsAloneLeaveRowsToTheServer() {
+        #expect(RowFilter(text: "", labels: ["app=x"]).apply(to: table.rows).count == 4)
     }
 }
 

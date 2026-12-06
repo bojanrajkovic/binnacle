@@ -18,7 +18,7 @@ extension View {
                     model.perform(.back)
                     return .handled
                 }
-                if !model.filterText.isEmpty {
+                if model.isEnabled(.clearFilter) {
                     model.perform(.clearFilter)
                     return .handled
                 }
