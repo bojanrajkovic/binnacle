@@ -5,19 +5,33 @@ import ResourcesUI
 import StateKit
 import SwiftUI
 
-/// A window: the sidebar of resource types, the table, and the inspector.
+/// A window: the sidebar of resource types, the table with the logs pane under it, and the
+/// inspector.
 struct MainView: View {
     @Bindable var model: WindowModel
     @FocusState private var filterFocused: Bool
+    @AppStorage("logsPaneHeight") private var logsHeight = 280.0
 
     var body: some View {
         NavigationSplitView {
             Sidebar(model: model)
                 .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: 230)
         } detail: {
-            content
-                .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
-                .inspector(isPresented: $model.showsInspector) {
+            GeometryReader { geometry in
+                VStack(spacing: 0) {
+                    content
+                        .frame(maxHeight: .infinity)
+                        .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
+                    if model.showsLogs, model.currentType != nil {
+                        // The table keeps at least 220 pt, whatever height the pane was dragged to.
+                        let range = 120...max(120, Double(geometry.size.height) - 220)
+                        ResizeHandle(height: $logsHeight, range: range)
+                        LogsPane(model: model)
+                            .frame(height: min(max(logsHeight, range.lowerBound), range.upperBound))
+                    }
+                }
+            }
+            .inspector(isPresented: $model.showsInspector) {
                     InspectorView(model: model)
                         .inspectorColumnWidth(min: Theme.inspectorMinWidth, ideal: Theme.inspectorIdealWidth, max: 720)
                 }
@@ -171,6 +185,12 @@ struct MainView: View {
 
         ToolbarItem(placement: .principal) {
             CommandField(model: model)
+        }
+
+        ToolbarItem(placement: .primaryAction) {
+            Button("Logs", systemImage: "rectangle.bottomthird.inset.filled") { model.perform(.logs) }
+                .help("Show or hide the logs pane")
+                .disabled(!model.isEnabled(.logs))
         }
 
         ToolbarItem(placement: .primaryAction) {

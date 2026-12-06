@@ -1,11 +1,11 @@
 import BinnacleUI
 import KubeKit
-import LogsUI
 import ResourcesUI
 import StateKit
 import SwiftUI
 
-/// The trailing pane: the selected object's description, YAML, logs, and events.
+/// The trailing pane: the selected object's description, YAML, and events. Logs have their own
+/// pane under the table, because log lines need the width.
 struct InspectorView: View {
     @Bindable var model: WindowModel
 
@@ -64,8 +64,6 @@ struct InspectorView: View {
                 if let yaml = model.yaml { CodeText(yaml) } else { ProgressView() }
             case .events:
                 if let events = model.events { EventsView(events: events) } else { ProgressView() }
-            case .logs:
-                LogView(model: model.logs)
             }
         }
     }

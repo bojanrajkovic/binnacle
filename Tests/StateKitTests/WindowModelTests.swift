@@ -140,15 +140,56 @@ import Testing
     }
 
     @Test func logsReadTheSelectedPod() async throws {
-        window.inspectorTab = .logs
-        await window.refreshInspector()
+        window.showsLogs = true
+        await window.refreshLogs()
         try await Task.sleep(for: .milliseconds(100))
+        #expect(window.logs.target == window.selectedRef)
         #expect(window.logs.lines.count == 9)
         #expect(window.logs.lines.last?.level == .error)
         #expect(window.logs.containers == ["api", "envoy"])
         window.logs.filter = "retry"
         #expect(window.logs.lines.count == 3)
         #expect(window.logs.text().split(separator: "\n").count == 3)
+    }
+
+    @Test func theLogsPaneFollowsTheSelection() async throws {
+        window.showsLogs = true
+        await window.refreshLogs()
+        window.moveSelection(by: 1)
+        window.moveSelection(by: 1)
+        window.moveSelection(by: 1)
+        await window.refreshLogs()
+        try await Task.sleep(for: .milliseconds(100))
+        let ref = try #require(window.selectedRef)
+        #expect(window.logs.target == ref)
+        #expect(Set(window.logs.buffer.lines.map(\.pod)) == [ref.name])
+    }
+
+    @Test func aHiddenLogsPaneReadsNothing() async throws {
+        await window.refreshLogs()
+        #expect(window.logs.target == nil)
+        window.showsLogs = true
+        await window.refreshLogs()
+        #expect(window.logs.target != nil)
+        window.showsLogs = false
+        await window.refreshLogs()
+        #expect(window.logs.target == nil)
+        #expect(!window.logs.isStreaming)
+    }
+
+    @Test func logsStreamWithTheInspectorHidden() async throws {
+        window.showsInspector = false
+        window.showsLogs = true
+        await window.refreshLogs()
+        #expect(window.logs.target == window.selectedRef)
+    }
+
+    @Test func typesWithoutLogsCloseTheStream() async throws {
+        window.showsLogs = true
+        await window.refreshLogs()
+        await window.run(command: "nodes")
+        await window.refreshLogs()
+        #expect(window.logs.target == nil)
     }
 
     @Test func settingsPersist() throws {
@@ -198,9 +239,16 @@ import Testing
 
     @Test func tabActionsOpenTheInspector() {
         window.showsInspector = false
-        window.perform(.logs)
+        window.perform(.events)
         #expect(window.showsInspector)
-        #expect(window.inspectorTab == .logs)
+        #expect(window.inspectorTab == .events)
+    }
+
+    @Test func theLogsActionTogglesThePane() {
+        window.perform(.logs)
+        #expect(window.showsLogs)
+        window.perform(.logs)
+        #expect(!window.showsLogs)
     }
 
     @Test func scaleOnAPodExplainsInsteadOfOpeningASheet() async {
@@ -218,7 +266,7 @@ import Testing
         settings.setReadOnly(true, context: "prod-us-east")
         #expect(!window.isEnabled(.delete))
         await window.run(command: "nodes")
-        #expect(!window.isEnabled(.logs) && !window.isEnabled(.portForward))
+        #expect(!window.isEnabled(.portForward))
     }
 
     @Test func forwardPortsComeFromThePodOrTheService() async throws {

@@ -35,7 +35,6 @@ public enum PendingAction: Identifiable, Equatable, Sendable {
 public enum InspectorTab: String, CaseIterable, Sendable, Identifiable {
     case describe = "Describe"
     case yaml = "YAML"
-    case logs = "Logs"
     case events = "Events"
 
     public var id: String { rawValue }
@@ -75,10 +74,18 @@ public final class WindowModel {
         }
     }
     public var sort: TableSort?
-    public var selection: ResourceTable.Row.ID? { didSet { if selection != oldValue { startInspectorLoad() } } }
+    public var selection: ResourceTable.Row.ID? {
+        didSet {
+            guard selection != oldValue else { return }
+            startInspectorLoad()
+            startLogsLoad(waiting: .milliseconds(150))
+        }
+    }
     public var inspectorTab: InspectorTab = .describe { didSet { if inspectorTab != oldValue { startInspectorLoad() } } }
     /// A hidden inspector loads nothing, so showing it loads the selection.
     public var showsInspector = true { didSet { if showsInspector != oldValue { startInspectorLoad() } } }
+    /// Whether the logs pane under the table is open. While it is, the pane follows the selection.
+    public var showsLogs = false { didSet { if showsLogs != oldValue { startLogsLoad(waiting: .zero) } } }
 
     public private(set) var description: ObjectDescription?
     public private(set) var yaml: String?
@@ -102,6 +109,7 @@ public final class WindowModel {
     private var tableLoad = 0
     private var inspectorLoad = 0
     private var inspectorTask: Task<Void, Never>?
+    private var logsTask: Task<Void, Never>?
     private let log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "window")
 
     public init(app: AppModel) {
@@ -195,7 +203,8 @@ public final class WindowModel {
         watch?.cancel()
         scheduledReload?.cancel()
         scheduledReload = nil
-        logs.stop()
+        logsTask?.cancel()
+        logs.close()
         cluster = nil
         types = []
         namespaces = []
@@ -323,11 +332,7 @@ public final class WindowModel {
         inspectorProblem = nil
         inspectorLoad += 1
         let load = inspectorLoad
-        guard let ref = selectedRef, let cluster, showsInspector else {
-            logs.stop()
-            return
-        }
-        if inspectorTab != .logs { logs.stop() }
+        guard let ref = selectedRef, let cluster, showsInspector else { return }
         do {
             switch inspectorTab {
             case .describe:
@@ -339,13 +344,6 @@ public final class WindowModel {
             case .events:
                 let loaded = try await cluster.events(for: ref)
                 if load == inspectorLoad { events = loaded }
-            case .logs:
-                if ref.type.hasLogs {
-                    await logs.open(ref, cluster: cluster)
-                } else {
-                    logs.stop()
-                    inspectorProblem = "\(ref.type.title) have no logs."
-                }
             }
         } catch {
             if load == inspectorLoad { inspectorProblem = error.localizedDescription }
@@ -362,6 +360,38 @@ public final class WindowModel {
         while let task = inspectorTask {
             await task.value
             if task == inspectorTask { break }
+        }
+    }
+
+    // MARK: - Logs
+
+    /// Reads the selection's logs while the pane is open, and closes the stream otherwise.
+    private func loadLogs() async {
+        guard showsLogs, let ref = selectedRef, ref.type.hasLogs, let cluster else {
+            logs.close()
+            return
+        }
+        guard ref != logs.target else { return }
+        await logs.open(ref, cluster: cluster)
+    }
+
+    /// Starts reading logs after a wait. A selection change waits, so holding an arrow key opens
+    /// one stream for the row it stops on instead of one per row it passes.
+    private func startLogsLoad(waiting delay: Duration) {
+        logsTask?.cancel()
+        logsTask = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled else { return }
+            await self?.loadLogs()
+        }
+    }
+
+    /// Loads the logs pane now and returns once the newest load has finished.
+    public func refreshLogs() async {
+        startLogsLoad(waiting: .zero)
+        while let task = logsTask {
+            await task.value
+            if task == logsTask { break }
         }
     }
 

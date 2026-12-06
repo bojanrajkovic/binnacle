@@ -15,7 +15,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
   `-l <selector>` sends a label selector to the server. Sort by any column.
 - The command field (`:` or `⌘K`): resource names and short names, `ns <name>`, `ctx <name>`,
   `pf`, with completions.
-- The inspector: Describe, YAML with managed fields removed, Events, and Logs.
+- The inspector: Describe, YAML with managed fields removed, and Events.
+- The logs pane under the table follows the selected row. Its height can be dragged and is
+  remembered.
 - Logs: follow, the previous run, pod and container pickers, every pod of a workload merged, a
   regular-expression filter, wrap, timestamps, copy, save. The buffer keeps about the latest
   50,000 lines.

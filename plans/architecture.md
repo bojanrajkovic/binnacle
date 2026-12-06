@@ -94,6 +94,11 @@ workload's pods from its label selector. Each pod's log is one streamed `GET` re
 into a `LogBuffer`. The buffer trims back to the latest 50,000 lines each time it grows 10% past
 that, and counts the lines it dropped.
 
+The logs pane sits under the table rather than in the inspector, because log lines need the
+width. While `WindowModel.showsLogs` is on, a selection change opens `LogsModel` on the new row
+after 150 ms. The wait means holding an arrow key opens one stream, for the row it stops on. A
+type without logs, or a closed pane, closes the stream.
+
 Changing the pod, the container, Previous, or Follow restarts the streams. Each
 stream appends only while it belongs to the current run, because a cancelled stream can still
 deliver lines it had buffered.
@@ -113,7 +118,7 @@ first pod when none is ready, and resolves the service's port to that pod's cont
 ## A window
 
 Each window has one `WindowModel`, bound to one context. It holds the connection state, the
-resource types, the namespace, the table, the selection, and the inspector's content.
+resource types, the namespace, the table, the selection, the inspector's content, and the logs.
 
 `Command` parses the command field's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.

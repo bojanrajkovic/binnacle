@@ -13,13 +13,15 @@ struct AppCommands: Commands {
             item(.reload, key: "r")
             Divider()
             item(.toggleInspector, key: "i", modifiers: [.command, .option])
+            Toggle("Show Logs", isOn: Binding(get: { model?.showsLogs ?? false }, set: { model?.showsLogs = $0 }))
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(model.map { !$0.isEnabled(.logs) } ?? true)
         }
 
         CommandMenu("Resource") {
             item(.describe, key: "1")
             item(.yaml, key: "2")
-            item(.logs, key: "3")
-            item(.events, key: "4")
+            item(.events, key: "3")
             Divider()
             item(.portForward, key: "f", modifiers: [.command, .shift])
             item(.scale, key: "s", modifiers: [.command, .shift])

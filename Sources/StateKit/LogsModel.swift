@@ -5,6 +5,8 @@ import Observation
 /// The log view's state: which pods and container to read, and the lines read so far.
 @Observable @MainActor
 public final class LogsModel {
+    /// The object whose logs these are: a pod, or a workload or service whose pods are merged.
+    public private(set) var target: ObjectRef?
     public private(set) var pods: [PodInfo] = []
     public private(set) var buffer = LogBuffer()
     public private(set) var problem: String?
@@ -46,6 +48,7 @@ public final class LogsModel {
     public func open(_ ref: ObjectRef, cluster: any ClusterClient) async {
         stop()
         self.cluster = cluster
+        target = ref
         pods = []
         pod = nil
         container = nil
@@ -71,6 +74,15 @@ public final class LogsModel {
         for stream in streams { stream.cancel() }
         streams = []
         isStreaming = false
+    }
+
+    /// Stops reading and forgets the object, so the next `open` starts fresh.
+    public func close() {
+        stop()
+        target = nil
+        pods = []
+        problem = nil
+        buffer.removeAll()
     }
 
     public func clear() {

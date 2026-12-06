@@ -5,6 +5,7 @@ import KubeKit
 public enum WindowAction: Hashable, Sendable, CaseIterable {
     case describe
     case yaml
+    /// Shows or hides the logs pane.
     case logs
     case events
     case delete
@@ -120,7 +121,8 @@ extension WindowModel {
     public func isEnabled(_ action: WindowAction) -> Bool {
         switch action {
         case .describe, .yaml, .events: selectedRef != nil
-        case .logs: selectedRef?.type.hasLogs ?? false
+        // The pane opens on any table and explains when the type has no logs.
+        case .logs: currentType != nil
         case .delete: selectedRef.map { refusal(for: .delete($0)) == nil } ?? false
         case .restart: selectedRef.map { refusal(for: .restart($0)) == nil } ?? false
         case .scale: selectedRef.map { refusal(for: .scale($0, replicas: 0)) == nil } ?? false
@@ -134,7 +136,7 @@ extension WindowModel {
         switch action {
         case .describe: showInspector(.describe)
         case .yaml: showInspector(.yaml)
-        case .logs: showInspector(.logs)
+        case .logs: showsLogs.toggle()
         case .events: showInspector(.events)
         case .delete:
             if let ref = selectedRef { request(.delete(ref)) }

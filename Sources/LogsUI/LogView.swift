@@ -5,7 +5,7 @@ import StateKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Logs tab: a container's output, following new lines as they arrive.
+/// A container's output, following new lines as they arrive.
 public struct LogView: View {
     @Bindable var model: LogsModel
 
@@ -25,55 +25,92 @@ public struct LogView: View {
         }
     }
 
+    /// One row when the pane is wide enough, else two.
     private var controls: some View {
-        VStack(spacing: Theme.rowSpacing) {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.rowSpacing) {
-                if model.pods.count > 1 {
-                    Picker("Pod", selection: $model.pod) {
-                        Text("All \(model.pods.count) pods").tag(PodInfo.ID?.none)
-                        ForEach(model.pods) { pod in Text(pod.name).tag(PodInfo.ID?.some(pod.id)) }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 180)
-                }
-                if model.containers.count > 1 {
-                    Picker("Container", selection: $model.container) {
-                        Text(model.containers.first ?? "").tag(String?.none)
-                        ForEach(model.containers.dropFirst(), id: \.self) { name in Text(name).tag(String?.some(name)) }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 120)
-                }
-                Spacer()
-                Toggle("Previous", isOn: $model.previous)
-                    .help("Read the container's run before its last restart")
-                Toggle("Follow", isOn: $model.follow).disabled(model.previous)
+                title
+                sources
+                Spacer(minLength: Theme.pagePadding)
+                filterField.frame(width: 220)
+                streamToggles
+                displayControls
             }
-            .toggleStyle(.button)
-            .controlSize(.small)
-
-            HStack(spacing: Theme.rowSpacing) {
-                TextField("Filter lines (regular expression)", text: $model.filter)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                Toggle("Wrap", isOn: $model.wrap)
-                Toggle("Timestamps", isOn: $model.showTimestamps)
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(model.text(), forType: .string)
-                } label: {
-                    Image(systemName: "doc.on.doc").accessibilityLabel("Copy")
+            VStack(spacing: Theme.rowSpacing) {
+                HStack(spacing: Theme.rowSpacing) {
+                    title
+                    sources
+                    Spacer()
+                    streamToggles
                 }
-                .help("Copy the lines shown")
-                Button { save() } label: {
-                    Image(systemName: "square.and.arrow.down").accessibilityLabel("Save")
+                HStack(spacing: Theme.rowSpacing) {
+                    filterField
+                    displayControls
                 }
-                .help("Save the lines shown to a file")
             }
-            .toggleStyle(.button)
-            .controlSize(.small)
         }
-        .padding(Theme.pagePadding)
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.vertical, Theme.rowSpacing)
+    }
+
+    /// The object the logs come from, since the pane follows the table's selection.
+    private var title: some View {
+        Text(model.target?.title ?? "")
+            .font(.callout.weight(.semibold))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: 260, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var sources: some View {
+        if model.pods.count > 1 {
+            Picker("Pod", selection: $model.pod) {
+                Text("All \(model.pods.count) pods").tag(PodInfo.ID?.none)
+                ForEach(model.pods) { pod in Text(pod.name).tag(PodInfo.ID?.some(pod.id)) }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 180)
+        }
+        if model.containers.count > 1 {
+            Picker("Container", selection: $model.container) {
+                Text(model.containers.first ?? "").tag(String?.none)
+                ForEach(model.containers.dropFirst(), id: \.self) { name in Text(name).tag(String?.some(name)) }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 120)
+        }
+    }
+
+    @ViewBuilder
+    private var streamToggles: some View {
+        Toggle("Previous", isOn: $model.previous)
+            .help("Read the container's run before its last restart")
+        Toggle("Follow", isOn: $model.follow).disabled(model.previous)
+    }
+
+    private var filterField: some View {
+        TextField("Filter lines (regular expression)", text: $model.filter)
+            .textFieldStyle(.roundedBorder)
+    }
+
+    @ViewBuilder
+    private var displayControls: some View {
+        Toggle("Wrap", isOn: $model.wrap)
+        Toggle("Timestamps", isOn: $model.showTimestamps)
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(model.text(), forType: .string)
+        } label: {
+            Image(systemName: "doc.on.doc").accessibilityLabel("Copy")
+        }
+        .help("Copy the lines shown")
+        Button { save() } label: {
+            Image(systemName: "square.and.arrow.down").accessibilityLabel("Save")
+        }
+        .help("Save the lines shown to a file")
     }
 
     private var lines: some View {

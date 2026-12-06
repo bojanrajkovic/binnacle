@@ -10,8 +10,9 @@ actions of [k9s](https://k9scli.io) in a native window, with a sidebar, an inspe
 - Lists every resource type the cluster serves, custom resources included, with the columns
   `kubectl get` prints.
 - Filters the table as you type, and sorts by any column.
-- Shows an object's description, YAML, events, and logs in the inspector.
-- Follows logs from one pod or every pod of a workload, with a regular-expression filter.
+- Shows an object's description, YAML, and events in the inspector.
+- Follows logs in a pane under the table, from one pod or every pod of a workload, with a
+  regular-expression filter. The pane follows the selected row.
 - Forwards a pod's or service's port to this Mac.
 - Deletes, restarts, and scales, after a confirmation that names the object and the context.
   A context marked read-only in Settings refuses all three.
@@ -25,7 +26,8 @@ The table takes k9s keys when it has focus. Every action on an object is also in
 | Key | Action |
 | --- | --- |
 | `j` / `k` | Move down / up |
-| `d` `y` `l` `e` | Describe, YAML, logs, events |
+| `d` `y` `e` | Describe, YAML, events |
+| `l` or `⌘⇧L` | Show or hide the logs pane |
 | `⇧F` | Forward a port |
 | `s` | Scale |
 | `r` | Restart |

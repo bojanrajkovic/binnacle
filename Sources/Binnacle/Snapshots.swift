@@ -64,11 +64,16 @@ enum Snapshots {
         for tab in InspectorTab.allCases {
             model.inspectorTab = tab
             await model.refreshInspector()
-            try await scene("pods-\(tab.rawValue.lowercased())", settle: .seconds(tab == .logs ? 4 : 2), MainView(model: model))
+            try await scene("pods-\(tab.rawValue.lowercased())", MainView(model: model))
         }
-        model.logs.stop()
 
         model.inspectorTab = .describe
+        await model.refreshInspector()
+        model.showsLogs = true
+        await model.refreshLogs()
+        try await scene("pods-logs", settle: .seconds(4), MainView(model: model))
+        model.showsLogs = false
+
         model.filterText = demo ? "relay" : ""
         model.sort = TableSort(column: "Age")
         try await scene("pods-filtered", MainView(model: model))
