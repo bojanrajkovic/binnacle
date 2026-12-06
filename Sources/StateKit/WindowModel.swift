@@ -198,7 +198,12 @@ public final class WindowModel {
         app.settings.pinnedTypes.compactMap { id in types.first { $0.id == id } }
     }
 
-    public var groups: [ResourceGroup] { ResourceGroup.sections(for: types) }
+    /// Groups the unpinned types by API group. A pinned type appears only in the Pinned section,
+    /// so the sidebar shows one row for it and highlights only that row when it's selected.
+    public var groups: [ResourceGroup] {
+        let pinned = Set(app.settings.pinnedTypes)
+        return ResourceGroup.sections(for: types.filter { !pinned.contains($0.id) })
+    }
 
     public var activeCluster: (any ClusterClient)? { cluster }
 

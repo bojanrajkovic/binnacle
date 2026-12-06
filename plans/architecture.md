@@ -193,6 +193,9 @@ the type on screen, unless a label selector filters the table. A type that's nei
 on screen has a stale count, so `counts` leaves it out. Changing the namespace clears the counts,
 because they describe the old namespace.
 
+A pinned type appears only in the sidebar's Pinned section, not in its API group. If it appeared
+in both, the sidebar would show two rows for it and highlight both when it's selected.
+
 The sidebar leaves out the `metrics.k8s.io` group. The app reads that group only for the usage
 columns, and the group's tables show the same numbers as those columns.
 

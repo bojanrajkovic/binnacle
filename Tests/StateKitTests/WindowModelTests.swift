@@ -33,6 +33,15 @@ import Testing
         #expect(window.pinnedTypes.map(\.id) == ["nodes", "pods"])
     }
 
+    @Test func pinnedTypesLeaveTheirGroup() {
+        settings.pinnedTypes = ["pods", "statefulsets.apps", "daemonsets.apps", "deployments.apps"]
+        let core = window.groups.first { $0.name == "core" }
+        #expect(core?.types.contains { $0.id == "pods" } == false)
+        #expect(core?.types.contains { $0.id == "services" } == true)
+        // The test pins every apps type that the demo cluster serves, so the apps group disappears.
+        #expect(!window.groups.contains { $0.name == "apps" })
+    }
+
     @Test func pinnedTypesAreCountedInTheNamespace() async {
         await window.refreshCounts()
         #expect(window.counts["pods"] == TypeCount(rows: 14, needsAttention: true))
