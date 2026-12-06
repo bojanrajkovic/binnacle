@@ -33,7 +33,14 @@ import Testing
         #expect(usage["/ip-10-0-1-42"]?.memory == Double(6_291_456 * 1024))
     }
 
-    @Test func podRowsCarryTheirSummedRequestsAndLimits() throws {
+    @Test func aPodWithNoContainerUsageHasNoneRatherThanZero() throws {
+        let json = Data("""
+            {"items":[{"metadata":{"name":"ledger-1","namespace":"payments"},"containers":[]}]}
+            """.utf8)
+        #expect(try Metrics.usage(json: json)["payments/ledger-1"] == ComputeAmounts())
+    }
+
+    @Test func podRowsSumTheirContainersRequestsAndLimits() throws {
         let table = try ResourceTable(json: try fixture("pods-table-objects"))
         guard case .pod(let requests, let limits) = table.rows[0].allotment else {
             Issue.record("expected a pod allotment")
@@ -45,13 +52,32 @@ import Testing
         #expect(limits.memory == Double(1152 * 1_048_576))
     }
 
-    @Test func aLimitMissingFromAnyContainerLeavesThePodWithoutOne() throws {
+    @Test func aPodHasALimitOnlyWhenEveryContainerSetsOne() throws {
         let table = try ResourceTable(json: try fixture("pods-table-objects"))
         #expect(table.rows[1].allotment == .pod(requests: ComputeAmounts(cpu: 1, memory: 2_147_483_648), limits: ComputeAmounts()))
         #expect(table.rows[2].allotment == .pod(requests: ComputeAmounts(), limits: ComputeAmounts()))
     }
 
-    @Test func metadataOnlyRowsHaveNoAllotment() throws {
+    @Test func sidecarsCountTowardThePodButOtherInitContainersDoNot() throws {
+        let json = Data("""
+            {"columnDefinitions":[{"name":"Name"},{"name":"Age"}],
+             "rows":[{"cells":["checkout-api-0","2d"],
+                      "object":{"kind":"Pod","metadata":{"name":"checkout-api-0","namespace":"payments","uid":"p1"},
+                                "spec":{"initContainers":[
+                                          {"name":"migrate","resources":{"requests":{"cpu":"2"},"limits":{"cpu":"2"}}},
+                                          {"name":"proxy","restartPolicy":"Always","resources":{"requests":{"cpu":"400m"},"limits":{"cpu":"500m"}}}],
+                                        "containers":[{"name":"api","resources":{"requests":{"cpu":"100m"},"limits":{"cpu":"1"}}}]}}}]}
+            """.utf8)
+        let table = try ResourceTable(json: json)
+        guard case .pod(let requests, let limits) = table.rows[0].allotment else {
+            Issue.record("expected a pod allotment")
+            return
+        }
+        #expect(abs((requests.cpu ?? 0) - 0.5) < 1e-9)
+        #expect(abs((limits.cpu ?? 0) - 1.5) < 1e-9)
+    }
+
+    @Test func metadataOnlyRowsHaveANilAllotment() throws {
         let table = try ResourceTable(json: try fixture("pods-table"))
         #expect(table.rows.allSatisfy { $0.allotment == nil })
     }

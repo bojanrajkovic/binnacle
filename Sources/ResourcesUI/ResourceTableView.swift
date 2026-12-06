@@ -65,14 +65,16 @@ public struct ResourceTableView: View {
         return min(CGFloat(characters) * 8 + 18, index == 0 ? 420 : 260)
     }
 
-    /// Usage columns whose percentage nears a ceiling: a pod's limit, or what a node can allocate.
+    /// Usage columns that show a percentage of a ceiling: a pod's limit, or a node's allocatable
+    /// resources.
     private static let ceilingColumns: Set<String> = ["%CPU/L", "%MEM/L", "%CPU", "%MEM"]
 
     @ViewBuilder
     private func cell(_ row: ResourceTable.Row, column: ResourceTable.Column, index: Int, isStatus: Bool, table: ResourceTable) -> some View {
         let text = row.cells[safe: index]?.text ?? ""
         if case .measured(let value, _)? = row.cells[safe: index] {
-            // Usage is right-aligned so the digits line up, and turns orange from 90% of a ceiling.
+            // Usage cells are right-aligned so the digits line up. A percentage of a ceiling
+            // turns orange at 90% or more.
             let nearCeiling = Self.ceilingColumns.contains(column.name) && value >= 90
             Text(text)
                 .font(Theme.data)

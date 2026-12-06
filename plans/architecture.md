@@ -89,29 +89,31 @@ not fifty.
 
 ### CPU and memory
 
-When discovery lists the `metrics.k8s.io` group, the Pods and Nodes tables get usage columns
-before Age, as in k9s:
+When discovery lists the `metrics.k8s.io` group, the Pods and Nodes tables show usage columns
+before Age, as k9s does:
 
 | Table | Columns |
 | --- | --- |
 | Pods | CPU, MEM, %CPU/R, %CPU/L, %MEM/R, %MEM/L |
 | Nodes | CPU, MEM, %CPU, %MEM |
 
-The percentages need each pod's requests and limits, or each node's allocatable resources. The
-Pods and Nodes table requests add `includeObject=Object`, so every row arrives with its whole
-object, and `ResourceTable` reads an `Allotment` from it. A pod's requests are the sum of its
-containers' requests. A pod has a limit only when every container sets one, because a container
-without a limit can use the whole node.
+The percentages need each pod's requests and limits, or each node's allocatable resources.
+Requests for the Pods and Nodes tables add `includeObject=Object`, so the server sends each row's
+whole object. `ResourceTable` reads an `Allotment` from that object. A pod's requests are the sum
+of its app and sidecar containers' requests. A pod has a limit only when every one of them sets
+one, because a container without a limit can use the whole node. Other init containers are left
+out, because they've finished by the time the pod has usage to compare.
 
-`Metrics` reads the metrics API's pod and node lists, and `Quantity` parses values such as `250m`
-and `512Mi`. `ResourceTable.adding(usage:for:)` inserts the columns. A cell is empty when the
-pod has no metrics yet or nothing to take a percentage of. Usage cells are `Cell.measured`: they
-show `250m` or `83%` and sort by the number.
+`Metrics` reads the metrics API's pod and node lists. `Quantity` parses values such as `250m` and
+`512Mi`. `ResourceTable.adding(usage:for:)` inserts the columns. A usage cell is empty when the
+row has no metrics yet. A percentage cell is also empty when there's no request, limit, or
+allocatable value to divide by. Usage cells are `Cell.measured`: they show `250m` or `83%` and
+sort by the number.
 
 `WindowModel` keeps the server's table and the latest usage apart and merges them into `table`.
-A watch reload replaces only the server's table and a metrics poll only the usage, so neither
-erases the other. It fetches usage when the table opens and every 15 seconds after that. A
-failed fetch hides the columns until the next one succeeds.
+A watch reload replaces only the server's table, and a metrics poll replaces only the usage.
+`WindowModel` fetches usage when the table opens and every 15 seconds after that. A failed fetch
+hides the columns until the next one succeeds.
 
 ### Logs
 
@@ -120,9 +122,10 @@ workload's pods from its label selector. Each pod's log is one streamed `GET` re
 into a `LogBuffer`. The buffer trims back to the latest 50,000 lines each time it grows 10% past
 that, and counts the lines it dropped.
 
-Logs are a tab of the detail page. While the Logs tab is open, a selection change opens
-`LogsModel` on the new row after 150 ms. The wait means holding `j` opens one stream, for the row
-it stops on. Leaving the tab, or a type without logs, closes the stream.
+Logs are a tab of the detail page. While the Logs tab is open, `WindowModel` waits 150 ms after a
+selection change, then opens `LogsModel` on the new row. Because of the wait, holding `j` opens
+one stream, for the row where the selection stops. Leaving the tab or showing a type without logs
+closes the stream.
 
 Changing the pod, the container, Previous, or Follow restarts the streams. Each
 stream appends only while it belongs to the current run, because a cancelled stream can still
@@ -146,11 +149,14 @@ Each window has one `WindowModel`, bound to one context. It holds the connection
 resource types, the namespace, the table, the selection, the detail page's content, and the logs.
 
 The window's main area is a `NavigationStack` with the table at its root. `WindowModel.detail`
-is the open tab of the detail page, or nil while the table shows, and the stack pushes the page
-whenever it is set. Because one optional holds both facts, a tab can't be chosen while no page
-shows. If the selected object disappears from the table while its page is open, the page closes
-with a notice instead of moving to another row, which would show a different object without
-saying so.
+is the open tab of the detail page, or nil while the table shows. The stack pushes the page
+whenever `detail` is set. One optional records both whether the page is open and which tab it
+shows, so the model can't have a tab selected while the table shows.
+
+If the selected object leaves the table while its page is open, the page closes and shows a
+notice. Moving the page to another row would show a different object with no warning. The object
+can leave because someone deleted it or because a new label selector excludes it, so the notice
+says only that it's no longer in the table.
 
 ```mermaid
 stateDiagram-v2
@@ -162,9 +168,10 @@ stateDiagram-v2
 `Command` parses the command field's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.
 
-`WindowAction` is every action a window can take. The single-key shortcuts
-(`WindowAction.forKey`, handled by `windowKeys` on the table and the detail page), the menu bar, and the row's context menu all perform these actions. An
-action that changes the cluster goes through `WindowModel.request`, which sets `pendingAction` and
+`WindowAction` is every action a window can take. The single-key shortcuts, the menu bar, and the
+row's context menu all perform these actions. `WindowAction.forKey` maps each key to an action,
+and `windowKeys` handles the keys on the table and the detail page. It leaves keys alone while a
+text field inside the page, such as the log filter, is being edited. An action that changes the cluster goes through `WindowModel.request`, which sets `pendingAction` and
 waits for the confirmation alert. `refusal(for:)` returns the reason an action can't run, for
 example that the context is read-only.
 
@@ -172,14 +179,16 @@ example that the context is read-only.
 one cluster client per context. A client stays open until the app quits, because a port-forward
 started in a window keeps using it after that window closes.
 
-A window starts several loads that can overlap: connecting, the table, and the detail page. Each
-kind has a counter, and a load writes its result only while its number is current, so a slow
-answer never replaces a newer one.
+A window starts several loads that can overlap: connecting, showing a destination, the table,
+and the detail page. Each kind has a counter, and a load writes its result only while its number
+is current, so a slow answer never replaces a newer one. Showing a destination needs its own
+counter because a namespace change shows the same destination again, and only the count tells
+the old show's watch and metrics poll from the new one's.
 
 ## Tests
 
 Tests never contact a cluster. `KubeKitTests` decodes recorded API responses from
 `Tests/KubeKitTests/Fixtures` and covers table decoding, sorting, filtering, health, the resource
-catalog, command parsing, log parsing, quantities and usage columns, and port-forward framing.
-`StateKitTests` drives a `WindowModel` against `DemoCluster`, whose deletes remove the object
-from later tables.
+catalog, command parsing, log parsing, quantity parsing, usage columns, and port-forward framing.
+`StateKitTests` drives a `WindowModel` against `DemoCluster`. A delete in `DemoCluster` removes
+the object from later tables.

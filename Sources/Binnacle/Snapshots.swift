@@ -32,8 +32,8 @@ enum Snapshots {
     private static func render(into directory: URL, demo: Bool) async throws {
         let wanted = ProcessInfo.processInfo.environment["BINNACLE_SNAPSHOT_SCENES"]?.split(separator: ",").map(String.init)
 
-        /// `onScreen` runs once the window is up, for state that only takes effect on a view
-        /// already showing, such as a pushed page.
+        /// `onScreen` runs once the window is up, for state that takes effect only on a view
+        /// that's already showing, such as a pushed page.
         func scene(
             _ name: String, size: NSSize = size, settle: Duration = .seconds(2), _ view: some View,
             onScreen: @MainActor () async -> Void = {}

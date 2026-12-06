@@ -140,7 +140,7 @@ import Testing
         #expect(window.events?.rows.count == 3)
     }
 
-    @Test func nothingLoadsWhileTheTableShows() async {
+    @Test func theSelectionLoadsOnlyWhileADetailPageIsOpen() async {
         await window.refreshDetail()
         #expect(window.description == nil)
         #expect(window.logs.target == nil)
@@ -205,9 +205,18 @@ import Testing
         try await #require(window.activeCluster).delete(ref)
         await window.reload()
         #expect(window.detail == nil)
-        #expect(window.notice == "\(ref.title) no longer exists.")
+        #expect(window.notice == "\(ref.title) is no longer in the table.")
     }
 
+    @Test func aDetailPageClosesWhenItsObjectDisappearsBehindTheFilter() async throws {
+        let ref = try #require(window.selectedRef)
+        window.detail = .describe
+        window.filterText = "no-pod-matches-this"
+        try await #require(window.activeCluster).delete(ref)
+        await window.reload()
+        #expect(window.detail == nil)
+        #expect(window.notice == "\(ref.title) is no longer in the table.")
+    }
     @Test func deletingTheShownObjectReturnsToTheTable() async throws {
         let ref = try #require(window.selectedRef)
         window.detail = .yaml

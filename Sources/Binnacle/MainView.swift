@@ -23,7 +23,7 @@ struct MainView: View {
                     .navigationSubtitle(subtitle)
                     .navigationDestination(isPresented: Binding(
                         get: { model.detail != nil },
-                        set: { if !$0 { model.detail = nil } })
+                        set: { if !$0, model.detail != nil { model.perform(.back) } })
                     ) {
                         DetailPage(model: model)
                             .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
@@ -202,24 +202,33 @@ extension PendingAction {
     }
 }
 
-/// The strip under the table and the detail page: the keys that apply, and the last notice.
+/// The strip at the bottom of the window, under both the table and the detail page. It lists the
+/// keys that apply and shows the last notice.
 struct HintBar: View {
     let model: WindowModel
 
-    private static let onTable: [WindowAction] = [.describe, .logs, .yaml, .events, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand]
-    private static let onDetail: [WindowAction] = [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .portForward, .scale, .restart, .delete]
+    /// The hints for each width, widest first. Each narrower list keeps the keys that get around
+    /// the window: Filter and Go to Resource on the table, Back and the row keys on a page.
+    private static let onTable: [[WindowAction]] = [
+        [.describe, .logs, .yaml, .events, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand],
+        [.describe, .logs, .yaml, .events, .focusFilter, .focusCommand],
+        [.describe, .focusFilter, .focusCommand],
+    ]
+    private static let onDetail: [[WindowAction]] = [
+        [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .portForward, .scale, .restart, .delete],
+        [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs],
+        [.back, .moveDown, .moveUp],
+    ]
 
     var body: some View {
-        let hinted = model.detail == nil ? Self.onTable : Self.onDetail
+        let widths = model.detail == nil ? Self.onTable : Self.onDetail
         HStack(spacing: Theme.pagePadding) {
             if let notice = model.notice {
                 Text(notice).font(.callout).lineLimit(1).truncationMode(.tail)
                 Spacer()
             } else {
                 ViewThatFits(in: .horizontal) {
-                    hints(hinted)
-                    hints(Array(hinted.prefix(7)))
-                    hints(Array(hinted.prefix(3)))
+                    ForEach(widths.indices, id: \.self) { hints(widths[$0]) }
                 }
                 Spacer()
             }

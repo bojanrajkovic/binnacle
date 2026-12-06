@@ -25,7 +25,7 @@ public struct LogView: View {
         }
     }
 
-    /// One row when the pane is wide enough, else two.
+    /// Lays the controls out in one row when there's room, and in two rows otherwise.
     private var controls: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.rowSpacing) {

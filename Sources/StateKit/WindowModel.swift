@@ -67,7 +67,7 @@ public final class WindowModel {
     /// The table on screen: the server's table, plus usage columns for Pods and Nodes when the
     /// cluster serves metrics.
     public private(set) var table: ResourceTable = .empty
-    /// The table as the server sent it. Kept apart from the usage, so a watch reload and a
+    /// The table as the server sent it. It's stored apart from the usage, so a watch reload and a
     /// metrics poll each replace only their own part.
     private var listed: ResourceTable = .empty { didSet { mergeUsage() } }
     /// The latest metrics, or nil when the type isn't measured or the metrics API failed.
@@ -90,8 +90,8 @@ public final class WindowModel {
             startLogsLoad(waiting: .milliseconds(150))
         }
     }
-    /// The open tab of the selection's detail page, or nil while the table shows. Nothing about
-    /// the selection loads while the table shows.
+    /// The open tab of the selection's detail page, or nil while the table shows. The selection's
+    /// description, YAML, events, and logs load only while a tab is open.
     public var detail: DetailTab? {
         didSet {
             guard detail != oldValue else { return }
@@ -119,6 +119,7 @@ public final class WindowModel {
     /// Each counts the starts of one kind of load. A load writes its result only while its number
     /// is current, so a slow answer can't replace a newer one.
     private var connectAttempt = 0
+    private var showCount = 0
     private var tableLoad = 0
     private var detailLoad = 0
     private var detailTask: Task<Void, Never>?
@@ -214,6 +215,7 @@ public final class WindowModel {
     /// with port-forwards, and closes it when the app quits.
     public func disconnect() async {
         connectAttempt += 1
+        showCount += 1
         watch?.cancel()
         scheduledReload?.cancel()
         scheduledReload = nil
@@ -235,6 +237,8 @@ public final class WindowModel {
 
     public func show(_ destination: Destination) async {
         guard destination != self.destination else { return }
+        showCount += 1
+        let shown = showCount
         self.destination = destination
         detail = nil
         listed = .empty
@@ -247,8 +251,9 @@ public final class WindowModel {
         guard case .resource(let type) = destination, let cluster else { return }
 
         await reload()
-        // The user moved on while the table loaded, and that call starts its own watch.
-        guard destination == self.destination else { return }
+        // The user moved on while the table loaded, and that call starts its own watch. A
+        // namespace change shows the same destination again, so only the count tells them apart.
+        guard shown == showCount else { return }
         // The first row is selected so the keyboard works at once, as it does in k9s.
         if selection == nil { selection = rows.first?.id }
 
@@ -257,20 +262,19 @@ public final class WindowModel {
         watch = Task { [weak self] in
             for await _ in stream { self?.scheduleReload() }
         }
-        await startMetricsPoll(for: type, cluster: cluster)
+        await startMetricsPoll(for: type, cluster: cluster, show: shown)
     }
 
-    /// Whether the cluster serves the metrics API, from discovery.
+    /// Whether discovery listed the metrics API.
     public var servesMetrics: Bool {
         types.contains { $0.group == Metrics.group }
     }
 
     /// Fetches usage for a Pods or Nodes table now, then every 15 seconds until the window shows
     /// something else. A failed fetch hides the usage columns until a fetch succeeds.
-    private func startMetricsPoll(for type: ResourceType, cluster: any ClusterClient) async {
+    private func startMetricsPoll(for type: ResourceType, cluster: any ClusterClient, show: Int) async {
         guard let kind = MeteredKind(type), servesMetrics else { return }
         let namespace = namespace.name
-        let destination = destination
 
         func fetch() async -> [String: ComputeAmounts]? {
             do {
@@ -282,7 +286,7 @@ public final class WindowModel {
         }
 
         let first = await fetch()
-        guard destination == self.destination else { return }
+        guard show == showCount else { return }
         usage = first
         metricsPoll?.cancel()
         metricsPoll = Task { [weak self] in
@@ -323,16 +327,19 @@ public final class WindowModel {
             // A newer load covers a later type, namespace, or label selector.
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
-            let shown = selectedRef
+            // Read from the whole table, because the filter can hide the selected row.
+            let shown = selection.flatMap { id in table.rows.first { $0.id == id } }
+                .map { ObjectRef(type: type, namespace: $0.namespace, name: $0.name) }
             if fresh != listed { listed = fresh }
             tableProblem = nil
             lastUpdated = .now
             if let selection, !fresh.rows.contains(where: { $0.id == selection }) {
-                // Moving to another row under an open detail page would show a different object
-                // without saying so, so the page closes instead.
-                if detail != nil, let shown {
+                // Moving an open detail page to another row would show a different object with no
+                // warning, so the page closes instead. A new label selector can also drop the row,
+                // so the notice doesn't claim the object is gone.
+                if detail != nil {
                     detail = nil
-                    notice = "\(shown.title) no longer exists."
+                    if let shown { notice = "\(shown.title) is no longer in the table." }
                 }
                 self.selection = rows.first?.id
             }
@@ -431,8 +438,8 @@ public final class WindowModel {
         detailTask = Task { await loadDetail() }
     }
 
-    /// Loads the detail page again, logs included without the usual wait, and returns when the
-    /// newest loads have finished.
+    /// Reloads the detail page and returns when the newest loads finish. Logs open at once,
+    /// without the 150 ms wait.
     public func refreshDetail() async {
         startDetailLoad()
         startLogsLoad(waiting: .zero)
@@ -458,8 +465,8 @@ public final class WindowModel {
         await logs.open(ref, cluster: cluster)
     }
 
-    /// Starts reading logs after a wait. A selection change waits, so holding an arrow key opens
-    /// one stream for the row it stops on instead of one per row it passes.
+    /// Starts reading logs after a wait. After a selection change the wait is 150 ms, so holding an
+    /// arrow key opens one stream, for the row where the selection stops, instead of one per row.
     private func startLogsLoad(waiting delay: Duration) {
         logsTask?.cancel()
         logsTask = Task { [weak self] in
@@ -505,7 +512,7 @@ public final class WindowModel {
             switch action {
             case .delete(let ref):
                 try await cluster.delete(ref)
-                // Deleting the object a detail page shows returns to the table.
+                // If the detail page shows the deleted object, return to the table.
                 if ref == selectedRef { detail = nil }
                 notice = "Deleted \(ref.title)."
             case .restart(let ref):

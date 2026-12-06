@@ -5,7 +5,7 @@ import Observation
 /// The log view's state: which pods and container to read, and the lines read so far.
 @Observable @MainActor
 public final class LogsModel {
-    /// The object whose logs these are: a pod, or a workload or service whose pods are merged.
+    /// The object the logs come from: a pod, or a workload or service whose pods' logs are merged.
     public private(set) var target: ObjectRef?
     public private(set) var pods: [PodInfo] = []
     public private(set) var buffer = LogBuffer()
@@ -76,7 +76,8 @@ public final class LogsModel {
         isStreaming = false
     }
 
-    /// Stops reading and forgets the object, so the next `open` starts fresh.
+    /// Stops reading and clears `target`, so the next `open` starts a new stream, even for the
+    /// same object.
     public func close() {
         stop()
         target = nil

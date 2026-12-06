@@ -4,11 +4,12 @@ import Synchronization
 /// A cluster of invented data: a `payments` namespace with one crash-looping pod.
 ///
 /// Screenshots and docs use it so they never show a real cluster, and model tests use it so they
-/// run without a network. A delete removes the object from later tables. Restart and scale are
-/// accepted and change nothing.
+/// run without a network. A delete removes the object from later tables. Restart and scale
+/// succeed and change nothing.
 public struct DemoCluster: ClusterClient {
     public let context: ContextInfo
-    /// Names deleted through this client. A class, so copies of the client share it.
+    /// Names of the objects deleted through this client. It's a class so that copies of the
+    /// client share one set.
     private final class Deleted: Sendable {
         let names = Mutex<Set<String>>([])
     }
@@ -59,7 +60,8 @@ public struct DemoCluster: ClusterClient {
         return ResourceTable(
             columns: columns.map { ResourceTable.Column(name: $0) },
             rows: rows.map { cells in
-                // Named like a UID: it stays with the object when other rows come and go.
+                // The ID comes from the object's name, like a UID, so it stays the same when
+                // other rows are added or removed.
                 ResourceTable.Row(
                     id: "\(type.resource)/\(cells[0])", name: cells[0], namespace: type.namespaced ? "payments" : nil,
                     created: Self.created(age: cells.last ?? ""),
@@ -143,7 +145,7 @@ public struct DemoCluster: ClusterClient {
         ("webhook-relay", (50, 64), (200, 128)),
     ]
 
-    /// Current use in millicores and MiB. Pods that aren't running have none.
+    /// Current use in millicores and MiB. Only running pods have an entry.
     static let used: [String: (cpu: Int, memory: Int)] = [
         "checkout-api-7d9f8b6c4-m8wzn": (250, 311), "checkout-api-7d9f8b6c4-q4tjr": (4, 38), "checkout-api-7d9f8b6c4-x2kqp": (231, 296),
         "checkout-worker-5c6d7f9b8-hn2vd": (462, 489), "checkout-worker-5c6d7f9b8-zk7pl": (118, 204),

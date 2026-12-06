@@ -7,8 +7,8 @@ public enum Quantity {
         ("n", 1e-9), ("u", 1e-6), ("m", 1e-3), ("k", 1e3), ("M", 1e6), ("G", 1e9), ("T", 1e12), ("P", 1e15), ("E", 1e18),
     ]
 
-    /// The quantity in its base unit: cores for CPU, bytes for memory. Returns nil when the text
-    /// isn't a quantity.
+    /// Converts a quantity to its base unit: cores for CPU, bytes for memory. Returns nil when
+    /// the text isn't a quantity.
     public static func parse(_ text: String) -> Double? {
         let (number, factor) = suffixes.first { text.hasSuffix($0.suffix) }
             .map { (String(text.dropLast($0.suffix.count)), $0.factor) } ?? (text, 1)
@@ -37,17 +37,15 @@ public struct ComputeAmounts: Sendable, Hashable {
 
 /// What an object is allowed to use, read from the object in a table row.
 public enum Allotment: Sendable, Hashable {
-    /// A pod's requests and limits, summed over its containers. A pod has a limit only when every
-    /// container sets one, because a container without a limit can use the whole node.
+    /// A pod's requests and limits, summed over its app and sidecar containers. A pod has a limit
+    /// only when every one of them sets one, because a container without a limit can use the whole
+    /// node. Init containers that run before the pod starts are left out: they've finished by the
+    /// time the pod has usage to compare.
     case pod(requests: ComputeAmounts, limits: ComputeAmounts)
-    /// What a node offers its pods.
+    /// A node's allocatable CPU and memory.
     case node(allocatable: ComputeAmounts)
 
     static func pod(containers: [(requests: ComputeAmounts, limits: ComputeAmounts)]) -> Allotment {
-        func sum(_ values: [Double?]) -> Double? {
-            let present = values.compactMap(\.self)
-            return present.isEmpty ? nil : present.reduce(0, +)
-        }
         func total(_ values: [Double?]) -> Double? {
             values.contains(nil) ? nil : sum(values)
         }
@@ -55,6 +53,12 @@ public enum Allotment: Sendable, Hashable {
             requests: ComputeAmounts(cpu: sum(containers.map(\.requests.cpu)), memory: sum(containers.map(\.requests.memory))),
             limits: ComputeAmounts(cpu: total(containers.map(\.limits.cpu)), memory: total(containers.map(\.limits.memory))))
     }
+}
+
+/// Adds the values that are present, or returns nil when none is.
+private func sum(_ values: [Double?]) -> Double? {
+    let present = values.compactMap(\.self)
+    return present.isEmpty ? nil : present.reduce(0, +)
 }
 
 /// The two kinds the metrics API measures.
@@ -84,21 +88,22 @@ public enum MeteredKind: Sendable, Hashable {
 public enum Metrics {
     public static let group = "metrics.k8s.io"
 
-    /// The API path that lists a kind's usage. A nil namespace lists every namespace.
+    /// Returns the API path that lists a kind's usage. A nil namespace lists every namespace.
     public static func path(for kind: MeteredKind, namespace: String?) -> String {
         let scope = kind == .pod ? namespace.map { "namespaces/\($0)/" } ?? "" : ""
         return "/apis/\(group)/v1beta1/\(scope)\(kind.resource)"
     }
 
     /// Decodes a `PodMetricsList` or `NodeMetricsList` into usage keyed by `namespace/name`, the
-    /// key ``ResourceTable/Row/metricsKey`` gives. A pod's usage is the sum of its containers'.
+    /// same key as ``ResourceTable/Row/metricsKey``. A pod's usage is the sum of its containers'
+    /// usage, and is nil for a resource that no container reports.
     public static func usage(json: Data) throws -> [String: ComputeAmounts] {
         let list = try JSONDecoder().decode(Wire.self, from: json)
         var usage: [String: ComputeAmounts] = [:]
         for item in list.items {
             let amounts = item.usage.map(ComputeAmounts.init) ?? item.containers.map { containers in
                 let parts = containers.map { ComputeAmounts($0.usage) }
-                return ComputeAmounts(cpu: parts.compactMap(\.cpu).reduce(0, +), memory: parts.compactMap(\.memory).reduce(0, +))
+                return ComputeAmounts(cpu: sum(parts.map(\.cpu)), memory: sum(parts.map(\.memory)))
             } ?? ComputeAmounts()
             usage[ResourceTable.Row.metricsKey(namespace: item.metadata.namespace, name: item.metadata.name)] = amounts
         }
@@ -125,7 +130,7 @@ public enum Metrics {
 }
 
 extension ResourceTable.Row {
-    /// The key metrics are filed under: `namespace/name`, with an empty namespace for nodes.
+    /// The row's key in the usage map, `namespace/name`. Nodes have an empty namespace.
     public var metricsKey: String { Self.metricsKey(namespace: namespace, name: name) }
 
     static func metricsKey(namespace: String?, name: String) -> String {
@@ -136,9 +141,10 @@ extension ResourceTable.Row {
 extension ResourceTable {
     /// Returns the table with usage columns before Age, the way k9s shows them.
     ///
-    /// Pods get CPU, MEM, and each as a percentage of the pod's requests and limits. Nodes get CPU,
-    /// MEM, and each as a percentage of what the node can allocate. A cell is empty when the row has
-    /// no metrics yet, or nothing to take a percentage of.
+    /// For Pods it adds CPU and MEM, and each as a percentage of the pod's requests and limits. For
+    /// Nodes it adds CPU and MEM, and each as a percentage of the node's allocatable resources. A
+    /// usage cell is empty when the row has no metrics yet. A percentage cell is also empty when
+    /// there's no request, limit, or allocatable value to divide by.
     public func adding(usage: [String: ComputeAmounts], for kind: MeteredKind) -> ResourceTable {
         let names = switch kind {
         case .pod: ["CPU", "MEM", "%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L"]
@@ -150,8 +156,6 @@ extension ResourceTable {
         merged.columns.insert(contentsOf: names.map { Column(name: $0) }, at: position)
         merged.rows = rows.map { row in
             var cells = row.cells
-            // A row can be short a cell or two; pad it so the usage lands in its columns.
-            if cells.count < position { cells += Array(repeating: .empty, count: position - cells.count) }
             cells.insert(contentsOf: Self.usageCells(usage[row.metricsKey], allotment: row.allotment, kind: kind), at: position)
             return Row(id: row.id, name: row.name, namespace: row.namespace, created: row.created, cells: cells, allotment: row.allotment)
         }

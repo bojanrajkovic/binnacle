@@ -55,7 +55,8 @@ public final class LiveCluster: ClusterClient {
 
     public func table(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable {
         var query = labelSelector.map { [URLQueryItem(name: "labelSelector", value: $0)] } ?? []
-        // Whole objects carry the requests, limits, and allocatable that usage percentages need.
+        // Usage percentages need the pod's requests and limits or the node's allocatable
+        // resources, and only the whole object includes them.
         if MeteredKind(type) != nil { query.append(URLQueryItem(name: "includeObject", value: "Object")) }
         let data = try await transport.get(path: type.path(namespace: namespace), query: query, accept: ResourceTable.acceptHeader)
         return try ResourceTable(json: data)

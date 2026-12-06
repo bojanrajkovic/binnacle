@@ -1,13 +1,18 @@
+import AppKit
 import StateKit
 import SwiftUI
 
 extension View {
-    /// Handles k9s keys for a window: the table's single-letter actions, and on a detail page
-    /// also Esc to go back and the arrow keys to step through rows.
+    /// Handles k9s keys for a window. On the table it handles the single-letter actions. On a
+    /// detail page it also handles Esc, which goes back, and the arrow keys, which step through
+    /// rows.
     public func windowKeys(_ model: WindowModel) -> some View {
         onKeyPress(phases: .down) { press in
-            // Command shortcuts belong to the menu bar.
+            // The menu bar handles Command shortcuts.
             guard !press.modifiers.contains(.command) else { return .ignored }
+            // SwiftUI offers keys to every focused ancestor, so typing in a text field inside the
+            // page, such as the log filter, reaches this handler. The field keeps those keys.
+            if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable { return .ignored }
             if press.key == .escape {
                 if model.detail != nil {
                     model.perform(.back)
@@ -19,12 +24,13 @@ extension View {
                 }
                 return .ignored
             }
-            // The table moves its own selection with the arrow keys; a detail page has no rows.
+            // The table handles the arrow keys itself. A detail page doesn't show rows, so this
+            // turns the arrow keys into next and previous row.
             if model.detail != nil, press.key == .downArrow || press.key == .upArrow {
                 model.perform(press.key == .downArrow ? .moveDown : .moveUp)
                 return .handled
             }
-            // With Control held, `characters` is a control code, so the key itself is read.
+            // With Control held, `characters` is a control code, so this reads `press.key` instead.
             let control = press.modifiers.contains(.control)
             guard let character = control ? press.key.character : press.characters.first,
                   let action = WindowAction.forKey(character, control: control) else { return .ignored }

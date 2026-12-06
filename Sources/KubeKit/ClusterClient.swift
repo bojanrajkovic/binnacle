@@ -11,10 +11,10 @@ public protocol ClusterClient: Sendable {
     func resourceTypes() async throws -> [ResourceType]
     func namespaces() async throws -> [String]
 
-    /// Lists a type as a table. A nil namespace lists across namespaces. Pod and Node rows carry
-    /// their ``Allotment``.
+    /// Lists a type as a table. A nil namespace lists across namespaces. Pod and Node rows
+    /// include their ``Allotment``.
     func table(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable
-    /// Current CPU and memory use from the metrics API, keyed by ``ResourceTable/Row/metricsKey``.
+    /// Fetches current CPU and memory use from the metrics API, keyed by ``ResourceTable/Row/metricsKey``.
     /// Throws when the cluster has no metrics-server.
     func usage(of kind: MeteredKind, namespace: String?) async throws -> [String: ComputeAmounts]
     /// Yields each time an object of the type is added, changed, or removed. The stream ends when

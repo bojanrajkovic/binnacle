@@ -2,7 +2,7 @@
 
 Binnacle is a macOS app for browsing and operating Kubernetes clusters. It has the single-key
 actions of [k9s](https://k9scli.io) in a native window, with a sidebar and menus. An object's
-details slide in over the table, the way a page pushes in on iOS.
+details slide in over the table, like a pushed page on iOS.
 
 ![The Pods table with CPU and memory columns and a failing pod selected](plans/screenshots/pods.png)
 
@@ -11,7 +11,7 @@ details slide in over the table, the way a page pushes in on iOS.
 - Lists every resource type the cluster serves, custom resources included, with the columns
   `kubectl get` prints.
 - Filters the table as you type, and sorts by any column.
-- Shows CPU and memory use on Pods and Nodes, like k9s, when the cluster runs metrics-server.
+- Shows CPU and memory use on Pods and Nodes when the cluster runs metrics-server, as k9s does.
 - Shows an object's description, YAML, events, and logs on a detail page at the window's full
   width. `j` and `k` step to the next or previous object without leaving the page.
 - Follows logs from one pod or every pod of a workload, with a regular-expression filter.
@@ -23,13 +23,13 @@ details slide in over the table, the way a page pushes in on iOS.
 
 ## Keys
 
-The table and the detail page take k9s keys. Every action on an object is also in the menu bar.
+The table and the detail page handle k9s keys. Every action on an object is also in the menu bar.
 
 | Key | Action |
 | --- | --- |
 | `j` / `k` | Move down / up. On a detail page, show the next / previous object |
-| `d` `y` `e` `l` or `⌘1`–`⌘4` | Open the detail page on Describe, YAML, Events, or Logs |
-| `esc` or `⌘[` | Back to the table |
+| `d` `y` `e` `l` or `⌘1`–`⌘4` | Open the detail page's Describe, YAML, Events, or Logs tab |
+| `esc` or `⌘[` | Return to the table |
 | `⇧F` | Forward a port |
 | `s` | Scale |
 | `r` | Restart |

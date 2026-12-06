@@ -25,8 +25,8 @@ public struct ResourceTable: Sendable, Equatable {
         public let created: Date?
         /// One value per column, in column order.
         public let cells: [Cell]
-        /// A pod's requests and limits or a node's allocatable resources. Present only when the
-        /// table was asked for whole objects.
+        /// A pod's requests and limits or a node's allocatable resources. Set only when the table
+        /// request includes `includeObject=Object`.
         public let allotment: Allotment?
 
         public init(id: String, name: String, namespace: String?, created: Date?, cells: [Cell], allotment: Allotment? = nil) {
@@ -107,8 +107,8 @@ public struct ResourceTable: Sendable, Equatable {
             let cells: [Cell]
             let object: Object?
         }
-        /// The row's object. With `includeObject=Object` it is the whole object, and a Pod's or
-        /// Node's resources are read from it. Otherwise it is metadata only.
+        /// The row's object. With `includeObject=Object` it's the whole object, and the decoder
+        /// reads a Pod's or Node's ``Allotment`` from it. Otherwise it contains only metadata.
         struct Object: Decodable {
             let metadata: Metadata?
             let allotment: Allotment?
@@ -120,8 +120,10 @@ public struct ResourceTable: Sendable, Equatable {
                         let limits: [String: String]?
                     }
                     let resources: Resources?
+                    let restartPolicy: String?
                 }
                 let containers: [Container]
+                let initContainers: [Container]?
             }
             struct Status: Decodable {
                 let allocatable: [String: String]
@@ -132,11 +134,15 @@ public struct ResourceTable: Sendable, Equatable {
             init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 metadata = try container.decodeIfPresent(Metadata.self, forKey: .metadata)
-                // Other kinds' spec and status have other shapes, so only Pods and Nodes are read.
+                // The decoder reads an allotment only from Pods and Nodes, because other kinds'
+                // spec and status have other shapes.
                 switch try container.decodeIfPresent(String.self, forKey: .kind) {
                 case "Pod":
-                    let containers = (try? container.decode(Spec.self, forKey: .spec))?.containers ?? []
-                    allotment = .pod(containers: containers.map {
+                    let spec = try? container.decode(Spec.self, forKey: .spec)
+                    // Sidecars are init containers that keep running, so their resources count
+                    // alongside the app containers'.
+                    let sidecars = spec?.initContainers?.filter { $0.restartPolicy == "Always" } ?? []
+                    allotment = .pod(containers: ((spec?.containers ?? []) + sidecars).map {
                         (ComputeAmounts($0.resources?.requests), ComputeAmounts($0.resources?.limits))
                     })
                 case "Node":

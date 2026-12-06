@@ -139,7 +139,10 @@ extension WindowModel {
         case .yaml: open(.yaml)
         case .logs: open(.logs)
         case .events: open(.events)
-        case .back: detail = nil
+        case .back:
+            detail = nil
+            // Popping the page doesn't run the table's onAppear again, which is where it takes focus.
+            focusRequest = .table
         case .delete:
             if let ref = selectedRef { request(.delete(ref)) }
         case .restart:
