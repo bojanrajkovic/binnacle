@@ -1,0 +1,32 @@
+{
+  "kind": "Table",
+  "apiVersion": "meta.k8s.io/v1",
+  "metadata": { "resourceVersion": "48211" },
+  "columnDefinitions": [
+    { "name": "Name", "type": "string", "format": "name", "description": "Name must be unique within a namespace.", "priority": 0 },
+    { "name": "Ready", "type": "string", "format": "", "description": "The aggregate readiness state of this pod.", "priority": 0 },
+    { "name": "Status", "type": "string", "format": "", "description": "The aggregate status of the containers in this pod.", "priority": 0 },
+    { "name": "Restarts", "type": "integer", "format": "", "description": "The number of times the containers have been restarted.", "priority": 0 },
+    { "name": "Age", "type": "string", "format": "", "description": "CreationTimestamp is a timestamp.", "priority": 0 },
+    { "name": "IP", "type": "string", "format": "", "description": "IP address allocated to the pod.", "priority": 1 },
+    { "name": "Node", "type": "string", "format": "", "description": "NodeName is the node the pod runs on.", "priority": 1 }
+  ],
+  "rows": [
+    {
+      "cells": ["checkout-api-7d9f8b6c4-m8wzn", "2/2", "Running", 0, "6d", "10.244.1.14", "ip-10-0-1-42"],
+      "object": { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "checkout-api-7d9f8b6c4-m8wzn", "namespace": "payments", "uid": "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a01", "creationTimestamp": "2026-03-08T09:15:02Z" } }
+    },
+    {
+      "cells": ["checkout-api-7d9f8b6c4-q4tjr", "1/2", "CrashLoopBackOff", 17, "41m", "10.244.2.19", "ip-10-0-2-8"],
+      "object": { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "checkout-api-7d9f8b6c4-q4tjr", "namespace": "payments", "uid": "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a02", "creationTimestamp": "2026-03-14T13:21:40Z" } }
+    },
+    {
+      "cells": ["webhook-relay-10", "1/1", "Running", 2, "12d", "10.244.3.7", "ip-10-0-3-17"],
+      "object": { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "webhook-relay-10", "namespace": "payments", "uid": "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a03", "creationTimestamp": "2026-03-02T08:00:00Z" } }
+    },
+    {
+      "cells": ["webhook-relay-2", "0/1", "Pending", 0, "3m", null, null],
+      "object": { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "webhook-relay-2", "namespace": "payments", "uid": "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a04", "creationTimestamp": "2026-03-14T13:59:55Z" } }
+    }
+  ]
+}
