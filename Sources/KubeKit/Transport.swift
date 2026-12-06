@@ -45,7 +45,7 @@ public final class Transport: NSObject, Sendable {
             throw TransportError.badURL(path)
         }
         components.path = (components.path == "/" ? "" : components.path) + path
-        components.queryItems = query.isEmpty ? nil : query
+        components.percentEncodedQuery = query.isEmpty ? nil : Self.encodedQuery(query)
         guard let url = components.url else { throw TransportError.badURL(path) }
 
         var request = URLRequest(url: url)
@@ -54,6 +54,15 @@ public final class Transport: NSObject, Sendable {
             request.setValue(header, forHTTPHeaderField: "Authorization")
         }
         return request
+    }
+
+    /// Builds a query string and percent-encodes every character except letters, digits, and
+    /// `-._~`. `URLComponents` leaves `;` and `+` unescaped. The API server's Go HTTP library reads
+    /// `+` as a space and rejects any query that contains `;`. A shell command can contain both.
+    static func encodedQuery(_ items: [URLQueryItem]) -> String {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        func encode(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text }
+        return items.map { "\(encode($0.name))=\(encode($0.value ?? ""))" }.joined(separator: "&")
     }
 
     /// Fetches a path and returns the body. A status outside 200–299 throws ``TransportError/status(_:message:)``
