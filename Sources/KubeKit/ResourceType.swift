@@ -134,9 +134,10 @@ public struct ResourceGroup: Identifiable, Hashable, Sendable {
     }
 
     /// Groups types by API group for the sidebar: core first, then the built-in groups, then
-    /// custom resource groups, each in alphabetical order.
+    /// custom resource groups, each in alphabetical order. It leaves out the metrics group, because
+    /// the usage columns on Pods and Nodes already show that group's data.
     public static func sections(for types: [ResourceType]) -> [ResourceGroup] {
-        let byGroup = Dictionary(grouping: types, by: \.group)
+        let byGroup = Dictionary(grouping: types.filter { $0.group != Metrics.group }, by: \.group)
         func isBuiltIn(_ group: String) -> Bool { !group.contains(".") || group.hasSuffix(".k8s.io") }
         let names = byGroup.keys.sorted { left, right in
             let rank = { (group: String) in group.isEmpty ? 0 : isBuiltIn(group) ? 1 : 2 }

@@ -42,6 +42,20 @@ public enum DetailTab: String, CaseIterable, Sendable, Identifiable {
     public var id: String { rawValue }
 }
 
+/// The number of rows a type has in the window's namespace, and whether any of them needs
+/// attention. The sidebar shows both.
+public struct TypeCount: Equatable, Sendable {
+    public let rows: Int
+    /// Whether any row is failing or is a Warning event.
+    public let needsAttention: Bool
+}
+
+extension TypeCount {
+    init(_ table: ResourceTable) {
+        self.init(rows: table.rows.count, needsAttention: table.needsAttention)
+    }
+}
+
 /// One window's state: its context, the table it shows, and the selected object.
 ///
 /// Each window owns a connection, so two windows can show two clusters side by side.
@@ -72,6 +86,9 @@ public final class WindowModel {
     private var listed: ResourceTable = .empty { didSet { mergeUsage() } }
     /// The latest metrics, or nil when the type isn't measured or the metrics API failed.
     private var usage: [String: ComputeAmounts]? { didSet { mergeUsage() } }
+    /// Every count taken in the current namespace, including counts for types that are no longer
+    /// pinned or on screen.
+    private var counted: [String: TypeCount] = [:]
     public private(set) var isLoading = false
     public private(set) var tableProblem: String?
     public private(set) var lastUpdated: Date?
@@ -125,6 +142,7 @@ public final class WindowModel {
     private var detailTask: Task<Void, Never>?
     private var logsTask: Task<Void, Never>?
     private var metricsPoll: Task<Void, Never>?
+    private var countPoll: Task<Void, Never>?
     private let log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "window")
 
     public init(app: AppModel) {
@@ -168,6 +186,14 @@ public final class WindowModel {
         context.map { app.settings.isReadOnly($0.name) } ?? false
     }
 
+    /// Returns the counts for the pinned types and the type on screen, keyed by type ID. The counts
+    /// in `counted` for other types are stale, so this leaves them out. The poll lists only pinned
+    /// types, because listing every type would take one call per type.
+    public var counts: [String: TypeCount] {
+        let pinned = Set(app.settings.pinnedTypes)
+        return counted.filter { id, _ in pinned.contains(id) || id == currentType?.id }
+    }
+
     public var pinnedTypes: [ResourceType] {
         app.settings.pinnedTypes.compactMap { id in types.first { $0.id == id } }
     }
@@ -209,6 +235,7 @@ public final class WindowModel {
         if let first = pinnedTypes.first ?? types.first {
             await show(.resource(first))
         }
+        startCountPoll()
     }
 
     /// Leaves the context. The client stays open: `AppModel` shares it with other windows and
@@ -220,8 +247,10 @@ public final class WindowModel {
         scheduledReload?.cancel()
         scheduledReload = nil
         metricsPoll?.cancel()
+        countPoll?.cancel()
         logsTask?.cancel()
         logs.close()
+        counted = [:]
         cluster = nil
         types = []
         namespaces = []
@@ -311,9 +340,42 @@ public final class WindowModel {
     public func setNamespace(_ choice: NamespaceChoice) async {
         guard choice != namespace else { return }
         namespace = choice
+        counted = [:]
         let current = destination
         destination = nil
         if let current { await show(current) }
+        startCountPoll()
+    }
+
+    /// Counts the pinned types now, then every 60 seconds until the namespace or context changes.
+    private func startCountPoll() {
+        countPoll?.cancel()
+        countPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshCounts()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    /// Counts each pinned type's objects in the current namespace. If listing a type fails, the
+    /// type's last count stays in `counted`.
+    public func refreshCounts() async {
+        guard let cluster else { return }
+        let attempt = connectAttempt
+        let namespace = namespace
+        for type in pinnedTypes {
+            guard let table = try? await cluster.table(type, namespace: namespace.name, labelSelector: nil) else { continue }
+            guard !Task.isCancelled, attempt == connectAttempt, namespace == self.namespace else { return }
+            counted[type.id] = TypeCount(table)
+        }
+    }
+
+    /// Pins or unpins the type. After it pins a type, it counts the pinned types right away
+    /// instead of waiting for the next poll.
+    public func togglePin(_ type: ResourceType) async {
+        app.settings.togglePin(type.id)
+        if app.settings.pinnedTypes.contains(type.id) { await refreshCounts() }
     }
 
     /// Fetches the table again. Keeps the old rows on screen until the new ones arrive.
@@ -331,6 +393,9 @@ public final class WindowModel {
             let shown = selection.flatMap { id in table.rows.first { $0.id == id } }
                 .map { ObjectRef(type: type, namespace: $0.namespace, name: $0.name) }
             if fresh != listed { listed = fresh }
+            // With a label selector, the list returns only matching objects, so its row count is
+            // lower than the type's total.
+            if RowFilter(filterText).labelSelector == nil { counted[type.id] = TypeCount(fresh) }
             tableProblem = nil
             lastUpdated = .now
             if let selection, !fresh.rows.contains(where: { $0.id == selection }) {

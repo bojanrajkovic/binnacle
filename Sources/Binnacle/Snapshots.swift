@@ -13,7 +13,7 @@ import SwiftUI
 /// name prefixes. Uses its own settings, not the app's.
 ///
 /// Each scene opens a real window and captures it with ScreenCaptureKit, so the images show what
-/// the window server draws: Liquid Glass, materials, and shadows. That needs Screen Recording
+/// the window server draws, such as Liquid Glass and materials. Capturing needs Screen Recording
 /// permission for the app that launches the executable, such as Terminal.
 @MainActor
 enum Snapshots {
@@ -40,7 +40,7 @@ enum Snapshots {
         var errorDescription: String? {
             switch self {
             case .noScreenRecording(let error):
-                "can't capture windows (\(error.localizedDescription)). Allow the app that runs this, such as Terminal, in System Settings > Privacy & Security > Screen & System Audio Recording."
+                "can't capture windows (\(error.localizedDescription)). Allow the app that started the snapshot run, such as Terminal, in System Settings > Privacy & Security > Screen & System Audio Recording."
             case .windowNotFound:
                 "ScreenCaptureKit doesn't list the snapshot window."
             }
@@ -156,8 +156,8 @@ enum Snapshots {
         window.contentView = NSHostingView(
             rootView: view.frame(width: size.width, height: size.height)
                 .preferredColorScheme(dark ? .dark : .light))
-        // Beyond the screen's edge, so the window doesn't cover what you're doing. It's key so
-        // that selections and controls draw as they do in the window you're using.
+        // Place the window beyond the screen's edge so it doesn't cover your work. Make it the key
+        // window so selections and controls draw in their active colors.
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -170,7 +170,7 @@ enum Snapshots {
         try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
     }
 
-    /// The window as the window server draws it, without its shadow or anything behind it.
+    /// Captures the window as the window server draws it, without its shadow or anything behind it.
     private static func capture(_ window: NSWindow) async throws -> CGImage {
         let content: SCShareableContent
         do {

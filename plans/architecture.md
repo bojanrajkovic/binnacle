@@ -185,6 +185,17 @@ is current, so a slow answer never replaces a newer one. Showing a destination n
 counter because a namespace change shows the same destination again, and only the count tells
 the old show's watch and metrics poll from the new one's.
 
+`WindowModel.counts` contains a `TypeCount` for each pinned type and for the type on screen. A
+`TypeCount` has the type's row count in the current namespace and whether any row needs
+attention, and the sidebar shows both. A poll lists every pinned type once a minute.
+`togglePin` counts a newly pinned type right away. Each table load also updates the count for
+the type on screen, unless a label selector filters the table. A type that's neither pinned nor
+on screen has a stale count, so `counts` leaves it out. Changing the namespace clears the counts,
+because they describe the old namespace.
+
+The sidebar leaves out the `metrics.k8s.io` group. The app reads that group only for the usage
+columns, and the group's tables show the same numbers as those columns.
+
 ## Tests
 
 Tests never contact a cluster. `KubeKitTests` decodes recorded API responses from

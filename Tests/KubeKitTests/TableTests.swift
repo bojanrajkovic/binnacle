@@ -144,4 +144,21 @@ func fixture(_ name: String) throws -> Data {
             rows: [.init(id: "1", name: "config", namespace: nil, created: nil, cells: [.text("config"), .number(3)])])
         #expect(Health(row: table.rows[0], in: table) == .unknown)
     }
+
+    @Test func aFailingRowNeedsAttention() {
+        #expect(table.needsAttention)
+        var healthy = table
+        healthy.rows = [table.rows[0], table.rows[2]]
+        #expect(!healthy.needsAttention)
+    }
+
+    @Test func aWarningEventNeedsAttention() {
+        func events(_ type: String) -> ResourceTable {
+            ResourceTable(
+                columns: [.init(name: "Last Seen"), .init(name: "Type"), .init(name: "Reason")],
+                rows: [.init(id: "1", name: "e1", namespace: "payments", created: nil, cells: [.text("2m"), .text(type), .text("BackOff")])])
+        }
+        #expect(events("Warning").needsAttention)
+        #expect(!events("Normal").needsAttention)
+    }
 }

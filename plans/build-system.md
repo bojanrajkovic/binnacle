@@ -63,9 +63,9 @@ ScreenCaptureKit. A window drawn offscreen with `cacheDisplay` would miss Liquid
 materials, and dark-mode label colors, which macOS draws only for windows on screen.
 
 Capturing needs Screen Recording permission for the app that launches the snapshot run, such as
-Terminal or the Claude app. The first run fails with a message naming the setting: System Settings
-> Privacy & Security > Screen & System Audio Recording. Allow the app there and run again. The
-app itself never needs the permission outside snapshot runs.
+Terminal or the Claude app. Without the permission, the run fails with a message that gives the
+setting's location: System Settings > Privacy & Security > Screen & System Audio Recording. Allow
+the app there and run again. Binnacle needs the permission only for snapshot runs.
 
 Alerts, menus, and popovers are separate windows and don't appear in snapshots. Check those in the
 running app.

@@ -6,9 +6,11 @@ This file lists what works, what is built but unverified, what isn't built, and 
 ## Built and working
 
 - Contexts from `KUBECONFIG` or `~/.kube/config`, with client-certificate and bearer-token
-  credentials. One context per window; the toolbar switches it.
+  credentials. Each window connects to one context. Click the window title to switch contexts.
+  The subtitle under the title shows the type, namespace, and row count.
 - A sidebar of every resource type the cluster serves, grouped by API group, with pinned types on
-  top. Pin and unpin from a row's context menu.
+  top. Pin and unpin from a row's context menu. Pinned types show their row count, which refreshes
+  every minute. The count turns orange when a row is failing or is a Warning event.
 - Tables with the API server's own columns for every type, custom resources included. Rows are
   colored by health. A watch keeps the table current.
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it, and
@@ -58,3 +60,5 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
   state.
 - The detail page header shows the row's Status column, which for some custom resources is a
   long message.
+- Status colors are hard to read on the selected row. For example, red CrashLoopBackOff text sits
+  on the blue selection.

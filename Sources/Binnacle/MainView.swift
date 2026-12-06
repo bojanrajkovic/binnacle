@@ -19,19 +19,20 @@ struct MainView: View {
             NavigationStack {
                 content
                     .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
-                    .navigationTitle(title)
-                    .navigationSubtitle(subtitle)
+                    .navigationTitle(model.context?.name ?? "Binnacle")
                     .navigationDestination(isPresented: Binding(
                         get: { model.detail != nil },
                         set: { if !$0, model.detail != nil { model.perform(.back) } })
                     ) {
                         DetailPage(model: model)
                             .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
-                            .navigationTitle(title)
-                            .navigationSubtitle(subtitle)
+                            .navigationTitle(model.context?.name ?? "Binnacle")
                     }
             }
         }
+        // `ContextTitle` draws the title in the toolbar, so this removes the toolbar's own title.
+        // The window still has a title, which the Window menu and Mission Control show.
+        .toolbar(removing: .title)
         .toolbar { toolbar }
         .searchable(text: $model.filterText, placement: .toolbar, prompt: "Filter  /")
         .searchFocused($filterFocused)
@@ -66,24 +67,6 @@ struct MainView: View {
                 }
             }
         }
-    }
-
-    private var title: String {
-        if model.detail != nil, let ref = model.selectedRef { return ref.name }
-        return switch model.destination {
-        case .resource(let type): type.title
-        case .forwards: "Port-Forwards"
-        case nil: "Binnacle"
-        }
-    }
-
-    private var subtitle: String {
-        guard let context = model.context else { return "" }
-        guard case .resource(let type) = model.destination else { return context.name }
-        if model.detail != nil { return "\(type.title) · \(context.name)" }
-        let scope = type.namespaced ? model.namespace.title : "Cluster"
-        let count = model.rows.count == model.table.rows.count ? "\(model.rows.count)" : "\(model.rows.count) of \(model.table.rows.count)"
-        return "\(context.name) · \(scope) · \(count)"
     }
 
     private var alertTitle: String {
@@ -145,23 +128,9 @@ struct MainView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            Menu {
-                Picker("Context", selection: Binding(get: { model.context }, set: { context in
-                    if let context { Task { await model.connect(to: context) } }
-                })) {
-                    ForEach(model.app.contexts) { context in Text(context.name).tag(ContextInfo?.some(context)) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Label {
-                    Text(model.context?.name ?? "No context")
-                } icon: {
-                    Image(systemName: model.isReadOnly ? "lock.fill" : "helm")
-                }
-                .labelStyle(.titleAndIcon)
-            }
-            .help(model.isReadOnly ? "Context: read-only" : "Context")
+            ContextTitle(model: model)
         }
+        .sharedBackgroundVisibility(.hidden)
 
         ToolbarItem(placement: .navigation) {
             Menu {
@@ -182,6 +151,52 @@ struct MainView: View {
         ToolbarItem(placement: .principal) {
             CommandField(model: model)
         }
+    }
+}
+
+/// Shows the context name as the window title, with a line under it that says what the window
+/// shows. Clicking the name opens a menu of contexts. SwiftUI's `toolbarTitleMenu` is the standard
+/// API for this, but on macOS it doesn't show a menu in a split view's toolbar.
+private struct ContextTitle: View {
+    let model: WindowModel
+
+    var body: some View {
+        Menu {
+            Picker("Context", selection: Binding(get: { model.context }, set: { context in
+                if let context { Task { await model.connect(to: context) } }
+            })) {
+                ForEach(model.app.contexts) { context in Text(context.name).tag(ContextInfo?.some(context)) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(model.context?.name ?? "No context").font(.headline)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .help("Context")
+    }
+
+    private var subtitle: String {
+        var parts: [String] = model.isReadOnly ? ["Read-only"] : []
+        switch model.destination {
+        case .resource(let type) where model.detail != nil:
+            parts.append(type.title)
+        case .resource(let type):
+            let count = model.rows.count == model.table.rows.count ? "\(model.rows.count)" : "\(model.rows.count) of \(model.table.rows.count)"
+            parts += [type.title, type.namespaced ? model.namespace.title : "Cluster", count]
+        case .forwards:
+            parts.append("Port-Forwards")
+        case nil:
+            break
+        }
+        return parts.joined(separator: " · ")
     }
 }
 

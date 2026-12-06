@@ -56,3 +56,14 @@ public enum Health: Sendable, Equatable {
         return (ready, wanted)
     }
 }
+
+extension ResourceTable {
+    /// Whether any row is failing or is a Warning event. When it's true, the sidebar highlights
+    /// the type's count.
+    public var needsAttention: Bool {
+        let type = index(ofColumn: "Type")
+        return rows.contains { row in
+            Health(row: row, in: self) == .failing || type.flatMap { row.cells[safe: $0]?.text } == "Warning"
+        }
+    }
+}

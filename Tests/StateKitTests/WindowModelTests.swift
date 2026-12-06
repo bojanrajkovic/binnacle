@@ -33,6 +33,51 @@ import Testing
         #expect(window.pinnedTypes.map(\.id) == ["nodes", "pods"])
     }
 
+    @Test func pinnedTypesAreCountedInTheNamespace() async {
+        await window.refreshCounts()
+        #expect(window.counts["pods"] == TypeCount(rows: 14, needsAttention: true))
+        #expect(window.counts["deployments.apps"]?.rows == 3)
+        #expect(window.counts["events"]?.needsAttention == true)
+        #expect(window.counts["nodes"] == nil)
+    }
+
+    @Test func aReloadRecountsTheShownType() async throws {
+        let ref = try #require(window.selectedRef)
+        try await #require(window.activeCluster).delete(ref)
+        await window.reload()
+        #expect(window.counts["pods"]?.rows == 13)
+    }
+
+    @Test func aLabelSelectorDoesNotChangeTheCount() async {
+        window.filterText = "-l app=webhook-relay"
+        await window.reload()
+        #expect(window.counts["pods"]?.rows == 14)
+    }
+
+    @Test func countsDropAnUnpinnedTypeOnceAnotherTypeIsShown() async throws {
+        await window.refreshCounts()
+        await window.togglePin(try #require(ResourceType.named("deploy", in: window.types)))
+        #expect(window.counts["deployments.apps"] == nil)
+
+        await window.run(command: "cm")
+        #expect(window.counts["configmaps"] != nil)
+        await window.run(command: "pods")
+        #expect(window.counts["configmaps"] == nil)
+    }
+
+    @Test func pinningATypeCountsItAtOnce() async throws {
+        await window.togglePin(try #require(ResourceType.named("cm", in: window.types)))
+        #expect(window.counts["configmaps"] != nil)
+    }
+
+    @Test func changingTheNamespaceDropsTheOldCounts() async {
+        await window.refreshCounts()
+        await window.setNamespace(.named("kube-system"))
+        // Only the type on screen has been listed in the new namespace so far.
+        #expect(window.counts["deployments.apps"] == nil)
+        #expect(window.counts["pods"] != nil)
+    }
+
     @Test func filterAndSortShapeTheVisibleRows() {
         window.filterText = "relay"
         #expect(window.rows.count == 4)

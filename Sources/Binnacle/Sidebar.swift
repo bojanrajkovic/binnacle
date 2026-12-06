@@ -14,18 +14,9 @@ struct Sidebar: View {
         List(selection: selection) {
             Section("Pinned") {
                 ForEach(model.pinnedTypes) { type in row(type) }
-                Label {
-                    HStack {
-                        Text("Port-Forwards")
-                        Spacer()
-                        if !model.app.forwards.forwards.isEmpty {
-                            Text("\(model.app.forwards.forwards.count)").font(Theme.keycap).foregroundStyle(.secondary)
-                        }
-                    }
-                } icon: {
-                    Image(systemName: "arrow.left.arrow.right")
-                }
-                .tag(Destination.forwards)
+                Label("Port-Forwards", systemImage: "arrow.left.arrow.right")
+                    .badge(model.app.forwards.forwards.count)
+                    .tag(Destination.forwards)
             }
 
             ForEach(model.groups) { group in
@@ -53,22 +44,27 @@ struct Sidebar: View {
 
     private func row(_ type: ResourceType) -> some View {
         let pinned = model.app.settings.pinnedTypes.contains(type.id)
+        let count = model.counts[type.id]
         return Label {
-            HStack {
-                Text(type.title).lineLimit(1).truncationMode(.tail)
-                Spacer()
-                if let short = type.shortNames.first {
-                    Text(short).font(Theme.keycap).foregroundStyle(.tertiary)
-                }
-            }
+            Text(type.title).lineLimit(1).truncationMode(.tail)
         } icon: {
             Image(systemName: Self.symbol(for: type))
         }
+        .badge(Self.badge(count))
         .tag(Destination.resource(type))
         .help(type.group.isEmpty ? type.resource : "\(type.resource).\(type.group)")
         .contextMenu {
-            Button(pinned ? "Unpin" : "Pin") { model.app.settings.togglePin(type.id) }
+            Button(pinned ? "Unpin" : "Pin") { Task { await model.togglePin(type) } }
         }
+    }
+
+    /// Returns the type's row count, orange when a row needs attention, or nil when the type has
+    /// no rows. The count includes healthy rows, so it doesn't use the red badge style, which
+    /// reads as a count of alerts.
+    private static func badge(_ count: TypeCount?) -> Text? {
+        guard let count, count.rows > 0 else { return nil }
+        let text = Text(count.rows, format: .number)
+        return count.needsAttention ? text.foregroundStyle(.orange) : text
     }
 
     private static func symbol(for type: ResourceType) -> String {

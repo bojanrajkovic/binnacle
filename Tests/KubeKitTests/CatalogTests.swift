@@ -19,6 +19,7 @@ import Testing
         ("autoscaling/v1", [.init(name: "horizontalpodautoscalers", kind: "HorizontalPodAutoscaler", namespaced: true, shortNames: ["hpa"], verbs: ["list"])]),
         ("cert-manager.io/v1", [.init(name: "certificates", kind: "Certificate", namespaced: true, shortNames: ["cert"], verbs: ["list", "delete"])]),
         ("events.k8s.io/v1", [.init(name: "events", kind: "Event", namespaced: true, shortNames: ["ev"], verbs: ["list"])]),
+        ("metrics.k8s.io/v1beta1", [.init(name: "pods", kind: "PodMetrics", namespaced: true, verbs: ["get", "list"])]),
         ("example.dev/v1", [.init(name: "pods", kind: "Pod", namespaced: true, verbs: ["list"])]),
     ]
     let types = ResourceType.catalog(from: discovery)
@@ -59,7 +60,7 @@ import Testing
         #expect(ResourceType.named("nope", in: types) == nil)
     }
 
-    @Test func groupsCoreFirstThenBuiltInsThenCustom() {
+    @Test func groupsCoreFirstThenBuiltInsThenCustomWithoutMetrics() {
         let names = ResourceGroup.sections(for: types).map(\.name)
         #expect(names == ["core", "apps", "autoscaling", "events.k8s.io", "cert-manager.io", "example.dev"])
     }
