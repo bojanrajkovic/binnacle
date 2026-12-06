@@ -13,6 +13,9 @@ public final class AppModel {
     public let forwards = ForwardStore()
 
     private var kubeconfig: Kubeconfig?
+    /// One client per context, shared by every window on it and by its port-forwards. A client
+    /// stays open until the app quits, so closing a window can't cut a forward off.
+    private var clusters: [String: any ClusterClient] = [:]
     /// With demo data, no kubeconfig is read and no cluster is contacted.
     public let isDemo: Bool
 
@@ -46,11 +49,31 @@ public final class AppModel {
         return preferred.lazy.compactMap { name in self.contexts.first { $0.name == name } }.first ?? contexts.first
     }
 
-    /// Opens a connection to a context. A context with an exec plugin runs it here, off the main
-    /// actor, because a plugin such as `aws eks get-token` can take seconds.
+    /// The client for a context, opened on first use. A context with an exec plugin runs it here,
+    /// off the main actor, because a plugin such as `aws eks get-token` can take seconds.
     public func connect(to context: ContextInfo) async throws -> any ClusterClient {
-        if isDemo { return DemoCluster(context: context) }
-        guard let kubeconfig else { throw KubeconfigError.unusableContext(context.name) }
-        return try await Task.detached { try LiveCluster(kubeconfig: kubeconfig, context: context) }.value
+        if let cluster = clusters[context.name] { return cluster }
+        let opened: any ClusterClient
+        if isDemo {
+            opened = DemoCluster(context: context)
+        } else {
+            guard let kubeconfig else { throw KubeconfigError.unusableContext(context.name) }
+            opened = try await Task.detached { try LiveCluster(kubeconfig: kubeconfig, context: context) }.value
+        }
+        // Another window opened the same context while this one waited.
+        if let cluster = clusters[context.name] {
+            await opened.shutdown()
+            return cluster
+        }
+        clusters[context.name] = opened
+        return opened
+    }
+
+    /// Stops every port-forward and closes every client. Call once, when the app quits.
+    public func shutdown() async {
+        forwards.stopAll()
+        let open = clusters.values
+        clusters = [:]
+        for cluster in open { await cluster.shutdown() }
     }
 }

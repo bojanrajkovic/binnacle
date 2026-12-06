@@ -75,10 +75,10 @@ public final class WindowModel {
         }
     }
     public var sort: TableSort?
-    public var selection: ResourceTable.Row.ID? { didSet { if selection != oldValue { Task { await loadInspector() } } } }
-    public var inspectorTab: InspectorTab = .describe { didSet { if inspectorTab != oldValue { Task { await loadInspector() } } } }
+    public var selection: ResourceTable.Row.ID? { didSet { if selection != oldValue { startInspectorLoad() } } }
+    public var inspectorTab: InspectorTab = .describe { didSet { if inspectorTab != oldValue { startInspectorLoad() } } }
     /// A hidden inspector loads nothing, so showing it loads the selection.
-    public var showsInspector = true { didSet { if showsInspector != oldValue { Task { await loadInspector() } } } }
+    public var showsInspector = true { didSet { if showsInspector != oldValue { startInspectorLoad() } } }
 
     public private(set) var description: ObjectDescription?
     public private(set) var yaml: String?
@@ -96,6 +96,12 @@ public final class WindowModel {
     private var cluster: (any ClusterClient)?
     private var watch: Task<Void, Never>?
     private var scheduledReload: Task<Void, Never>?
+    /// Each counts the starts of one kind of load. A load writes its result only while its number
+    /// is current, so a slow answer can't replace a newer one.
+    private var connectAttempt = 0
+    private var tableLoad = 0
+    private var inspectorLoad = 0
+    private var inspectorTask: Task<Void, Never>?
     private let log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "window")
 
     public init(app: AppModel) {
@@ -125,8 +131,9 @@ public final class WindowModel {
         if case .resource(let type) = destination { type } else { nil }
     }
 
+    /// The selected row, if the filter shows it. Actions never run on a row that isn't on screen.
     public var selectedRow: ResourceTable.Row? {
-        selection.flatMap { id in table.rows.first { $0.id == id } }
+        selection.flatMap { id in rows.first { $0.id == id } }
     }
 
     public var selectedRef: ObjectRef? {
@@ -151,6 +158,7 @@ public final class WindowModel {
     /// Connects the window to a context, replacing any connection it has.
     public func connect(to context: ContextInfo) async {
         await disconnect()
+        let attempt = connectAttempt
         self.context = context
         connection = .connecting
         namespace = context.namespace.map(NamespaceChoice.named) ?? .all
@@ -158,13 +166,18 @@ public final class WindowModel {
 
         do {
             let cluster = try await app.connect(to: context)
-            self.cluster = cluster
             async let version = cluster.serverVersion()
             async let types = cluster.resourceTypes()
-            self.types = try await types
-            connection = .connected(version: try await version)
-            namespaces = (try? await cluster.namespaces()) ?? []
+            let (loadedTypes, loadedVersion) = try await (types, version)
+            let loadedNamespaces = (try? await cluster.namespaces()) ?? []
+            // The user picked another context while this one was connecting.
+            guard attempt == connectAttempt else { return }
+            self.cluster = cluster
+            self.types = loadedTypes
+            namespaces = loadedNamespaces
+            connection = .connected(version: loadedVersion)
         } catch {
+            guard attempt == connectAttempt else { return }
             log.error("connect to \(context.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             connection = .failed(error.localizedDescription)
             return
@@ -175,11 +188,14 @@ public final class WindowModel {
         }
     }
 
+    /// Leaves the context. The client stays open: `AppModel` shares it with other windows and
+    /// with port-forwards, and closes it when the app quits.
     public func disconnect() async {
+        connectAttempt += 1
         watch?.cancel()
         scheduledReload?.cancel()
+        scheduledReload = nil
         logs.stop()
-        if let cluster { await cluster.shutdown() }
         cluster = nil
         types = []
         namespaces = []
@@ -202,10 +218,13 @@ public final class WindowModel {
         guard case .resource(let type) = destination, let cluster else { return }
 
         await reload()
+        // The user moved on while the table loaded, and that call starts its own watch.
+        guard destination == self.destination else { return }
         // The first row is selected so the keyboard works at once, as it does in k9s.
         if selection == nil { selection = rows.first?.id }
 
         let stream = cluster.changes(type, namespace: namespace.name)
+        watch?.cancel()
         watch = Task { [weak self] in
             for await _ in stream { self?.scheduleReload() }
         }
@@ -222,18 +241,21 @@ public final class WindowModel {
     /// Fetches the table again. Keeps the old rows on screen until the new ones arrive.
     public func reload() async {
         guard case .resource(let type) = destination, let cluster else { return }
+        tableLoad += 1
+        let load = tableLoad
         isLoading = true
-        defer { isLoading = false }
         do {
             let fresh = try await cluster.table(type, namespace: namespace.name, labelSelector: RowFilter(filterText).labelSelector)
-            // A slow response for a type the user has since left must not replace the current table.
-            guard case .resource(type) = destination else { return }
+            // A newer load covers a later type, namespace, or label selector.
+            guard load == tableLoad, case .resource(type) = destination else { return }
+            isLoading = false
             if fresh != table { table = fresh }
             tableProblem = nil
             lastUpdated = .now
             if let selection, !fresh.rows.contains(where: { $0.id == selection }) { self.selection = rows.first?.id }
         } catch {
-            guard case .resource(type) = destination else { return }
+            guard load == tableLoad, case .resource(type) = destination else { return }
+            isLoading = false
             tableProblem = error.localizedDescription
         }
     }
@@ -299,6 +321,8 @@ public final class WindowModel {
         yaml = nil
         events = nil
         inspectorProblem = nil
+        inspectorLoad += 1
+        let load = inspectorLoad
         guard let ref = selectedRef, let cluster, showsInspector else {
             logs.stop()
             return
@@ -308,13 +332,13 @@ public final class WindowModel {
             switch inspectorTab {
             case .describe:
                 let loaded = ObjectDescription(object: try await cluster.object(ref))
-                if ref == selectedRef { description = loaded }
+                if load == inspectorLoad { description = loaded }
             case .yaml:
                 let loaded = try await cluster.yaml(ref)
-                if ref == selectedRef { yaml = loaded }
+                if load == inspectorLoad { yaml = loaded }
             case .events:
                 let loaded = try await cluster.events(for: ref)
-                if ref == selectedRef { events = loaded }
+                if load == inspectorLoad { events = loaded }
             case .logs:
                 if ref.type.hasLogs {
                     await logs.open(ref, cluster: cluster)
@@ -324,12 +348,21 @@ public final class WindowModel {
                 }
             }
         } catch {
-            if ref == selectedRef { inspectorProblem = error.localizedDescription }
+            if load == inspectorLoad { inspectorProblem = error.localizedDescription }
         }
     }
 
+    private func startInspectorLoad() {
+        inspectorTask = Task { await loadInspector() }
+    }
+
+    /// Loads the inspector again and returns when its newest load has finished.
     public func refreshInspector() async {
-        await loadInspector()
+        startInspectorLoad()
+        while let task = inspectorTask {
+            await task.value
+            if task == inspectorTask { break }
+        }
     }
 
     // MARK: - Changes
@@ -354,9 +387,10 @@ public final class WindowModel {
         }
     }
 
-    /// Carries out the change the user confirmed.
-    public func confirmPendingAction() async {
-        guard let action = pendingAction, let cluster else { return }
+    /// Carries out a change the user confirmed. The alert passes the action it showed, because
+    /// SwiftUI clears `pendingAction` when the alert closes, before this runs.
+    public func confirm(_ action: PendingAction) async {
+        guard let cluster else { return }
         pendingAction = nil
         // The context could have been marked read-only while the dialog was open.
         if let refusal = refusal(for: action) {

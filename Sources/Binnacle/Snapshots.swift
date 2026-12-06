@@ -114,8 +114,8 @@ enum Snapshots {
         app.settings.setReadOnly(true, context: context.name)
         try await scene("settings", size: NSSize(width: 480, height: 320), SettingsView(app: app))
 
-        app.forwards.stopAll()
         await model.disconnect()
+        await app.shutdown()
     }
 
     private static func snapshot(_ view: some View, size: NSSize, dark: Bool, settle: Duration, to url: URL) async throws {

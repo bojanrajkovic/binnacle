@@ -38,7 +38,7 @@ struct MainView: View {
             presenting: model.pendingAction
         ) { action in
             Button(action.verb, role: action.isDestructive ? .destructive : nil) {
-                Task { await model.confirmPendingAction() }
+                Task { await model.confirm(action) }
             }
             .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}

@@ -82,9 +82,24 @@ import Testing
         let ref = try #require(window.selectedRef)
         window.request(.delete(ref))
         #expect(window.pendingAction == .delete(ref))
-        await window.confirmPendingAction()
+        await window.confirm(try #require(window.pendingAction))
         #expect(window.pendingAction == nil)
         #expect(window.notice == "Deleted pod/checkout-api-7d9f8b6c4-m8wzn.")
+    }
+
+    @Test func confirmingWorksAfterTheAlertHasClearedThePendingAction() async throws {
+        let ref = try #require(window.selectedRef)
+        window.request(.delete(ref))
+        let shown = try #require(window.pendingAction)
+        window.pendingAction = nil
+        await window.confirm(shown)
+        #expect(window.notice?.hasPrefix("Deleted") == true)
+    }
+
+    @Test func aRowTheFilterHidesIsNotSelected() async throws {
+        #expect(window.selectedRef != nil)
+        window.filterText = "ledger"
+        #expect(window.selectedRef == nil)
     }
 
     @Test func readOnlyContextsRefuseChanges() async throws {
@@ -99,7 +114,7 @@ import Testing
         let ref = try #require(window.selectedRef)
         window.request(.delete(ref))
         settings.setReadOnly(true, context: "prod-us-east")
-        await window.confirmPendingAction()
+        await window.confirm(try #require(window.pendingAction))
         #expect(window.notice == "prod-us-east is read-only.")
     }
 

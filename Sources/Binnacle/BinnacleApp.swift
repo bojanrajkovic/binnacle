@@ -21,8 +21,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `BINNACLE_DEMO=1` shows invented data and contacts no cluster.
     let app = AppModel(demo: ProcessInfo.processInfo.environment["BINNACLE_DEMO"] == "1")
 
-    func applicationWillTerminate(_ notification: Notification) {
-        app.forwards.stopAll()
+    /// Quitting waits for the clients to close, because swiftkube's client must be shut down
+    /// before it is released.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task {
+            await app.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 

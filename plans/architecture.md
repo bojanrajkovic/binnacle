@@ -124,7 +124,13 @@ action that changes the cluster goes through `WindowModel.request`, which sets `
 waits for the confirmation alert. `refusal(for:)` returns the reason an action can't run, for
 example that the context is read-only.
 
-`AppModel` holds what windows share: the kubeconfig's contexts, `Settings`, and `ForwardStore`.
+`AppModel` holds what windows share: the kubeconfig's contexts, `Settings`, `ForwardStore`, and
+one cluster client per context. A client stays open until the app quits, because a port-forward
+started in a window keeps using it after that window closes.
+
+A window starts several loads that can overlap: connecting, the table, and the inspector. Each
+kind has a counter, and a load writes its result only while its number is current, so a slow
+answer never replaces a newer one.
 
 ## Tests
 
