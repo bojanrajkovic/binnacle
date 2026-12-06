@@ -32,21 +32,26 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - Logs: follow, the previous run, pod and container pickers, every pod of a workload merged, a
   regular-expression filter, wrap, timestamps, copy, save. The buffer keeps about the latest
   50,000 lines.
-- Read-only contexts in Settings. Delete, restart, and scale ask for confirmation and name the
-  object, namespace, and context.
+- Delete, restart, and scale, each after a confirmation that names the object, namespace, and
+  context. Deleting a pod makes its Deployment replace it. Deleting a Deployment also removes its
+  ReplicaSets and pods. Restart rolls out new pods for Deployments and StatefulSets.
+- Read-only contexts in Settings. In a read-only context, delete, restart, and scale stop with a
+  notice before the confirmation, and again at confirmation if the setting changed while the
+  dialog was open.
+- Port-forward to a pod or a service. A service forward keeps working after its pods are replaced,
+  because each new connection picks a ready pod. Stopping a forward closes the local port.
 - k9s keys on the table. Every action on an object is also in the menu bar and the row's context
   menu.
 - Demo data (`BINNACLE_DEMO=1`) and window snapshots (`BINNACLE_SNAPSHOT_DIR`).
 
 Reading has been run against a k3s v1.37 cluster with both credential kinds: tables, discovery of
-50 API groups, descriptions, YAML, events, logs, and the usage columns.
+50 API groups, descriptions, YAML, events, logs, and the usage columns. Changes and port-forwards
+have been run against a `kind` v1.37 cluster through `WindowModel` and `ForwardStore`, the calls
+the confirmation dialog and the Port-Forward sheet make, and checked with `kubectl` and `curl`.
 
 ## Built, not yet run against a cluster
 
-- Delete, restart, and scale. The requests are written and the confirmation flow is tested
-  against demo data, but no real object has been changed. Try them on a local `kind` cluster.
-- Port-forward in the app. The frame encoding is tested. The listener and the Port-Forwards
-  screen have run only on demo data.
+- The Port-Forwards screen with real forwards. It has shown only demo data.
 - Credential plugins (`exec` in the kubeconfig). swiftkube runs them, but none of the
   contexts tested uses one.
 
@@ -58,6 +63,10 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
   [PLAN.md](PLAN.md#later) lists them.
 
 ## Known problems
+
+- On a real cluster in All namespaces, Deployments and Services show only the Namespace column.
+  Pods show every column. Demo data, which shows one namespace, doesn't show the problem. The
+  table is built in `ResourceTableView`.
 
 - Nobody has checked the detail page's slide-in animation, because snapshots show only the end
   state.
