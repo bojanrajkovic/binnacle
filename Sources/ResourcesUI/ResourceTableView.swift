@@ -36,6 +36,10 @@ public struct ResourceTableView: View {
                     max: Self.idealWidth(of: column, index: index, in: table) * (index == 0 ? 1.6 : 1.25))
             }
         }
+        // TableColumnForEach crashes when its column list shrinks, for example going from Pods
+        // to Deployments, or when the usage columns go away. A new identity for each column set
+        // makes SwiftUI build a new table instead of removing columns from the old one.
+        .id(model.columns.map(\.id))
         .focused($focused)
         .contextMenu(forSelectionType: ResourceTable.Row.ID.self) { ids in
             if let id = ids.first {
@@ -49,6 +53,10 @@ public struct ResourceTableView: View {
             model.sort = order.first.map { TableSort(column: $0.column, ascending: $0.order == .forward) }
         }
         .onChange(of: model.destination) { _, _ in sortOrder = [] }
+        // The new table that replaces the old one starts without focus.
+        .onChange(of: model.columns.map(\.id)) { _, _ in
+            if focused { Task { await takeFocus() } }
+        }
         .onChange(of: model.focusRequest) { _, request in
             if request == .table {
                 model.focusRequest = nil
