@@ -31,6 +31,9 @@ let package = Package(
         // The models every screen reads: one per window, plus the app-wide port-forwards and settings.
         .target(name: "StateKit", dependencies: ["KubeKit"], swiftSettings: swift6),
 
+        // Shared fonts, metrics, colors, and small views.
+        .target(name: "BinnacleUI", dependencies: ["KubeKit"], swiftSettings: swift6),
+
         .executableTarget(name: "Binnacle", swiftSettings: swift6),
 
         .testTarget(name: "KubeKitTests", dependencies: ["KubeKit"], resources: [.copy("Fixtures")]),
