@@ -51,11 +51,18 @@ public struct ResourceTableView: View {
         .onChange(of: model.destination) { _, _ in sortOrder = [] }
         .onChange(of: model.focusRequest) { _, request in
             if request == .table {
-                focused = true
                 model.focusRequest = nil
+                Task { await takeFocus() }
             }
         }
-        .onAppear { focused = true }
+        .task { await takeFocus() }
+    }
+
+    /// Focuses the table once it can take focus. A table that is still appearing, or is under a
+    /// page that is sliding away, ignores the request, and the sidebar keeps focus.
+    private func takeFocus() async {
+        try? await Task.sleep(for: .milliseconds(400))
+        focused = true
     }
 
     /// A width that fits the column's longest value. A monospaced character in the body font is about 8 points wide.

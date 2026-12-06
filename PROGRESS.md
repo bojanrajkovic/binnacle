@@ -55,8 +55,7 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
 - The six usage columns make the Pods table wider than any window under about 1,300 points, so
   the table scrolls sideways. You can't hide columns yet.
 - Nobody has checked the detail page's slide-in animation, because snapshots show only the end
-  state. Keys on the page, including typing in the log filter, also need a check in the running
-  app.
+  state.
 - The detail page header shows the row's Status column, which for some custom resources is a
   long message.
 - Dark-mode snapshots draw some labels too dark. See
