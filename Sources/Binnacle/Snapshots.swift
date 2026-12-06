@@ -108,6 +108,14 @@ enum Snapshots {
             try await scene(name, MainView(model: model))
         }
 
+        // Deployments in All namespaces, to show that the Namespace column leaves room for the
+        // server's columns.
+        let namespace = model.namespace
+        await model.run(command: "deployments")
+        await model.setNamespace(.all)
+        try await scene("deployments-all-namespaces", MainView(model: model))
+        await model.setNamespace(namespace)
+
         // A custom resource type, to show that CRDs get real columns.
         if let custom = model.types.first(where: { $0.group.contains(".") && !$0.group.hasSuffix(".k8s.io") && $0.kind == "Certificate" })
             ?? model.types.first(where: { $0.group.contains(".") && !$0.group.hasSuffix(".k8s.io") }) {

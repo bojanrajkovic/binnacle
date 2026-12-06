@@ -22,7 +22,7 @@ public struct ResourceTableView: View {
                 TableColumn("Namespace") { row in
                     Text(row.namespace ?? "").font(Theme.data).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .width(min: 80, ideal: 120)
+                .width(min: 80, ideal: Self.namespaceWidth(in: table), max: Self.namespaceWidth(in: table) * 1.25)
                 .customizationID("Namespace")
             }
             TableColumnForEach(model.columns) { column in
@@ -103,6 +103,14 @@ public struct ResourceTableView: View {
         let longest = table.rows.lazy.map { $0.cells[safe: index]?.text.count ?? 0 }.max() ?? 0
         let characters = max(longest, column.name.count) + (index == 0 ? 3 : 0)
         return min(CGFloat(characters) * 8 + 18, index == 0 ? 546 : 260)
+    }
+
+    /// Returns a width that fits the longest namespace. The Namespace column bases its maximum
+    /// width on this value, because SwiftUI's `Table` assigns all spare width to a column that has
+    /// no maximum. A namespace name has at most 63 characters, so the width is at most 522 points.
+    private static func namespaceWidth(in table: ResourceTable) -> CGFloat {
+        let longest = table.rows.lazy.map { $0.namespace?.count ?? 0 }.max() ?? 0
+        return CGFloat(max(longest, "Namespace".count)) * 8 + 18
     }
 
     /// Usage columns that show a percentage of a ceiling: a pod's limit, or a node's allocatable

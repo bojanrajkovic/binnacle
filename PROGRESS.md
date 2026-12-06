@@ -64,10 +64,6 @@ the confirmation dialog and the Port-Forward sheet make, and checked with `kubec
 
 ## Known problems
 
-- On a real cluster in All namespaces, Deployments and Services show only the Namespace column.
-  Pods show every column. Demo data, which shows one namespace, doesn't show the problem. The
-  table is built in `ResourceTableView`.
-
 - Nobody has checked the detail page's slide-in animation, because snapshots show only the end
   state.
 - The detail page header shows the row's Status column, which for some custom resources is a
