@@ -37,6 +37,8 @@ public protocol ClusterClient: Sendable {
     func logs(pod: PodInfo, options: LogOptions) async throws -> AsyncThrowingStream<String, Error>
     /// Opens a tunnel to a pod port.
     func forward(pod: PodInfo, port: Int) async throws -> any ForwardConnection
+    /// Runs a command in a container with a terminal attached.
+    func exec(pod: PodInfo, container: String, command: [String]) async throws -> any ExecConnection
 
     /// Closes the cluster's connections. Call it before dropping the last reference.
     func shutdown() async

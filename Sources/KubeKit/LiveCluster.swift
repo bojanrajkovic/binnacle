@@ -159,4 +159,13 @@ public final class LiveCluster: ClusterClient {
             protocols: [PortForwardFrame.subprotocol])
         return WebSocketForwardConnection(task: task)
     }
+
+    public func exec(pod: PodInfo, container: String, command: [String]) async throws -> any ExecConnection {
+        let task = try transport.webSocket(
+            path: "/api/v1/namespaces/\(pod.namespace)/pods/\(pod.name)/exec",
+            query: ExecFrame.query(container: container, command: command),
+            protocols: ExecFrame.subprotocols)
+        log.notice("opened a shell in \(pod.name, privacy: .public)/\(container, privacy: .public) in \(pod.namespace, privacy: .public)")
+        return WebSocketExecConnection(task: task)
+    }
 }

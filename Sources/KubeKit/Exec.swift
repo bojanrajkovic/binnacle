@@ -15,7 +15,9 @@ public enum ExecFrame: Sendable, Equatable {
     case output(Data)
     case status(ExecStatus)
 
-    public static let subprotocol = "v5.channel.k8s.io"
+    /// The client offers v4 too, because API servers before 1.30 support only v4. Both versions use
+    /// the same exec channels. v5 adds only a close signal, which the client doesn't send.
+    public static let subprotocols = ["v5.channel.k8s.io", "v4.channel.k8s.io"]
 
     /// A command that runs bash if the container has it, and sh otherwise.
     public static let shell = ["sh", "-c", "command -v bash >/dev/null && exec bash || exec sh"]
@@ -83,5 +85,38 @@ public enum ExecStatus: Sendable, Equatable {
         } else {
             self = .failed(status.message ?? "The command failed.")
         }
+    }
+}
+
+/// A connection to a command that runs in a container with a terminal attached.
+public protocol ExecConnection: Sendable {
+    /// Sends a message built by ``ExecFrame/input(_:)`` or ``ExecFrame/resize(columns:rows:)``.
+    func send(_ message: Data) async throws
+    /// Waits for the next message from the command. Returns nil for a message that the caller
+    /// should skip, and throws when the connection closes.
+    func receive() async throws -> ExecFrame?
+    func close()
+}
+
+/// A WebSocket to the API server's `exec` subresource.
+final class WebSocketExecConnection: ExecConnection {
+    private let task: URLSessionWebSocketTask
+
+    init(task: URLSessionWebSocketTask) {
+        self.task = task
+        task.resume()
+    }
+
+    func send(_ message: Data) async throws {
+        try await task.send(.data(message))
+    }
+
+    func receive() async throws -> ExecFrame? {
+        guard case .data(let message) = try await task.receive() else { return nil }
+        return ExecFrame(message: message)
+    }
+
+    func close() {
+        task.cancel(with: .normalClosure, reason: nil)
     }
 }

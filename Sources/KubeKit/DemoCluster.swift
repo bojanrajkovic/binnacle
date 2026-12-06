@@ -138,6 +138,10 @@ public struct DemoCluster: ClusterClient {
         throw ClusterError.unsupported("The demo cluster has no pods to forward to.")
     }
 
+    public func exec(pod: PodInfo, container: String, command: [String]) async throws -> any ExecConnection {
+        DemoExecConnection(prompt: "root@\(pod.name):/app# ")
+    }
+
     public func shutdown() async {}
 
     // MARK: - Data
@@ -344,4 +348,33 @@ public struct DemoCluster: ClusterClient {
           phase: Running
           podIP: 10.244.2.19
         """
+}
+
+/// A fake shell for the demo cluster that echoes what you type. It starts with the output of `ls`
+/// and prints a new prompt when you press Return.
+final class DemoExecConnection: ExecConnection {
+    private let prompt: String
+    private let output: AsyncStream<Data>
+    private let continuation: AsyncStream<Data>.Continuation
+
+    init(prompt: String) {
+        self.prompt = prompt
+        (output, continuation) = AsyncStream.makeStream()
+        continuation.yield(Data("\(prompt)ls\r\nconfig  migrations  server  static\r\n\(prompt)".utf8))
+    }
+
+    func send(_ message: Data) async throws {
+        guard message.first == 0 else { return }
+        let typed = message.dropFirst()
+        continuation.yield(typed.contains(13) ? Data("\r\n\(prompt)".utf8) : Data(typed))
+    }
+
+    func receive() async throws -> ExecFrame? {
+        for await data in output { return .output(data) }
+        throw CancellationError()
+    }
+
+    func close() {
+        continuation.finish()
+    }
 }
