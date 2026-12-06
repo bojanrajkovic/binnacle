@@ -184,21 +184,53 @@ public struct DemoCluster: ClusterClient {
     ]
 
     static func objectJSON(name: String, kind: String) -> String {
-        """
-        {"apiVersion":"v1","kind":"\(kind)","metadata":{"name":"\(name)","namespace":"payments","creationTimestamp":"2026-03-14T13:21:40Z",
-        "labels":{"app":"checkout-api","pod-template-hash":"7d9f8b6c4"},"annotations":{"checksum/config":"9b1d4e0"},
-        "ownerReferences":[{"kind":"ReplicaSet","name":"checkout-api-7d9f8b6c4"}]},
-        "spec":{"nodeName":"ip-10-0-2-8","serviceAccountName":"checkout","selector":{"matchLabels":{"app":"checkout-api"}},
-        "ports":[{"name":"http","port":80,"targetPort":"http","protocol":"TCP"},{"name":"admin","port":9901,"targetPort":9901,"protocol":"TCP"}],
+        let app = ["checkout-api", "checkout-worker", "checkout-cache", "webhook-relay", "ledger", "pgbouncer"].first(where: name.hasPrefix) ?? name
+        let metadata = """
+            "metadata":{"name":"\(name)","namespace":"payments","creationTimestamp":"2026-03-14T13:21:40Z",
+            "labels":{"app":"\(app)"},"annotations":{"checksum/config":"9b1d4e0"}\(kind == "Pod" ? #","ownerReferences":[{"kind":"ReplicaSet","name":"checkout-api-7d9f8b6c4"}]"# : "")}
+            """
+        let selector = "\"selector\":{\"matchLabels\":{\"app\":\"\(app)\"}}"
+        let body = switch kind {
+        case "Pod": podBody
+        case "Deployment", "StatefulSet":
+            """
+            "spec":{"replicas":3,"serviceName":"\(app)",\(selector),"strategy":{"type":"RollingUpdate"}},
+            "status":{"replicas":3,"readyReplicas":2,"updatedReplicas":3,
+            "conditions":[{"type":"Available","status":"False","reason":"MinimumReplicasUnavailable","message":"Deployment does not have minimum availability."},
+            {"type":"Progressing","status":"True","reason":"NewReplicaSetAvailable"}]}
+            """
+        case "Service":
+            """
+            "spec":{"type":"ClusterIP","clusterIP":"10.96.31.4","selector":{"app":"\(app)"},
+            "ports":[{"name":"http","port":80,"targetPort":"http","protocol":"TCP"},{"name":"admin","port":9901,"targetPort":9901,"protocol":"TCP"}]}
+            """
+        case "Node":
+            """
+            "spec":{"providerID":"aws:///us-east-1a/i-0a1b2c3d4e5f60718","podCIDR":"10.244.1.0/24"},
+            "status":{"nodeInfo":{"kubeletVersion":"v1.33.2","osImage":"Bottlerocket OS 1.42.0","architecture":"arm64"},
+            "conditions":[{"type":"Ready","status":"True","reason":"KubeletReady"},{"type":"MemoryPressure","status":"False"}]}
+            """
+        case "Certificate":
+            """
+            "spec":{"secretName":"\(name)","dnsNames":["checkout.example.com"],"issuerRef":{"kind":"ClusterIssuer","name":"letsencrypt"}},
+            "status":{"notAfter":"2026-06-12T13:21:40Z","renewalTime":"2026-05-13T13:21:40Z",
+            "conditions":[{"type":"Ready","status":"True","reason":"Ready","message":"Certificate is up to date and has not expired"}]}
+            """
+        default: "\"spec\":{}"
+        }
+        return "{\"apiVersion\":\"v1\",\"kind\":\"\(kind)\",\(metadata),\(body)}"
+    }
+
+    private static let podBody = """
+        "spec":{"nodeName":"ip-10-0-2-8","serviceAccountName":"checkout",
         "containers":[{"name":"api","image":"registry.example.com/checkout-api:4f1c2ab","ports":[{"name":"http","containerPort":8080,"protocol":"TCP"}]},
         {"name":"envoy","image":"envoyproxy/envoy:v1.34.1","ports":[{"name":"admin","containerPort":9901,"protocol":"TCP"}]}]},
         "status":{"phase":"Running","podIP":"10.244.2.19","qosClass":"Burstable",
         "conditions":[{"type":"Ready","status":"False","reason":"ContainersNotReady","message":"containers with unready status: [api]"},
         {"type":"PodScheduled","status":"True"}],
         "containerStatuses":[{"name":"api","restartCount":17,"state":{"waiting":{"reason":"CrashLoopBackOff"}}},
-        {"name":"envoy","restartCount":0,"state":{"running":{}}}]}}
+        {"name":"envoy","restartCount":0,"state":{"running":{}}}]}
         """
-    }
 
     static let yaml = """
         apiVersion: v1

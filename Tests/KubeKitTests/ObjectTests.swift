@@ -23,7 +23,8 @@ import Testing
     }
 
     @Test func selectorComesFromMatchLabelsOrPlainLabels() throws {
-        #expect(podSelector(for: pod) == "app=checkout-api")
+        let deployment = try JSONValue(json: Data(DemoCluster.objectJSON(name: "checkout-api", kind: "Deployment").utf8))
+        #expect(podSelector(for: deployment) == "app=checkout-api")
         let service = try JSONValue(json: Data(#"{"spec":{"selector":{"app":"ledger","tier":"db"}}}"#.utf8))
         #expect(podSelector(for: service) == "app=ledger,tier=db")
         #expect(podSelector(for: try JSONValue(json: Data(#"{"spec":{}}"#.utf8))) == nil)
@@ -41,8 +42,9 @@ import Testing
         #expect(conditions.rows[0].value == "False · ContainersNotReady · containers with unready status: [api]")
     }
 
-    @Test func servicePortsResolveNamedTargets() {
-        let ports = ServicePort.ports(ofService: pod)
+    @Test func servicePortsResolveNamedTargets() throws {
+        let service = try JSONValue(json: Data(DemoCluster.objectJSON(name: "checkout-api", kind: "Service").utf8))
+        let ports = ServicePort.ports(ofService: service)
         let info = PodInfo(object: pod)
         #expect(ports.map(\.port) == [80, 9901])
         #expect(ports[0].containerPort(in: info) == 8080)
