@@ -4,7 +4,7 @@ import KubeKit
 import StateKit
 import SwiftUI
 
-/// Renders the app's screens to PNG files, so layout can be checked without a person at the screen.
+/// Renders the app's screens to PNG files, so you can check layout without opening the app.
 ///
 /// Run the built executable with `BINNACLE_SNAPSHOT_DIR=<directory>`. With `BINNACLE_DEMO=1` the
 /// screens show invented data, which is what docs use. Without it they show the kubeconfig's

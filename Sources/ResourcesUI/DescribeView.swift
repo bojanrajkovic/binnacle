@@ -33,7 +33,7 @@ public struct DescribeView: View {
     }
 }
 
-/// The Events tab: what the cluster has recorded about an object, newest information first.
+/// The Events tab: the events the cluster has recorded about an object, in the order the API server returns them.
 public struct EventsView: View {
     let events: ResourceTable
 

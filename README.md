@@ -1,8 +1,7 @@
 # Binnacle
 
-Binnacle is a macOS app for browsing and operating Kubernetes clusters. It aims to be as quick
-as [k9s](https://k9scli.io) with a native window around it: the same single-key actions, plus a
-sidebar, an inspector, and menus.
+Binnacle is a macOS app for browsing and operating Kubernetes clusters. It has the single-key
+actions of [k9s](https://k9scli.io) in a native window, with a sidebar, an inspector, and menus.
 
 ![The Pods table with a failing pod selected and its description in the inspector](plans/screenshots/pods-describe.png)
 
@@ -10,7 +9,7 @@ sidebar, an inspector, and menus.
 
 - Lists every resource type the cluster serves, custom resources included, with the columns
   `kubectl get` prints.
-- Filters and sorts the table as you type.
+- Filters the table as you type, and sorts by any column.
 - Shows an object's description, YAML, events, and logs in the inspector.
 - Follows logs from one pod or every pod of a workload, with a regular-expression filter.
 - Forwards a pod's or service's port to this Mac.
@@ -21,7 +20,7 @@ sidebar, an inspector, and menus.
 
 ## Keys
 
-The table takes k9s keys when it has focus. Every action is also in the menu bar.
+The table takes k9s keys when it has focus. Every action on an object is also in the menu bar.
 
 | Key | Action |
 | --- | --- |
@@ -34,8 +33,8 @@ The table takes k9s keys when it has focus. Every action is also in the menu bar
 | `/` | Filter the table |
 | `:` or `⌘K` | Go to a resource type, namespace, or context |
 
-The command field takes what k9s takes: `pods`, `deploy kube-system`, `ns payments`, `ctx`,
-`pf`.
+The command field takes k9s-style commands: `pods`, `deploy kube-system`, `ns payments`,
+`ctx staging`, `pf`.
 
 ## Build
 

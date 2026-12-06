@@ -1,8 +1,8 @@
 import StateKit
 import SwiftUI
 
-/// The menu bar. Every k9s key also has a menu item here, so each action can be found without
-/// knowing its key, and remapped in System Settings.
+/// The menu bar. Each action on an object has a menu item, so you can find it without knowing
+/// its key and remap it in System Settings.
 struct AppCommands: Commands {
     @FocusedValue(\.windowModel) private var model
 

@@ -29,8 +29,8 @@ public final class ForwardStore {
     /// Starts listening on a local port and tunnels each connection to the target.
     ///
     /// - Parameters:
-    ///   - target: A pod or a service. A service forward picks one of its ready pods for each
-    ///     connection, so it survives a pod being replaced.
+    ///   - target: A pod or a service. A service forward picks a ready pod for each connection,
+    ///     or the first pod when none is ready, so it survives a pod being replaced.
     ///   - remotePort: The pod's container port, or the service's port.
     ///   - localPort: The port to listen on. 0 lets the system choose.
     /// - Throws: An `NWError` when the local port is in use.

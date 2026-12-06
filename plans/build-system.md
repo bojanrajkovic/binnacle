@@ -1,7 +1,7 @@
 # Build system
 
 `swift build` compiles the package, `build.sh` assembles and signs the app bundle, and the
-`Makefile` drives both. Xcode supplies the toolchain and nothing else. `.xcode-version` names
+`Makefile` drives both. Xcode supplies only the toolchain. `.xcode-version` names
 the Xcode the Makefile selects.
 
 ## Targets
@@ -21,9 +21,9 @@ the Xcode the Makefile selects.
 ## The bundle
 
 `build.sh` copies the executable and `Resources/Info.plist` into `build/Binnacle.app`, stamps the
-version from `VERSION`, and signs with the entitlements in `Binnacle/Binnacle.entitlements`. The
-app is not sandboxed, because it reads `~/.kube/config` and runs the credential plugins that
-file names.
+version from the tag at `HEAD`, or from `VERSION` when there is no tag, and signs with the
+entitlements in `Binnacle/Binnacle.entitlements`. The app is not sandboxed, because it reads
+`~/.kube/config` and runs the credential plugins that file names.
 
 A local build is signed ad hoc unless `DEV_IDENTITY` names a certificate.
 
@@ -36,7 +36,7 @@ A local build is signed ad hoc unless `DEV_IDENTITY` names a certificate.
 make dist TEAM_ID=<team id>
 ```
 
-It refuses to run unless the tag `v<VERSION>` is at `HEAD`.
+It fails unless `HEAD` carries a `vX.Y.Z` tag that matches the `VERSION` file.
 
 ## Continuous integration
 
@@ -51,7 +51,7 @@ Set these when running the built executable, `build/Binnacle.app/Contents/MacOS/
 | --- | --- |
 | `BINNACLE_DEMO=1` | Shows invented data and contacts no cluster. |
 | `BINNACLE_SNAPSHOT_DIR=<directory>` | Writes a PNG of every screen, light and dark, into the directory and exits. No window opens. |
-| `BINNACLE_SNAPSHOT_SCENES=<prefixes>` | With the above, renders only scenes whose names start with one of the comma-separated prefixes. |
+| `BINNACLE_SNAPSHOT_SCENES=<prefixes>` | With `BINNACLE_SNAPSHOT_DIR`, renders only the scenes whose names start with one of these comma-separated prefixes. |
 
 Snapshots without `BINNACLE_DEMO` render the kubeconfig's current context and only read from it.
 Use `BINNACLE_DEMO=1` for anything that goes in a document.

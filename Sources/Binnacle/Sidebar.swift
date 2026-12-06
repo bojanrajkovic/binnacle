@@ -6,7 +6,8 @@ import SwiftUI
 /// The resource types the cluster serves: pinned ones first, then every API group.
 struct Sidebar: View {
     @Bindable var model: WindowModel
-    /// API groups start collapsed except core and apps. A cluster with many CRDs has dozens.
+    /// API groups start collapsed, except core and apps, because a cluster with many CRDs has
+    /// dozens of groups.
     @State private var expanded: Set<String> = ["core", "apps"]
 
     var body: some View {

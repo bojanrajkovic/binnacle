@@ -23,8 +23,8 @@ public final class LogsModel {
 
     private var cluster: (any ClusterClient)?
     private var streams: [Task<Void, Never>] = []
-    /// Counts restarts. A cancelled stream can still deliver lines it had buffered, and those
-    /// belong to an earlier run, so each stream appends only while its number is current.
+    /// Incremented each time the streams stop. A cancelled stream can still deliver lines it had
+    /// buffered, so each stream appends only while its number is current.
     private var run = 0
 
     public init() {}

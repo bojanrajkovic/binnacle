@@ -41,8 +41,8 @@ AppKit or SwiftUI, so tests run without a window and an iOS app can reuse them.
 
 - [swiftkube/client](https://github.com/swiftkube/client) parses the kubeconfig, runs credential
   plugins, discovers resource types, and watches for changes.
-- `Transport`, a thin layer over `URLSession`, does what swiftkube has no call for: server-side
-  tables, YAML, patches, deletes, log streams, and the port-forward WebSocket.
+- `Transport`, a thin layer over `URLSession`, makes the requests swiftkube has no API for:
+  server-side tables, YAML, patches, deletes, log streams, and the port-forward WebSocket.
 
 `Transport` takes its credentials from the same kubeconfig. A client certificate becomes a
 PKCS#12 identity in memory, and a custom CA becomes the trust anchor for the server's
@@ -56,12 +56,12 @@ model tests use it. `BINNACLE_DEMO=1` runs the whole app on it.
 Every table is a server-side Table: a `GET` with
 `Accept: application/json;as=Table;v=v1;g=meta.k8s.io`. The API server answers with column
 definitions and one row of cells per object, the same data `kubectl get` prints. A custom
-resource's columns come from its definition's `additionalPrinterColumns`, so it needs no code
-here.
+resource's columns come from the `additionalPrinterColumns` in its definition, so Binnacle needs
+no code for it.
 
-`ResourceTable` decodes the answer. It sorts Age by creation time and numeric columns as
-numbers. `Health` grades a row from its Status and Ready cells, which is what colors a row.
-`RowFilter` matches the filter text against every cell; a leading `!` inverts it.
+`ResourceTable` decodes the answer. It sorts Age by creation time and numeric columns as numbers.
+`Health` grades a row from its Status (or Phase) and Ready cells, and the table colors the row by
+that grade. `RowFilter` matches the filter text against every cell; a leading `!` inverts it.
 
 ### Keeping a table current
 
@@ -72,7 +72,8 @@ sequenceDiagram
     participant A as API server
     W->>C: table(type, namespace)
     C->>A: GET …?as=Table
-    A-->>W: columns and rows
+    A-->>C: Table
+    C-->>W: columns and rows
     W->>C: changes(type, namespace)
     C->>A: watch
     A-->>C: event
@@ -81,17 +82,19 @@ sequenceDiagram
     W->>C: table(type, namespace)
 ```
 
-A watch event carries a whole object, not table cells, so the event only says that something
-changed. The window then fetches the table again. It waits 400 ms first, so a rollout that
-touches fifty pods causes one fetch.
+A watch event carries a whole object, not table cells, so the window uses it only as a signal
+that something changed, and fetches the table again. It waits 400 ms first, and events that
+arrive during the wait share one fetch. A rollout that touches fifty pods causes a few fetches,
+not fifty.
 
 ### Logs
 
 `LogsModel` reads one pod, or every pod of a workload merged. `podSelector(for:)` finds a
 workload's pods from its label selector. Each pod's log is one streamed `GET` read line by line
-into a `LogBuffer`, which keeps the latest 50,000 lines and counts the ones it dropped.
+into a `LogBuffer`. The buffer trims back to the latest 50,000 lines each time it grows 10% past
+that, and counts the lines it dropped.
 
-Changing the pod, container, or the Previous and Follow switches restarts the streams. Each
+Changing the pod, the container, Previous, or Follow restarts the streams. Each
 stream appends only while it belongs to the current run, because a cancelled stream can still
 deliver lines it had buffered.
 
@@ -103,9 +106,9 @@ WebSocket to the pod's `portforward` subresource, using the `v4.channel.k8s.io` 
 - The first byte of every frame is a channel: 0 carries data and 1 carries errors.
 - The first frame on each channel is the port number, two bytes, little-endian.
 
-`PortForwardFrame` encodes and decodes frames. A forward to a service resolves the service's
-port to a container port on one ready pod, as `kubectl port-forward` does. `ForwardStore` owns
-every forward in the app and stops them all on quit.
+`PortForwardFrame` encodes and decodes frames. A forward to a service picks a ready pod, or the
+first pod when none is ready, and resolves the service's port to that pod's container port.
+`ForwardStore` owns every forward in the app and stops them all on quit.
 
 ## A window
 
@@ -115,11 +118,11 @@ resource types, the namespace, the table, the selection, and the inspector's con
 `Command` parses the command field's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.
 
-`WindowAction` is every action a window can take. One enum feeds three places: the table's
-single-key shortcuts (`WindowAction.forKey`), the menu bar, and the row's context menu. An action
-that changes the cluster goes through `WindowModel.request`, which sets `pendingAction` and
-waits for the confirmation alert. `refusal(for:)` says why an action can't run, such as a
-read-only context.
+`WindowAction` is every action a window can take. The table's single-key shortcuts
+(`WindowAction.forKey`), the menu bar, and the row's context menu all perform these actions. An
+action that changes the cluster goes through `WindowModel.request`, which sets `pendingAction` and
+waits for the confirmation alert. `refusal(for:)` returns the reason an action can't run, for
+example that the context is read-only.
 
 `AppModel` holds what windows share: the kubeconfig's contexts, `Settings`, and `ForwardStore`.
 

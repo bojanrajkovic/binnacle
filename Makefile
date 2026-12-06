@@ -52,13 +52,12 @@ RELEASE_ZIP   := $(DIST_DIR)/$(APP_NAME)-$(VERSION)-macos-arm64.zip
 DEV_IDENTITY  ?= -
 
 # Distribution signing. Developer ID + hardened runtime + notarization.
-# Pass TEAM_ID or CERT_NAME to `make dist`. The release workflow passes CERT_NAME.
+# Pass TEAM_ID or CERT_NAME to `make dist`.
 TEAM_ID       ?=
 CERT_NAME     ?= $(if $(TEAM_ID),Developer ID Application: Bojan Rajkovic ($(TEAM_ID)),)
 
 # The keychain profile that holds the notary API key. `make notary-setup` stores it.
-# NOTARY_KEYCHAIN names a keychain other than the default, as the release workflow's
-# temporary keychain is.
+# NOTARY_KEYCHAIN names a keychain other than the default, such as a temporary one in CI.
 NOTARY_PROFILE  ?= binnacle-notary
 NOTARY_KEYCHAIN ?=
 NOTARY_KEYCHAIN_ARG := $(if $(NOTARY_KEYCHAIN),--keychain "$(NOTARY_KEYCHAIN)",)
@@ -206,10 +205,9 @@ clean:
 # service operates on a zip; stapling writes the ticket back into the .app;
 # the zip we distribute must be a fresh one taken AFTER stapling.
 #
-# The release workflow runs it when a release is published. To run it locally, from the
-# release's tag:
+# Run it from the release's tag:
 #
-#   git fetch --tags && git checkout v0.6.0 && make dist github-release TEAM_ID=XXXXXXXXXX
+#   git fetch --tags && git checkout v0.1.0 && make dist github-release TEAM_ID=XXXXXXXXXX
 # ---------------------------------------------------------------------------
 
 dist: check-version clean release sign zip-notary notarize staple zip-release checksum verify-release

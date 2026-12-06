@@ -68,7 +68,7 @@ public struct ResourceTableView: View {
         .onAppear { focused = true }
     }
 
-    /// A width that fits the column's longest value. A body monospaced character is about 8 points wide.
+    /// A width that fits the column's longest value. A monospaced character in the body font is about 8 points wide.
     private static func idealWidth(of column: ResourceTable.Column, index: Int, in table: ResourceTable) -> CGFloat {
         let longest = table.rows.lazy.map { $0.cells[safe: index]?.text.count ?? 0 }.max() ?? 0
         let characters = max(longest, column.name.count) + (index == 0 ? 3 : 0)
@@ -129,8 +129,8 @@ public struct ResourceTableView: View {
     }
 }
 
-/// Identifies the sorted column to SwiftUI's table header. `WindowModel` does the sorting, because
-/// it knows that Age sorts by creation time and numbers sort as numbers, so this never compares.
+/// Identifies the sorted column to SwiftUI's table header. `compare` always returns equal, because
+/// `ResourceTable.sortedRows(by:)` does the sorting: Age by creation time, and numbers as numbers.
 struct ColumnComparator: SortComparator, Hashable {
     let column: String
     var order: SortOrder = .forward
