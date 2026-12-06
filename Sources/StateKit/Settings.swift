@@ -21,6 +21,14 @@ public final class Settings {
         didSet { defaults.set(lastContext, forKey: Key.lastContext) }
     }
 
+    /// The column layout of each resource type's table, as the user left it: which columns are
+    /// hidden, their order, and their widths. The key is the type ID. The table view encodes each
+    /// layout to JSON and decodes it, because `TableColumnCustomization` is a SwiftUI type and
+    /// StateKit doesn't import SwiftUI.
+    public var columnLayouts: [String: Data] {
+        didSet { defaults.set(columnLayouts, forKey: Key.columnLayouts) }
+    }
+
     public static let defaultPins = ["pods", "deployments.apps", "services", "events"]
 
     public init(defaults: UserDefaults = .standard) {
@@ -28,6 +36,7 @@ public final class Settings {
         readOnlyContexts = Set(defaults.stringArray(forKey: Key.readOnly) ?? [])
         pinnedTypes = defaults.stringArray(forKey: Key.pinned) ?? Self.defaultPins
         lastContext = defaults.string(forKey: Key.lastContext)
+        columnLayouts = defaults.dictionary(forKey: Key.columnLayouts) as? [String: Data] ?? [:]
     }
 
     public func isReadOnly(_ context: String) -> Bool {
@@ -50,5 +59,6 @@ public final class Settings {
         static let readOnly = "readOnlyContexts"
         static let pinned = "pinnedTypes"
         static let lastContext = "lastContext"
+        static let columnLayouts = "columnLayouts"
     }
 }

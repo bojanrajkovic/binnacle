@@ -310,6 +310,19 @@ import Testing
         #expect(second.pinnedTypes == ["deployments.apps", "services", "events", "nodes"])
         defaults.removePersistentDomain(forName: suite)
     }
+
+    @Test func reloadsColumnLayoutForEachType() throws {
+        let suite = "binnacle-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let first = Settings(defaults: defaults)
+        first.columnLayouts["pods"] = Data("pods".utf8)
+        first.columnLayouts["nodes"] = Data("nodes".utf8)
+        let second = Settings(defaults: defaults)
+        #expect(second.columnLayouts["pods"] == Data("pods".utf8))
+        #expect(second.columnLayouts["nodes"] == Data("nodes".utf8))
+        #expect(second.columnLayouts["services"] == nil)
+        defaults.removePersistentDomain(forName: suite)
+    }
 }
 
 @MainActor

@@ -16,6 +16,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
   Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
   pattern then filters the rows that come back. Sort by any column.
+- Hide and show columns from the table header's context menu. Drag a header to move or resize its
+  column. Binnacle saves a separate column layout for each resource type and restores it at
+  launch. `%CPU/R` and `%MEM/R` start hidden.
 - The command field (`:` or `⌘K`): resource names and short names, `ns <name>`, `ctx <name>`,
   `pf`, with completions.
 - CPU and memory use on Pods and Nodes when the cluster runs metrics-server, refreshed every 15
@@ -55,11 +58,7 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
 ## Known problems
 
 - The Name column truncates in a narrow window even when other columns have room to give.
-- The six usage columns make the Pods table wider than any window under about 1,300 points, so
-  the table scrolls sideways. You can't hide columns yet.
 - Nobody has checked the detail page's slide-in animation, because snapshots show only the end
   state.
 - The detail page header shows the row's Status column, which for some custom resources is a
   long message.
-- Status colors are hard to read on the selected row. For example, red CrashLoopBackOff text sits
-  on the blue selection.

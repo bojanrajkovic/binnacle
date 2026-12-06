@@ -133,6 +133,11 @@ A watch reload replaces only the server's table, and a metrics poll replaces onl
 `WindowModel` fetches usage when the table opens and every 15 seconds after that. A failed fetch
 hides the columns until the next one succeeds.
 
+`%CPU/R` and `%MEM/R` start hidden, so the Pods table fits a window about 1,000 points wide. The
+table stores its column layout as a SwiftUI `TableColumnCustomization` and saves one layout per
+resource type in `Settings.columnLayouts`. The table view encodes the layout to JSON because
+StateKit doesn't import SwiftUI.
+
 ### Logs
 
 `LogsModel` reads one pod, or every pod of a workload merged. `podSelector(for:)` finds a

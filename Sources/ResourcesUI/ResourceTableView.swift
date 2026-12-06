@@ -17,12 +17,13 @@ public struct ResourceTableView: View {
         let table = model.table
         let statusColumns = Set(["Status", "Phase", "Ready"].compactMap { table.index(ofColumn: $0) })
 
-        Table(model.rows, selection: $model.selection, sortOrder: $sortOrder) {
+        Table(model.rows, selection: $model.selection, sortOrder: $sortOrder, columnCustomization: columnLayout) {
             if model.showsNamespaceColumn {
                 TableColumn("Namespace") { row in
                     Text(row.namespace ?? "").font(Theme.data).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .width(min: 80, ideal: 120)
+                .customizationID("Namespace")
             }
             TableColumnForEach(model.columns) { column in
                 let index = table.index(ofColumn: column.name) ?? 0
@@ -34,8 +35,11 @@ public struct ResourceTableView: View {
                 .width(
                     min: index == 0 ? 160 : 50, ideal: Self.idealWidth(of: column, index: index, in: table),
                     max: Self.idealWidth(of: column, index: index, in: table) * (index == 0 ? 1.6 : 1.25))
+                .customizationID(column.name)
+                .defaultVisibility(Self.hiddenByDefault.contains(column.name) ? .hidden : .automatic)
             }
         }
+        .alternatingRowBackgrounds(.disabled)
         // TableColumnForEach crashes when its column list shrinks. The list shrinks when you
         // switch from Pods to Deployments, and when the usage columns go away. A new identity for
         // each set of columns makes SwiftUI build a new table instead of removing columns.
@@ -67,6 +71,23 @@ public struct ResourceTableView: View {
         .task { await takeFocus() }
     }
 
+    /// Usage columns that start hidden, so the Pods table fits a window about 1,000 points wide.
+    /// Right-click a header to show them. `%CPU/L` and `%MEM/L` stay visible, because Kubernetes
+    /// throttles a pod at its CPU limit and kills it at its memory limit. Those columns turn orange
+    /// at 90%.
+    private static let hiddenByDefault: Set<String> = ["%CPU/R", "%MEM/R"]
+
+    /// Reads and writes the column layout of the type on screen, stored as JSON in
+    /// `Settings.columnLayouts`. Each type has its own entry, so hiding a column on Pods changes
+    /// only the Pods table.
+    private var columnLayout: Binding<TableColumnCustomization<ResourceTable.Row>> {
+        let typeID = model.currentType?.id ?? ""
+        let settings = model.app.settings
+        return Binding(
+            get: { settings.columnLayouts[typeID].flatMap { try? JSONDecoder().decode(TableColumnCustomization.self, from: $0) } ?? .init() },
+            set: { settings.columnLayouts[typeID] = try? JSONEncoder().encode($0) })
+    }
+
     /// Focuses the table once it can take focus. A table that is still appearing, or is under a
     /// page that is sliding away, ignores the request, and the sidebar keeps focus.
     private func takeFocus() async {
@@ -94,14 +115,15 @@ public struct ResourceTableView: View {
             let nearCeiling = Self.ceilingColumns.contains(column.name) && value >= 90
             Text(text)
                 .font(Theme.data)
-                .foregroundStyle(nearCeiling ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .modifier(StatusColor(nearCeiling ? .orange : nil))
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         } else if isStatus {
             let health = Health(row: row, in: table)
             Text(text)
                 .font(Theme.data)
-                .foregroundStyle(health == .healthy ? AnyShapeStyle(.primary) : AnyShapeStyle(health.color))
+                .modifier(StatusColor(health == .healthy ? nil : health.color))
                 .lineLimit(1)
         } else if index == 0 {
             let health = Health(row: row, in: table)
@@ -145,6 +167,26 @@ public struct ResourceTableView: View {
 
     private func enabled(_ action: WindowAction, on id: ResourceTable.Row.ID) -> Bool {
         id == model.selection ? model.isEnabled(action) : true
+    }
+}
+
+/// Colors a cell's text, except on a selected row in a focused table. On that row, SwiftUI draws
+/// the text in the selected-text color, because red or orange on the blue selection is hard to
+/// read. Pass nil to leave the color unchanged.
+private struct StatusColor: ViewModifier {
+    let color: Color?
+    @Environment(\.backgroundProminence) private var prominence
+
+    init(_ color: Color?) {
+        self.color = color
+    }
+
+    func body(content: Content) -> some View {
+        if let color, prominence != .increased {
+            content.foregroundStyle(color)
+        } else {
+            content
+        }
     }
 }
 
