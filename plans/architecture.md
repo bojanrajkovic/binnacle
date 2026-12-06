@@ -213,6 +213,10 @@ with libghostty-spm. The terminal calls back on its own thread, so keystrokes an
 through one `AsyncStream` to keep them in order. `ShellView` creates a new terminal view for each
 connection, because the view reads the light or dark theme only when it appears.
 
+The terminal takes keyboard focus when the Shell tab appears. Ghostty's default key bindings
+handle Command shortcuts such as ⌘[, ⌘K, and ⌘, (Settings) before they reach the menu bar, so
+`ShellTerminal` clears those bindings and binds only copy, paste, and select all.
+
 The shell keeps running while the page shows another tab, and ends when the page closes or the
 selection moves to another object. A read-only context refuses new shells, since a shell can
 change anything in the container. When the shell exits, the tab says why and offers Reconnect.
@@ -259,8 +263,9 @@ namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.
 `WindowAction` is every action a window can take. The single-key shortcuts, the menu bar, and the
 row's context menu all perform these actions. `WindowAction.forKey` maps each key to an action,
 and `windowKeys` handles the keys on the table and the detail page. It leaves keys alone while a
-text field inside the page, such as the log filter, is being edited. An action that changes the cluster goes through `WindowModel.request`, which sets `pendingAction` and
-waits for the confirmation alert. `refusal(for:)` returns the reason an action can't run, for
+text field inside the page, such as the log filter, is being edited, and while the Shell tab's
+terminal has focus. An action that changes the cluster goes through `WindowModel.request`, which
+sets `pendingAction` and waits for the confirmation alert. `refusal(for:)` returns the reason an action can't run, for
 example that the context is read-only.
 
 `AppModel` holds what windows share: the kubeconfig's contexts, `Settings`, `ForwardStore`, and

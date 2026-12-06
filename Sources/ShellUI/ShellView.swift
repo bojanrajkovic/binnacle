@@ -27,13 +27,20 @@ public struct ShellView: View {
             } else if let terminal {
                 // A new view per terminal, so each new terminal picks up the light or dark theme
                 // when it appears.
-                TerminalSurfaceView(context: terminal.state).id(ObjectIdentifier(terminal))
+                TerminalSurfaceView(context: terminal.state)
+                    .id(ObjectIdentifier(terminal))
+                    .onReceive(terminal.state.$isFocused) { model.terminalHasFocus = $0 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: model.connectionID) { await run() }
-        .onChange(of: isVisible, initial: true) { _, visible in terminal?.state.isSurfaceVisible = visible }
+        .onChange(of: isVisible, initial: true) { _, visible in
+            terminal?.state.isSurfaceVisible = visible
+            // Focus the terminal so typing goes to the shell instead of the window's single-key
+            // shortcuts.
+            if visible { terminal?.state.requestFocus() }
+        }
     }
 
     private var controls: some View {
@@ -73,6 +80,7 @@ public struct ShellView: View {
         let attached = ShellTerminal(connection: connection)
         attached.state.isSurfaceVisible = isVisible
         terminal = attached
+        if isVisible { attached.state.requestFocus() }
         let status = await attached.run()
         model.end(status, connection: id)
     }
@@ -102,6 +110,13 @@ final class ShellTerminal {
             // Let Option type characters such as an em dash. By default, Ghostty treats Option
             // as Alt.
             $0.withCustom("macos-option-as-alt", "false")
+            // Ghostty's default bindings handle Command shortcuts such as ⌘[, ⌘K, ⌘1–⌘9, and
+            // ⌘, (Settings) before they reach the menu bar. Clear them all and bind only copy,
+            // paste, and select all.
+            $0.withCustom("keybind", "clear")
+            $0.withCustom("keybind", "super+c=copy_to_clipboard")
+            $0.withCustom("keybind", "super+v=paste_from_clipboard")
+            $0.withCustom("keybind", "super+a=select_all")
         })
         state.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
     }

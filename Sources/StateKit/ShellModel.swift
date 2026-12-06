@@ -44,6 +44,9 @@ public final class ShellModel {
     public private(set) var problem: String?
     /// Why the shell ended, once it has.
     public private(set) var ended: String?
+    /// Whether the terminal has keyboard focus. `ShellView` sets it. While it's true and the Shell tab
+    /// is showing, `windowKeys` ignores every key.
+    public var terminalHasFocus = false
     /// Why the context refuses new shells, or nil when it allows them. `WindowModel` sets it.
     public private(set) var readOnly: String?
     /// Why the shell stayed open when the context became read-only.

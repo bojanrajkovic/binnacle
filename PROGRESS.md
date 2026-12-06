@@ -35,7 +35,8 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - A shell in a container (`s` on a pod). It runs bash when the image has it, and sh otherwise. The
   shell keeps running on other tabs and ends when the page closes. Read-only contexts refuse new
   shells. Turning read-only on closes a shell that's waiting at its prompt. A shell that's
-  running a command stays open.
+  running a command stays open. While the terminal has focus, every key goes to the shell,
+  including Esc and the single-key shortcuts. To leave the page, use ⌘[ or Back.
 - Delete, restart, and scale, each after a confirmation that names the object, namespace, and
   context. Deleting a pod makes its Deployment replace it. Deleting a Deployment also removes its
   ReplicaSets and pods. Restart rolls out new pods for Deployments and StatefulSets.
@@ -54,14 +55,12 @@ have been run against a `kind` v1.37 cluster through `WindowModel` and `ForwardS
 the confirmation dialog and the Port-Forward sheet make, and checked with `kubectl` and `curl`.
 The exec connection has been run against a `kind` v1.37 cluster with a Debian image (bash) and a
 BusyBox image (sh). Those runs checked the prompt, a resize, an exit code, and the foreground
-probe's `idle` and `busy` output.
+probe's `idle` and `busy` output. The Shell tab has also been tested by hand against the same
+cluster: typing, ⌘[ to go back, ⌘, to open Settings, and turning read-only on and off.
 
 ## Built, not yet run against a cluster
 
 - The Port-Forwards screen with real forwards. It has shown only demo data.
-- The Shell tab in the app. The exec connection behind it has been run against a cluster, but
-  nobody has typed into the tab by hand yet. While the terminal has focus, Esc goes to the shell, so use
-  ⌘[ or Back to leave the page.
 - Credential plugins (`exec` in the kubeconfig). swiftkube runs them, but none of the
   contexts tested uses one.
 

@@ -23,7 +23,7 @@ struct SettingsView: View {
             } header: {
                 Text("Read-only contexts")
             } footer: {
-                Text("In a read-only context, Binnacle won't delete, restart, or scale anything. The cluster's own permissions still apply everywhere.")
+                Text("In a read-only context, Binnacle won't open a shell or delete, restart, or scale anything. Turning read-only on closes any shell that's waiting at its prompt. The cluster's own permissions still apply everywhere.")
             }
         }
         .formStyle(.grouped)

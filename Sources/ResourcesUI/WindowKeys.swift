@@ -13,6 +13,9 @@ extension View {
             // SwiftUI offers keys to every focused ancestor, so typing in a text field inside the
             // page, such as the log filter, reaches this handler. The field keeps those keys.
             if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable { return .ignored }
+            // While the shell's terminal has focus, ignore every key so Esc and letters reach
+            // programs such as vim.
+            if model.detail == .shell, model.shell.terminalHasFocus { return .ignored }
             if press.key == .escape {
                 if model.detail != nil {
                     model.perform(.back)
