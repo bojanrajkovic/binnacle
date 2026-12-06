@@ -248,6 +248,11 @@ struct HintBar: View {
             if let notice = model.notice {
                 Text(notice).font(.callout).lineLimit(1).truncationMode(.tail)
                 Spacer()
+            } else if model.detail == .shell, model.shell.terminalHasFocus {
+                // The terminal receives every key press without the Command modifier, so ⌘[ for
+                // Back is the only hint that still works.
+                KeyHint("⌘[", WindowAction.back.title)
+                Spacer()
             } else {
                 ViewThatFits(in: .horizontal) {
                     ForEach(widths.indices, id: \.self) { hints(widths[$0]) }

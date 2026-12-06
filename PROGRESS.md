@@ -36,7 +36,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
   shell keeps running on other tabs and ends when the page closes. Read-only contexts refuse new
   shells. Turning read-only on closes a shell that's waiting at its prompt. A shell that's
   running a command stays open. While the terminal has focus, every key goes to the shell,
-  including Esc and the single-key shortcuts. To leave the page, use ⌘[ or Back.
+  including Esc and the single-key shortcuts, so the hint bar shows only ⌘[. To leave the page,
+  use ⌘[ or Back. Switching pods or containers clears the old screen while the new shell
+  connects.
 - Delete, restart, and scale, each after a confirmation that names the object, namespace, and
   context. Deleting a pod makes its Deployment replace it. Deleting a Deployment also removes its
   ReplicaSets and pods. Restart rolls out new pods for Deployments and StatefulSets.

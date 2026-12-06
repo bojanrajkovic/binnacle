@@ -24,7 +24,9 @@ public struct ShellView: View {
             Divider()
             if let problem = model.problem {
                 ContentUnavailableView("Can't open a shell", systemImage: "terminal", description: Text(problem))
-            } else if let terminal {
+            } else if let terminal, model.connection != nil || model.ended != nil {
+                // After a shell ends, the view still shows its last screen. While a new shell
+                // connects, a spinner replaces the previous shell's screen.
                 // A new view per terminal, so each new terminal picks up the light or dark theme
                 // when it appears.
                 TerminalSurfaceView(context: terminal.state)
