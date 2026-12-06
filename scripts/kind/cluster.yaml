@@ -1,0 +1,30 @@
+# The kind config for the binnacle-test cluster. up.sh replaces @AUTH_DIR@ with the absolute path of
+# build/kind/auth, which contains the API server's authentication config.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    # Maps the node's port 32000, where Dex listens, to 127.0.0.1:32000 on the Mac. kubelogin on the
+    # Mac and the API server on the node then use the same issuer URL, https://localhost:32000/dex.
+    extraPortMappings:
+      - containerPort: 32000
+        hostPort: 32000
+        listenAddress: 127.0.0.1
+    extraMounts:
+      - hostPath: @AUTH_DIR@
+        containerPath: /etc/kubernetes/auth
+        readOnly: true
+    kubeadmConfigPatches:
+      - |
+        apiVersion: kubeadm.k8s.io/v1beta4
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            - name: authentication-config
+              value: /etc/kubernetes/auth/authentication.yaml
+          extraVolumes:
+            - name: auth
+              hostPath: /etc/kubernetes/auth
+              mountPath: /etc/kubernetes/auth
+              readOnly: true
+              pathType: Directory

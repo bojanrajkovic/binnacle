@@ -9,6 +9,8 @@ k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) says what works
   how the app talks to a cluster.
 - [plans/build-system.md](plans/build-system.md): the Makefile, the app bundle, signing, and the
   environment switches for demo data and snapshots.
+- [plans/testing.md](plans/testing.md): the unit tests and the kind test cluster with its OIDC
+  users.
 
 ## Decisions
 

@@ -1,0 +1,88 @@
+# Dex, the OIDC provider for the binnacle-test cluster. It runs on the control-plane node's network
+# and serves https://localhost:32000/dex with the certificate from the dex-tls secret. up.sh creates
+# that secret. Both users' password is "binnacle".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dex
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dex
+  namespace: dex
+data:
+  config.yaml: |
+    issuer: https://localhost:32000/dex
+    storage:
+      type: memory
+    web:
+      https: 0.0.0.0:32000
+      tlsCert: /etc/dex/tls/tls.crt
+      tlsKey: /etc/dex/tls/tls.key
+    oauth2:
+      passwordConnector: local
+      skipApprovalScreen: true
+    # ID tokens expire after two minutes, so a test can watch a token expire and kubelogin fetch a
+    # new token.
+    expiry:
+      idTokens: 2m
+    staticClients:
+      - id: binnacle
+        name: Binnacle
+        secret: binnacle-test-secret
+        redirectURIs:
+          - http://localhost:8000
+          - http://localhost:18000
+    enablePasswordDB: true
+    staticPasswords:
+      - email: admin@binnacle.test
+        username: admin
+        userID: 5f1d8a3e-0000-4000-8000-000000000001
+        hash: "$2y$10$MUYnC2UOYRMXxU90C9lUHesXI1..tJLYvtebCssQHtALeXMTCR5Ci"
+      - email: viewer@binnacle.test
+        username: viewer
+        userID: 5f1d8a3e-0000-4000-8000-000000000002
+        hash: "$2y$10$MUYnC2UOYRMXxU90C9lUHesXI1..tJLYvtebCssQHtALeXMTCR5Ci"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dex
+  namespace: dex
+spec:
+  replicas: 1
+  # Recreate stops the old Dex pod before it starts the new one, because only one pod can bind the
+  # node's port 32000.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dex
+  template:
+    metadata:
+      labels:
+        app: dex
+    spec:
+      hostNetwork: true
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          effect: NoSchedule
+      containers:
+        - name: dex
+          image: ghcr.io/dexidp/dex:v2.44.0
+          args: [dex, serve, /etc/dex/config/config.yaml]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/dex/config
+            - name: tls
+              mountPath: /etc/dex/tls
+      volumes:
+        - name: config
+          configMap:
+            name: dex
+        - name: tls
+          secret:
+            secretName: dex-tls

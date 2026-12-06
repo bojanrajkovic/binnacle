@@ -66,7 +66,7 @@ PROVISION_PROFILE ?=
 
 .PHONY: all deps build check test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
-        checksum verify-release dist github-release print-version
+        checksum verify-release dist github-release print-version kind-up kind-down
 
 all: build
 
@@ -80,6 +80,10 @@ help:
 	@echo "  icon              Regenerate build/AppIcon.icns from scripts/make-icon.swift"
 	@echo "  clean             Remove ./build/ ./.build/ ./dist/"
 	@echo "  deps              Verify build prerequisites (auto-run before build)"
+	@echo ""
+	@echo "Test cluster (see plans/testing.md):"
+	@echo "  kind-up           Create the binnacle-test kind cluster with Dex and write build/kind/kubeconfig"
+	@echo "  kind-down         Delete the binnacle-test cluster and build/kind/"
 	@echo ""
 	@echo "Local install:"
 	@echo "  install           Copy $(APP_NAME).app to /Applications/ and register it"
@@ -158,6 +162,12 @@ check: deps
 test: deps
 	swift test
 	@echo "✓ tests pass"
+
+kind-up:
+	scripts/kind/up.sh
+
+kind-down:
+	scripts/kind/down.sh
 
 print-version:
 	@echo "VERSION=$(VERSION)"
