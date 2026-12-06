@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Creates the binnacle-test kind cluster with Dex as its OIDC provider, and writes a kubeconfig with
-# three contexts to build/kind/kubeconfig:
+# four contexts to build/kind/kubeconfig:
 #
 #   kind-binnacle-test  the cluster admin, with kind's client certificate
 #   oidc-admin          admin@binnacle.test through kubelogin, bound to cluster-admin
 #   oidc-viewer         viewer@binnacle.test through kubelogin, bound to view
+#   cert-admin          cert-admin@binnacle.test with 2-minute client certificates from
+#                       cert-plugin.sh, bound to cluster-admin
 #
 # Running it again on a running cluster rewrites the kubeconfig and reapplies the manifests.
 # It reads and writes build/kind/kubeconfig only, never ~/.kube/config.
@@ -21,6 +23,10 @@ tool() { mise which "$1" 2>/dev/null || command -v "$1" || { echo "✗ $1 not fo
 kind=$(tool kind)
 kubectl=$(tool kubectl)
 kubelogin=$(tool kubelogin)
+docker=$(command -v docker) || { echo "✗ docker not found." >&2; exit 1; }
+openssl=$(command -v openssl)
+"$openssl" x509 -help 2>&1 | grep -q -- -not_after \
+  || { echo "✗ $openssl is older than OpenSSL 3.4. Run 'brew install openssl@3'." >&2; exit 1; }
 
 mkdir -p "$out/auth" "$out/tls"
 
@@ -69,6 +75,12 @@ fi
 
 k() { "$kubectl" --kubeconfig "$kubeconfig" --context "kind-$name" "$@"; }
 
+# Copies the cluster's CA out of the kind node, so cert-plugin.sh can sign client certificates
+# with it.
+mkdir -p "$out/cluster-ca"
+"$docker" exec "$name-control-plane" cat /etc/kubernetes/pki/ca.crt > "$out/cluster-ca/ca.crt"
+(umask 077 && "$docker" exec "$name-control-plane" cat /etc/kubernetes/pki/ca.key > "$out/cluster-ca/ca.key")
+
 echo "→ starting Dex"
 k create namespace dex --dry-run=client -o yaml | k apply -f - > /dev/null
 k -n dex create secret tls dex-tls --cert "$out/tls/tls.crt" --key "$out/tls/tls.key" \
@@ -108,15 +120,26 @@ for user in admin viewer; do
     --cluster "kind-$name" --user "oidc-$user" > /dev/null
 done
 
-echo "→ checking the OIDC users"
+"$kubectl" --kubeconfig "$kubeconfig" config set-credentials cert-admin \
+  --exec-api-version client.authentication.k8s.io/v1 \
+  --exec-interactive-mode Never \
+  --exec-command "$here/cert-plugin.sh" \
+  --exec-arg "$openssl" \
+  --exec-arg "$out/cluster-ca" \
+  --exec-arg cert-admin@binnacle.test \
+  --exec-arg 120 > /dev/null
+"$kubectl" --kubeconfig "$kubeconfig" config set-context cert-admin \
+  --cluster "kind-$name" --user cert-admin > /dev/null
+
+echo "→ checking the plugin users"
 # The API server retries Dex's discovery document every 10 seconds until a fetch succeeds, and
 # OIDC requests fail until then. Wait for oidc-admin to authenticate.
 for _ in $(seq 30); do
   "$kubectl" --kubeconfig "$kubeconfig" --context oidc-admin auth whoami > /dev/null 2>&1 && break
   sleep 1
 done
-for user in admin viewer; do
-  "$kubectl" --kubeconfig "$kubeconfig" --context "oidc-$user" auth whoami -o jsonpath='{.status.userInfo.username}'
+for context in oidc-admin oidc-viewer cert-admin; do
+  "$kubectl" --kubeconfig "$kubeconfig" --context "$context" auth whoami -o jsonpath='{.status.userInfo.username}'
   echo
 done
 echo "✓ KUBECONFIG=$kubeconfig"

@@ -1,4 +1,5 @@
-# Permissions for the two Dex users. The API server prefixes OIDC usernames with "oidc:".
+# Permissions for the plugin users. The API server prefixes OIDC usernames with "oidc:". For a client
+# certificate, the API server takes the username from the common name.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
@@ -24,3 +25,16 @@ subjects:
   - apiGroup: rbac.authorization.k8s.io
     kind: User
     name: oidc:viewer@binnacle.test
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cert-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: cert-admin@binnacle.test

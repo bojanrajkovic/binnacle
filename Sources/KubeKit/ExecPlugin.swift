@@ -127,9 +127,9 @@ public actor Credentials {
         return credential
     }
 
-    /// Clears the cached token if it matches `token`, so the next call to `current(now:)` runs the
-    /// plugin again. If another request already replaced the cached token, this does nothing.
-    public func reject(token: String) {
-        if case .token(token) = cached?.secret { cached = nil }
+    /// Clears the cached credential if it matches `secret`, so the next call to `current(now:)` runs
+    /// the plugin again. If another request already replaced the cached credential, `reject` keeps the new one.
+    public func reject(_ secret: ExecCredential.Secret) {
+        if cached?.secret == secret { cached = nil }
     }
 }

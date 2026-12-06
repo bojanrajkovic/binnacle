@@ -205,9 +205,9 @@ struct CredentialsTests {
         let credentials = Credentials(plugin: plugin, path: { directory.path + ":/usr/bin:/bin" })
 
         #expect(try await credentials.current().secret == .token("1"))
-        await credentials.reject(token: "0")
+        await credentials.reject(.token("0"))
         #expect(try await credentials.current().secret == .token("1"))
-        await credentials.reject(token: "1")
+        await credentials.reject(.token("1"))
         #expect(try await credentials.current().secret == .token("2"))
     }
 }

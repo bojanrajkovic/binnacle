@@ -61,14 +61,12 @@ BusyBox image (sh). Those runs checked the prompt, a resize, an exit code, and t
 probe's `idle` and `busy` output. The Shell tab has also been tested by hand against the same
 cluster: typing, ⌘[ to go back, ⌘, to open Settings, and turning read-only on and off. OIDC
 sign-in through kubelogin has been tested against the `binnacle-test` kind cluster, including a
-token that expired and was refreshed while the window stayed open. The Port-Forwards screen has also been tested by hand against that cluster in an 800-point window.
+token that expired and was refreshed while the window stayed open. Client certificates from an
+exec plugin have been tested with the `cert-admin` context. The test sent a request every five seconds
+while one certificate expired and the plugin printed a new one. The Port-Forwards screen has also been tested by hand against that cluster in an 800-point window.
 The tests started a service forward and a pod forward, watched the traffic counts update,
 replaced a service's pods during a forward, and stopped a forward to check that the local port
 closed.
-
-## Built, not yet run against a cluster
-
-- Credential plugins that print a client certificate, such as `tsh`.
 
 ## Not built
 

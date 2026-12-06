@@ -95,9 +95,13 @@ before every request, so the first request after a refresh uses the new token. s
 takes a fixed token, so `LiveCluster` builds a new client when the token changes and shuts the old
 client down.
 
-A client certificate from a plugin is read once, when the context connects, because `Transport`
-builds its TLS identity once. When that certificate expires, the user has to reconnect the
-context.
+A connection presents its client certificate once, in the TLS handshake. The API server checks
+that certificate's expiry on every request, so a connection fails after its certificate expires.
+When the plugin prints a new certificate,
+`Transport` builds a new TLS identity and replaces its URLSession, so later requests open new
+connections. Streams that are already open, such as watches and port-forwards, finish on the old
+session. `session.reset()` isn't enough, because requests after a reset reuse the old connection
+and get a 401 once the old certificate expires.
 
 `DemoCluster` serves invented data for one namespace, `payments`. Docs, screenshots, and the
 model tests use it. `BINNACLE_DEMO=1` runs the whole app on it.
