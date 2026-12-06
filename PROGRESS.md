@@ -28,7 +28,7 @@ This file lists what works, what is built but unverified, what isn't built, and 
   object, namespace, and context.
 - k9s keys on the table. Every action on an object is also in the menu bar and the row's context
   menu.
-- Demo data (`BINNACLE_DEMO=1`) and offscreen snapshots (`BINNACLE_SNAPSHOT_DIR`).
+- Demo data (`BINNACLE_DEMO=1`) and window snapshots (`BINNACLE_SNAPSHOT_DIR`).
 
 Reading has been run against a k3s v1.37 cluster with both credential kinds: tables, discovery of
 50 API groups, descriptions, YAML, events, logs, and the usage columns.
@@ -58,5 +58,3 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
   state.
 - The detail page header shows the row's Status column, which for some custom resources is a
   long message.
-- Dark-mode snapshots draw some labels too dark. See
-  [plans/build-system.md](plans/build-system.md#what-snapshots-get-wrong).

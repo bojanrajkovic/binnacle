@@ -50,19 +50,22 @@ Set these when running the built executable, `build/Binnacle.app/Contents/MacOS/
 | Variable | Effect |
 | --- | --- |
 | `BINNACLE_DEMO=1` | Shows invented data and contacts no cluster. |
-| `BINNACLE_SNAPSHOT_DIR=<directory>` | Writes a PNG of every screen, light and dark, into the directory and exits. No window opens. |
+| `BINNACLE_SNAPSHOT_DIR=<directory>` | Writes a PNG of every screen, light and dark, into the directory and exits. |
 | `BINNACLE_SNAPSHOT_SCENES=<prefixes>` | With `BINNACLE_SNAPSHOT_DIR`, renders only the scenes whose names start with one of these comma-separated prefixes. |
 
 Snapshots without `BINNACLE_DEMO` render the kubeconfig's current context and only read from it.
 Use `BINNACLE_DEMO=1` for anything that goes in a document.
 
-### What snapshots get wrong
+### How snapshots work
 
-Snapshots draw a window that is never on screen, and macOS draws some things only on screen:
+Each scene opens a real window far off screen, waits for it to settle, and captures it with
+ScreenCaptureKit. A window drawn offscreen with `cacheDisplay` would miss Liquid Glass, sidebar
+materials, and dark-mode label colors, which macOS draws only for windows on screen.
 
-- A sidebar-style list draws nothing, so snapshots use an inset list in the sidebar.
-- In dark snapshots, primary labels in the sidebar and detail page draw too dark, and some button
-  backgrounds draw white.
-- Alerts, menus, and popovers are separate windows and don't appear.
+Capturing needs Screen Recording permission for the app that launches the snapshot run, such as
+Terminal or the Claude app. The first run fails with a message naming the setting: System Settings
+> Privacy & Security > Screen & System Audio Recording. Allow the app there and run again. The
+app itself never needs the permission outside snapshot runs.
 
-Check those in the running app.
+Alerts, menus, and popovers are separate windows and don't appear in snapshots. Check those in the
+running app.

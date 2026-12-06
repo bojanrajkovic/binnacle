@@ -1,15 +1,20 @@
 import AppKit
 import ForwardsUI
 import KubeKit
+import ScreenCaptureKit
 import StateKit
 import SwiftUI
 
-/// Renders the app's screens to PNG files, so you can check layout without opening the app.
+/// Captures the app's screens to PNG files, so you can check layout without driving the app.
 ///
 /// Run the built executable with `BINNACLE_SNAPSHOT_DIR=<directory>`. With `BINNACLE_DEMO=1` the
 /// screens show invented data, which is what docs use. Without it they show the kubeconfig's
 /// current context, and only read from it. `BINNACLE_SNAPSHOT_SCENES` takes comma-separated scene
 /// name prefixes. Uses its own settings, not the app's.
+///
+/// Each scene opens a real window and captures it with ScreenCaptureKit, so the images show what
+/// the window server draws: Liquid Glass, materials, and shadows. That needs Screen Recording
+/// permission for the app that launches the executable, such as Terminal.
 @MainActor
 enum Snapshots {
     static func run(into directory: URL, demo: Bool) {
@@ -19,12 +24,27 @@ enum Snapshots {
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try await render(into: directory, demo: demo)
+                exit(0)
             } catch {
-                print("snapshot failed: \(error)")
+                print("snapshot failed: \(error.localizedDescription)")
+                exit(1)
             }
-            exit(0)
         }
         application.run()
+    }
+
+    enum Problem: LocalizedError {
+        case noScreenRecording(Error)
+        case windowNotFound
+
+        var errorDescription: String? {
+            switch self {
+            case .noScreenRecording(let error):
+                "can't capture windows (\(error.localizedDescription)). Allow the app that runs this, such as Terminal, in System Settings > Privacy & Security > Screen & System Audio Recording."
+            case .windowNotFound:
+                "ScreenCaptureKit doesn't list the snapshot window."
+            }
+        }
     }
 
     private static let size = NSSize(width: 1360, height: 860)
@@ -135,26 +155,39 @@ enum Snapshots {
         window.appearance = appearance
         window.contentView = NSHostingView(
             rootView: view.frame(width: size.width, height: size.height)
-                .preferredColorScheme(dark ? .dark : .light)
-                .environment(\.rendersOffscreen, true))
-        // Toolbar materials draw only in a window that is on screen, so the window is ordered
-        // in beyond the screen's edge.
+                .preferredColorScheme(dark ? .dark : .light))
+        // Beyond the screen's edge, so the window doesn't cover what you're doing. It's key so
+        // that selections and controls draw as they do in the window you're using.
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-        window.orderFrontRegardless()
-        window.layoutIfNeeded()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
         try await Task.sleep(for: .milliseconds(300))
         await onScreen()
         try await Task.sleep(for: settle)
-        window.layoutIfNeeded()
+        defer { window.close() }
 
-        guard let target = window.contentView?.superview ?? window.contentView,
-              let bitmap = target.bitmapImageRepForCachingDisplay(in: target.bounds) else { return }
-        // System label colors resolve against the drawing appearance, not the window's.
-        appearance?.performAsCurrentDrawingAppearance {
-            target.cacheDisplay(in: target.bounds, to: bitmap)
+        let image = try await capture(window)
+        try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// The window as the window server draws it, without its shadow or anything behind it.
+    private static func capture(_ window: NSWindow) async throws -> CGImage {
+        let content: SCShareableContent
+        do {
+            content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        } catch {
+            throw Problem.noScreenRecording(error)
+        }
+        guard let shared = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else {
+            throw Problem.windowNotFound
         }
 
-        try bitmap.representation(using: .png, properties: [:])?.write(to: url)
-        window.close()
+        let filter = SCContentFilter(desktopIndependentWindow: shared)
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
+        configuration.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
+        configuration.ignoreShadowsSingleWindow = true
+        configuration.showsCursor = false
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
     }
 }

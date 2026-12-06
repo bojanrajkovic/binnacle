@@ -37,7 +37,7 @@ struct Sidebar: View {
                 }
             }
         }
-        .modifier(SidebarListStyle())
+        .listStyle(.sidebar)
         .overlay {
             if model.types.isEmpty, case .connecting = model.connection {
                 ProgressView()
@@ -89,23 +89,4 @@ struct Sidebar: View {
         default: type.group.contains(".") && !type.group.hasSuffix(".k8s.io") ? "puzzlepiece.extension" : "shippingbox"
         }
     }
-}
-
-/// The sidebar list style, except when rendering snapshots: the offscreen renderer draws
-/// nothing for a sidebar-style list, so snapshots use the inset style.
-private struct SidebarListStyle: ViewModifier {
-    @Environment(\.rendersOffscreen) private var rendersOffscreen
-
-    func body(content: Content) -> some View {
-        if rendersOffscreen {
-            content.listStyle(.inset)
-        } else {
-            content.listStyle(.sidebar)
-        }
-    }
-}
-
-extension EnvironmentValues {
-    /// True while `Snapshots` renders a view to a file.
-    @Entry var rendersOffscreen = false
 }
