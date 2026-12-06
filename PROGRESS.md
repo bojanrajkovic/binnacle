@@ -12,7 +12,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
   the top instead of in their API group. Pin and unpin from a row's context menu. Pinned types show their row count, which refreshes
   every minute. The count turns orange when a row is failing or is a Warning event.
 - Tables with the API server's own columns for every type, custom resources included. Rows are
-  colored by health. A watch keeps the table current.
+  colored by health. A watch keeps the table current. The Name column is wide enough for 63
+  characters, the longest a pod name can be. Longer names are truncated in the middle, and
+  hovering over one shows the full name.
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
   Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
   pattern then filters the rows that come back. Sort by any column.
@@ -57,7 +59,6 @@ Reading has been run against a k3s v1.37 cluster with both credential kinds: tab
 
 ## Known problems
 
-- The Name column truncates in a narrow window even when other columns have room to give.
 - Nobody has checked the detail page's slide-in animation, because snapshots show only the end
   state.
 - The detail page header shows the row's Status column, which for some custom resources is a

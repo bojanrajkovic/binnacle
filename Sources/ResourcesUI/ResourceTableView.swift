@@ -95,11 +95,14 @@ public struct ResourceTableView: View {
         focused = true
     }
 
-    /// A width that fits the column's longest value. A monospaced character in the body font is about 8 points wide.
+    /// Returns a width that fits the column's longest value. A monospaced character in the body
+    /// font is about 8 points wide. The Name column fits 63 characters, the longest a pod name can
+    /// be. The cell truncates a longer name, such as some custom resource names, in the middle and
+    /// shows the full name in a tooltip.
     private static func idealWidth(of column: ResourceTable.Column, index: Int, in table: ResourceTable) -> CGFloat {
         let longest = table.rows.lazy.map { $0.cells[safe: index]?.text.count ?? 0 }.max() ?? 0
         let characters = max(longest, column.name.count) + (index == 0 ? 3 : 0)
-        return min(CGFloat(characters) * 8 + 18, index == 0 ? 420 : 260)
+        return min(CGFloat(characters) * 8 + 18, index == 0 ? 546 : 260)
     }
 
     /// Usage columns that show a percentage of a ceiling: a pod's limit, or a node's allocatable
@@ -134,6 +137,7 @@ public struct ResourceTableView: View {
                     .accessibilityLabel(health.label)
                 Text(text).font(Theme.data).lineLimit(1).truncationMode(.middle)
             }
+            .help(text)
         } else {
             Text(text).font(Theme.data).foregroundStyle(.secondary).lineLimit(1)
         }

@@ -146,7 +146,7 @@ public struct DemoCluster: ClusterClient {
     static let podResources: [(prefix: String, requests: (cpu: Int?, memory: Int?), limits: (cpu: Int?, memory: Int?))] = [
         ("checkout-api", (350, 448), (1200, 1152)),
         ("checkout-worker", (200, 256), (500, 512)),
-        ("checkout-migrate", (100, 128), (500, 256)),
+        ("checkout-settlement-reconciler-backfill", (100, 128), (500, 256)),
         ("checkout-cache", (100, 512), (nil, 1024)),
         ("ledger", (1000, 2048), (nil, nil)),
         ("webhook-relay", (50, 64), (200, 128)),
@@ -197,7 +197,7 @@ public struct DemoCluster: ClusterClient {
             ["checkout-api-7d9f8b6c4-x2kqp", "2/2", "Running", "0", "ip-10-0-3-17", "6d"],
             ["checkout-worker-5c6d7f9b8-hn2vd", "1/1", "Running", "1", "ip-10-0-1-42", "6d"],
             ["checkout-worker-5c6d7f9b8-zk7pl", "1/1", "Running", "0", "ip-10-0-3-17", "6d"],
-            ["checkout-migrate-28891440-lp9sx", "0/1", "Completed", "0", "ip-10-0-2-8", "2h"],
+            ["checkout-settlement-reconciler-backfill-28891440-lp9sx", "0/1", "Completed", "0", "ip-10-0-2-8", "2h"],
             ["checkout-cache-0", "1/1", "Running", "0", "ip-10-0-1-42", "19d"],
             ["checkout-cache-1", "1/1", "Running", "0", "ip-10-0-2-8", "19d"],
             ["ledger-0", "1/1", "Running", "0", "ip-10-0-1-42", "33d"],
@@ -229,8 +229,8 @@ public struct DemoCluster: ClusterClient {
             ["observability", "Active", "212d"], ["payments", "Active", "190d"],
         ]),
         "certificates": (["Name", "Ready", "Secret", "Age"], [["checkout-tls", "True", "checkout-tls", "48d"], ["webhook-relay-tls", "False", "webhook-relay-tls", "12d"]]),
-        "jobs": (["Name", "Status", "Completions", "Duration", "Age"], [["checkout-migrate-28891440", "Complete", "1/1", "38s", "2h"]]),
-        "cronjobs": (["Name", "Schedule", "Suspend", "Active", "Last Schedule", "Age"], [["checkout-migrate", "0 */6 * * *", "False", "0", "2h", "48d"]]),
+        "jobs": (["Name", "Status", "Completions", "Duration", "Age"], [["checkout-settlement-reconciler-backfill-28891440", "Complete", "1/1", "38s", "2h"]]),
+        "cronjobs": (["Name", "Schedule", "Suspend", "Active", "Last Schedule", "Age"], [["checkout-settlement-reconciler-backfill", "0 */6 * * *", "False", "0", "2h", "48d"]]),
         "events": (["Last Seen", "Type", "Reason", "Object", "Message"], [
             ["2m", "Warning", "BackOff", "pod/checkout-api-7d9f8b6c4-q4tjr", "Back-off restarting failed container api"],
             ["9m", "Warning", "Failed", "pod/webhook-relay-2", "Failed to pull image \"registry.example.com/webhook-relay:2.9.0\": not found"],
