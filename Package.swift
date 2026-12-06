@@ -11,7 +11,25 @@ let swift6: [SwiftSetting] = [.swiftLanguageMode(.v6)]
 let package = Package(
     name: "Binnacle",
     platforms: [.macOS(.v26), .iOS(.v26)],
+    dependencies: [
+        // Kubeconfig loading, exec credential plugins, API discovery, and watches.
+        .package(url: "https://github.com/swiftkube/client.git", from: "0.26.0"),
+        // swiftkube hands back the client certificate as NIOSSL types. KubeKit converts them for URLSession.
+        .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.37.0"),
+    ],
     targets: [
+        // Talks to clusters: tables, logs, changes to workloads, and port-forwards.
+        .target(
+            name: "KubeKit",
+            dependencies: [
+                .product(name: "SwiftkubeClient", package: "client"),
+                .product(name: "NIOSSL", package: "swift-nio-ssl"),
+            ],
+            swiftSettings: swift6
+        ),
+
         .executableTarget(name: "Binnacle", swiftSettings: swift6),
+
+        .testTarget(name: "KubeKitTests", dependencies: ["KubeKit"], resources: [.copy("Fixtures")]),
     ]
 )
