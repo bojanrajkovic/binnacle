@@ -149,3 +149,75 @@ import Testing
         defaults.removePersistentDomain(forName: suite)
     }
 }
+
+@MainActor
+@Suite struct WindowActionTests {
+    let settings: Settings
+    let window: WindowModel
+
+    init() async throws {
+        let suite = "binnacle-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        settings = Settings(defaults: defaults)
+        let app = AppModel(settings: settings, demo: true)
+        window = WindowModel(app: app)
+        await window.connect(to: try #require(app.initialContext))
+    }
+
+    @Test func keysFollowK9s() {
+        #expect(WindowAction.forKey("l") == .logs)
+        #expect(WindowAction.forKey("d") == .describe)
+        #expect(WindowAction.forKey("d", control: true) == .delete)
+        #expect(WindowAction.forKey("F") == .portForward)
+        #expect(WindowAction.forKey("f") == nil)
+        #expect(WindowAction.forKey("x", control: true) == nil)
+    }
+
+    @Test func everyKeyHintMapsBackToItsAction() {
+        for action in WindowAction.allCases {
+            guard let hint = action.keyHint, hint.count == 1, let character = hint.first else { continue }
+            #expect(WindowAction.forKey(character) == action)
+        }
+    }
+
+    @Test func tabActionsOpenTheInspector() {
+        window.showsInspector = false
+        window.perform(.logs)
+        #expect(window.showsInspector)
+        #expect(window.inspectorTab == .logs)
+    }
+
+    @Test func scaleOnAPodExplainsInsteadOfOpeningASheet() async {
+        window.perform(.scale)
+        #expect(window.sheet == nil)
+        #expect(window.notice == "Pods can't be scaled.")
+        await window.run(command: "deploy")
+        window.perform(.scale)
+        #expect(window.sheet == .scale(window.selectedRef!, current: 3))
+    }
+
+    @Test func enabledActionsFollowTheSelectionAndReadOnly() async {
+        #expect(window.isEnabled(.delete) && window.isEnabled(.logs) && window.isEnabled(.portForward))
+        #expect(!window.isEnabled(.restart) && !window.isEnabled(.clearFilter))
+        settings.setReadOnly(true, context: "prod-us-east")
+        #expect(!window.isEnabled(.delete))
+        await window.run(command: "nodes")
+        #expect(!window.isEnabled(.logs) && !window.isEnabled(.portForward))
+    }
+
+    @Test func forwardPortsComeFromThePodOrTheService() async throws {
+        let pod = try #require(window.selectedRef)
+        #expect(try await window.forwardPorts(for: pod).map(\.title) == ["8080 (http)", "9901 (admin)"])
+        await window.run(command: "svc")
+        let service = try #require(window.selectedRef)
+        #expect(try await window.forwardPorts(for: service).map(\.number) == [80, 9901])
+    }
+
+    @Test func clearFilterReturnsFocusToTheTable() {
+        window.filterText = "relay"
+        window.perform(.clearFilter)
+        #expect(window.filterText.isEmpty)
+        #expect(window.focusRequest == .table)
+    }
+}

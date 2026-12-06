@@ -88,6 +88,9 @@ public final class WindowModel {
     public var pendingAction: PendingAction?
     /// The result of the last command or change, shown until the next one.
     public var notice: String?
+    public var sheet: WindowSheet?
+    /// Set to move keyboard focus. The view clears it once it has moved.
+    public var focusRequest: FocusRequest?
 
     private var cluster: (any ClusterClient)?
     private var watch: Task<Void, Never>?

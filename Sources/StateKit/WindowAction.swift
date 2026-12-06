@@ -1,0 +1,191 @@
+import Foundation
+import KubeKit
+
+/// Something the user can ask a window to do, from a key, a menu item, or a context menu.
+public enum WindowAction: Hashable, Sendable, CaseIterable {
+    case describe
+    case yaml
+    case logs
+    case events
+    case delete
+    case restart
+    case scale
+    case portForward
+    case focusCommand
+    case focusFilter
+    case clearFilter
+    case reload
+    case moveDown
+    case moveUp
+    case toggleInspector
+
+    /// The menu title.
+    public var title: String {
+        switch self {
+        case .describe: "Describe"
+        case .yaml: "YAML"
+        case .logs: "Logs"
+        case .events: "Events"
+        case .delete: "Delete…"
+        case .restart: "Restart…"
+        case .scale: "Scale…"
+        case .portForward: "Port-Forward…"
+        case .focusCommand: "Go to Resource…"
+        case .focusFilter: "Filter"
+        case .clearFilter: "Clear Filter"
+        case .reload: "Reload"
+        case .moveDown: "Next Row"
+        case .moveUp: "Previous Row"
+        case .toggleInspector: "Show or Hide Inspector"
+        }
+    }
+
+    /// The k9s key for the action, as shown in the hint bar. Nil when only a menu shortcut runs it.
+    public var keyHint: String? {
+        switch self {
+        case .describe: "d"
+        case .yaml: "y"
+        case .logs: "l"
+        case .events: "e"
+        case .delete: "⌃D"
+        case .restart: "r"
+        case .scale: "s"
+        case .portForward: "⇧F"
+        case .focusCommand: ":"
+        case .focusFilter: "/"
+        case .clearFilter: "esc"
+        case .moveDown: "j"
+        case .moveUp: "k"
+        case .reload, .toggleInspector: nil
+        }
+    }
+
+    /// The action a key press means while the table has focus, following k9s. Typing in a text
+    /// field never reaches this.
+    public static func forKey(_ character: Character, control: Bool = false) -> WindowAction? {
+        if control { return character == "d" ? .delete : nil }
+        return switch character {
+        case "d": .describe
+        case "y": .yaml
+        case "l": .logs
+        case "e": .events
+        case "r": .restart
+        case "s": .scale
+        case "F": .portForward
+        case ":": .focusCommand
+        case "/": .focusFilter
+        case "j": .moveDown
+        case "k": .moveUp
+        default: nil
+        }
+    }
+}
+
+/// A sheet a window presents.
+public enum WindowSheet: Identifiable, Equatable, Sendable {
+    case scale(ObjectRef, current: Int)
+    case portForward(ObjectRef)
+
+    public var id: String {
+        switch self {
+        case .scale(let ref, _): "scale \(ref.path)"
+        case .portForward(let ref): "forward \(ref.path)"
+        }
+    }
+}
+
+/// A text field the window should move keyboard focus to.
+public enum FocusRequest: Equatable, Sendable {
+    case command
+    case filter
+    case table
+}
+
+/// A port the Port-Forward sheet offers.
+public struct ForwardPort: Identifiable, Hashable, Sendable {
+    public let number: Int
+    public let name: String?
+    public var id: Int { number }
+
+    public var title: String { name.map { "\(number) (\($0))" } ?? String(number) }
+
+    public init(number: Int, name: String?) {
+        self.number = number
+        self.name = name
+    }
+}
+
+extension WindowModel {
+    /// Whether an action applies to the current selection. Menus disable the ones that don't.
+    public func isEnabled(_ action: WindowAction) -> Bool {
+        switch action {
+        case .describe, .yaml, .events: selectedRef != nil
+        case .logs: selectedRef?.type.hasLogs ?? false
+        case .delete: selectedRef.map { refusal(for: .delete($0)) == nil } ?? false
+        case .restart: selectedRef.map { refusal(for: .restart($0)) == nil } ?? false
+        case .scale: selectedRef.map { refusal(for: .scale($0, replicas: 0)) == nil } ?? false
+        case .portForward: selectedRef?.type.canForward ?? false
+        case .clearFilter: !filterText.isEmpty
+        case .focusCommand, .focusFilter, .reload, .moveDown, .moveUp, .toggleInspector: true
+        }
+    }
+
+    public func perform(_ action: WindowAction) {
+        switch action {
+        case .describe: showInspector(.describe)
+        case .yaml: showInspector(.yaml)
+        case .logs: showInspector(.logs)
+        case .events: showInspector(.events)
+        case .delete:
+            if let ref = selectedRef { request(.delete(ref)) }
+        case .restart:
+            if let ref = selectedRef { request(.restart(ref)) }
+        case .scale:
+            guard let ref = selectedRef else { return }
+            // Asking with zero replicas checks only whether scaling is allowed at all.
+            if let refusal = refusal(for: .scale(ref, replicas: 0)) {
+                notice = refusal
+            } else {
+                sheet = .scale(ref, current: selectedReplicas ?? 1)
+            }
+        case .portForward:
+            guard let ref = selectedRef else { return }
+            if ref.type.canForward {
+                sheet = .portForward(ref)
+            } else {
+                notice = "Port-forward works on pods and services."
+            }
+        case .focusCommand: focusRequest = .command
+        case .focusFilter: focusRequest = .filter
+        case .clearFilter:
+            filterText = ""
+            focusRequest = .table
+        case .reload: Task { await reload() }
+        case .moveDown: moveSelection(by: 1)
+        case .moveUp: moveSelection(by: -1)
+        case .toggleInspector: showsInspector.toggle()
+        }
+    }
+
+    private func showInspector(_ tab: InspectorTab) {
+        guard selectedRef != nil else { return }
+        showsInspector = true
+        inspectorTab = tab
+    }
+
+    /// The ports a pod or service can forward.
+    public func forwardPorts(for ref: ObjectRef) async throws -> [ForwardPort] {
+        guard let cluster = activeCluster else { return [] }
+        if ref.type.isService {
+            return ServicePort.ports(ofService: try await cluster.object(ref)).map { ForwardPort(number: $0.port, name: $0.name) }
+        }
+        return try await cluster.pods(for: ref).first?.ports.map { ForwardPort(number: $0.number, name: $0.name) } ?? []
+    }
+
+    /// Starts a port-forward to the object and shows the forwards list.
+    public func startForward(to ref: ObjectRef, remotePort: Int, localPort: Int) async throws {
+        guard let cluster = activeCluster else { return }
+        let forward = try await app.forwards.start(cluster: cluster, target: ref, remotePort: remotePort, localPort: localPort)
+        notice = "Forwarding \(forward.localAddress) to \(ref.title):\(remotePort)."
+    }
+}
