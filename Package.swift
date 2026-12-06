@@ -16,6 +16,8 @@ let package = Package(
         .package(url: "https://github.com/swiftkube/client.git", from: "0.26.0"),
         // swiftkube hands back the client certificate as NIOSSL types. KubeKit converts them for URLSession.
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.37.0"),
+        // Draws the terminal in the Shell tab. Pinned to the release that Hermes uses.
+        .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026113001"),
     ],
     targets: [
         // Talks to clusters: tables, logs, changes to workloads, and port-forwards.
@@ -39,10 +41,16 @@ let package = Package(
         .target(name: "LogsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
         // The port-forward list and the sheet that starts one.
         .target(name: "ForwardsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
+        // The shell in a container.
+        .target(
+            name: "ShellUI",
+            dependencies: ["BinnacleUI", "KubeKit", "StateKit", .product(name: "GhosttyTerminal", package: "libghostty-spm")],
+            swiftSettings: swift6
+        ),
 
         .executableTarget(
             name: "Binnacle",
-            dependencies: ["BinnacleUI", "ResourcesUI", "LogsUI", "ForwardsUI", "KubeKit", "StateKit"],
+            dependencies: ["BinnacleUI", "ResourcesUI", "LogsUI", "ForwardsUI", "ShellUI", "KubeKit", "StateKit"],
             swiftSettings: swift6
         ),
 
