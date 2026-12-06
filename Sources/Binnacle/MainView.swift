@@ -18,14 +18,14 @@ struct MainView: View {
         } detail: {
             NavigationStack {
                 content
-                    .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { HintBar(model: model) }
                     .navigationTitle(model.context?.name ?? "Binnacle")
                     .navigationDestination(isPresented: Binding(
                         get: { model.detail != nil },
                         set: { if !$0, model.detail != nil { model.perform(.back) } })
                     ) {
                         DetailPage(model: model)
-                            .safeAreaInset(edge: .bottom, spacing: 0) { HintBar(model: model) }
+                            .safeAreaBar(edge: .bottom, spacing: 0) { HintBar(model: model) }
                             .navigationTitle(model.context?.name ?? "Binnacle")
                     }
             }
@@ -258,8 +258,6 @@ struct HintBar: View {
         }
         .padding(.horizontal, Theme.pagePadding)
         .frame(height: 30)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
     }
 
     private func hints(_ actions: [WindowAction]) -> some View {
