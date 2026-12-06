@@ -65,7 +65,7 @@ public struct DemoCluster: ClusterClient {
             !deleted.contains(cells[0]) && apps.allSatisfy { cells[0].hasPrefix($0) }
         }
         return ResourceTable(
-            columns: columns.map { ResourceTable.Column(name: $0) },
+            columns: columns.map { ResourceTable.Column(name: $0, priority: Self.wideColumns[type.resource]?.contains($0) == true ? 1 : 0) },
             rows: rows.map { cells in
                 // The ID comes from the object's name, like a UID, so it stays the same when
                 // other rows are added or removed.
@@ -141,6 +141,10 @@ public struct DemoCluster: ClusterClient {
     public func shutdown() async {}
 
     // MARK: - Data
+
+    /// Columns that `kubectl get` shows only with `-o wide`, by resource. The certificates entry
+    /// matches the column priorities in cert-manager's Certificate CRD.
+    static let wideColumns: [String: Set<String>] = ["certificates": ["Issuer", "Status"]]
 
     /// Requests and limits in millicores and MiB, for pods whose name starts with the prefix.
     static let podResources: [(prefix: String, requests: (cpu: Int?, memory: Int?), limits: (cpu: Int?, memory: Int?))] = [
@@ -228,7 +232,10 @@ public struct DemoCluster: ClusterClient {
             ["default", "Active", "400d"], ["ingress", "Active", "380d"], ["kube-system", "Active", "400d"],
             ["observability", "Active", "212d"], ["payments", "Active", "190d"],
         ]),
-        "certificates": (["Name", "Ready", "Secret", "Age"], [["checkout-tls", "True", "checkout-tls", "48d"], ["webhook-relay-tls", "False", "webhook-relay-tls", "12d"]]),
+        "certificates": (["Name", "Ready", "Secret", "Issuer", "Status", "Age"], [
+            ["checkout-tls", "True", "checkout-tls", "letsencrypt", "Certificate is up to date and has not expired", "48d"],
+            ["webhook-relay-tls", "False", "webhook-relay-tls", "letsencrypt", "Issuing certificate as Secret does not exist", "12d"],
+        ]),
         "jobs": (["Name", "Status", "Completions", "Duration", "Age"], [["checkout-settlement-reconciler-backfill-28891440", "Complete", "1/1", "38s", "2h"]]),
         "cronjobs": (["Name", "Schedule", "Suspend", "Active", "Last Schedule", "Age"], [["checkout-settlement-reconciler-backfill", "0 */6 * * *", "False", "0", "2h", "48d"]]),
         "events": (["Last Seen", "Type", "Reason", "Object", "Message"], [

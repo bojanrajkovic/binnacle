@@ -121,6 +121,14 @@ enum Snapshots {
             ?? model.types.first(where: { $0.group.contains(".") && !$0.group.hasSuffix(".k8s.io") }) {
             await model.show(.resource(custom))
             try await scene("custom-resource", MainView(model: model))
+            // Renders the detail page in a narrow window to check that a long status truncates
+            // before the kind and namespace.
+            model.selection = model.rows.first?.id
+            try await scene("custom-resource-describe", size: NSSize(width: 900, height: 600), MainView(model: model)) {
+                model.detail = .describe
+                await model.refreshDetail()
+            }
+            model.detail = nil
         }
 
         await model.run(command: "pods")

@@ -43,11 +43,16 @@ struct DetailPage: View {
                     .textSelection(.enabled)
                 HStack(spacing: Theme.rowSpacing) {
                     if let status, !status.isEmpty {
+                        // Some custom resources put a long message in the Status column. The kind
+                        // and namespace have a higher layout priority, so the status truncates
+                        // first. The Describe tab shows the whole message.
                         Label(status, systemImage: health.symbol)
                             .foregroundStyle(health.color)
+                            .help(status)
                     }
                     Text([ref.type.kind, ref.namespace].compactMap(\.self).joined(separator: " · "))
                         .foregroundStyle(.secondary)
+                        .layoutPriority(1)
                 }
                 .font(.callout)
                 .lineLimit(1)

@@ -66,5 +66,3 @@ the confirmation dialog and the Port-Forward sheet make, and checked with `kubec
 
 - Nobody has checked the detail page's slide-in animation, because snapshots show only the end
   state.
-- The detail page header shows the row's Status column, which for some custom resources is a
-  long message.
