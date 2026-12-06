@@ -82,6 +82,8 @@ public final class PortForwarder: Sendable {
     private let listener: NWListener
     private let connect: @Sendable () async throws -> any ForwardConnection
     private let counters = Mutex(Counters())
+    /// The local connections being served, so `stop()` can close them.
+    private let open = Mutex<[NWConnection]>([])
     private let queue = DispatchQueue(label: "com.coderinserepeat.binnacle.forward")
 
     public var snapshot: Counters { counters.withLock { $0 } }
@@ -132,14 +134,18 @@ public final class PortForwarder: Sendable {
         for connection in pending.withLock({ $0 }) { serve(connection) }
     }
 
+    /// Stops listening and closes the connections already open.
     public func stop() {
         listener.cancel()
+        for connection in open.withLock({ $0 }) { connection.cancel() }
     }
 
     private func serve(_ local: NWConnection) {
         counters.withLock { $0.connections += 1 }
+        open.withLock { $0.append(local) }
         local.start(queue: queue)
         Task {
+            defer { open.withLock { $0.removeAll { $0 === local } } }
             let remote: any ForwardConnection
             do {
                 remote = try await connect()
@@ -149,10 +155,10 @@ public final class PortForwarder: Sendable {
                 return
             }
             await withTaskGroup(of: Void.self) { group in
+                // A client may finish sending and still wait for the reply, so the connection
+                // closes when the pod's side ends, or when `stop()` cancels the local side.
                 group.addTask { await self.pumpOut(from: local, to: remote) }
-                group.addTask { await self.pumpIn(from: remote, to: local) }
-                // When either direction ends, the other has nothing left to do.
-                await group.next()
+                await self.pumpIn(from: remote, to: local)
                 remote.close()
                 local.cancel()
             }
@@ -185,7 +191,11 @@ public final class PortForwarder: Sendable {
                 switch try await remote.receive() {
                 case .data(let data):
                     counters.withLock { $0.bytesIn += data.count }
-                    local.send(content: data, completion: .contentProcessed { _ in })
+                    // Waiting for each send keeps a slow client from queueing a whole download in memory.
+                    let failure: NWError? = await withCheckedContinuation { continuation in
+                        local.send(content: data, completion: .contentProcessed { continuation.resume(returning: $0) })
+                    }
+                    if failure != nil { return }
                 case .error(let message):
                     counters.withLock { $0.lastError = message.trimmingCharacters(in: .whitespacesAndNewlines) }
                     return
