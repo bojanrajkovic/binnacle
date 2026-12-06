@@ -179,7 +179,8 @@ extension ResourceTable {
 }
 
 extension Array {
-    subscript(safe index: Int) -> Element? {
+    /// The element at an index, or nil when the index is out of range.
+    public subscript(safe index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
     }
 }

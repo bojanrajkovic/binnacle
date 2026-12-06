@@ -28,8 +28,12 @@ let package = Package(
             swiftSettings: swift6
         ),
 
+        // The models every screen reads: one per window, plus the app-wide port-forwards and settings.
+        .target(name: "StateKit", dependencies: ["KubeKit"], swiftSettings: swift6),
+
         .executableTarget(name: "Binnacle", swiftSettings: swift6),
 
         .testTarget(name: "KubeKitTests", dependencies: ["KubeKit"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "StateKitTests", dependencies: ["StateKit", "KubeKit"]),
     ]
 )

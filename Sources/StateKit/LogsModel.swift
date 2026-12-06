@@ -1,0 +1,106 @@
+import Foundation
+import KubeKit
+import Observation
+
+/// The log view's state: which pods and container to read, and the lines read so far.
+@Observable @MainActor
+public final class LogsModel {
+    public private(set) var pods: [PodInfo] = []
+    public private(set) var buffer = LogBuffer()
+    public private(set) var problem: String?
+    public private(set) var isStreaming = false
+
+    /// The pod to read. Nil reads every pod of the workload, merged.
+    public var pod: PodInfo.ID? { didSet { if pod != oldValue { restart() } } }
+    /// The container to read. Nil reads the pod's first container.
+    public var container: String? { didSet { if container != oldValue { restart() } } }
+    public var previous = false { didSet { if previous != oldValue { restart() } } }
+    public var follow = true { didSet { if follow != oldValue { restart() } } }
+
+    public var wrap = true
+    public var showTimestamps = false
+    public var filter = ""
+
+    private var cluster: (any ClusterClient)?
+    private var streams: [Task<Void, Never>] = []
+
+    public init() {}
+
+    public var lines: [LogLine] { buffer.filtered(by: filter) }
+    /// Container names of the pods being read, for the picker.
+    public var containers: [String] {
+        var seen = Set<String>()
+        return activePods.flatMap(\.containers).filter { seen.insert($0).inserted }
+    }
+    /// True when lines come from more than one pod, so each needs its pod's name.
+    public var showsPodNames: Bool { activePods.count > 1 }
+
+    private var activePods: [PodInfo] {
+        pod.map { id in pods.filter { $0.id == id } } ?? pods
+    }
+
+    /// Finds the object's pods and starts reading them.
+    public func open(_ ref: ObjectRef, cluster: any ClusterClient) async {
+        stop()
+        self.cluster = cluster
+        pods = []
+        pod = nil
+        container = nil
+        previous = false
+        do {
+            pods = try await cluster.pods(for: ref)
+            problem = pods.isEmpty ? "\(ref.title) has no pods." : nil
+        } catch {
+            problem = error.localizedDescription
+        }
+        restart()
+    }
+
+    public func stop() {
+        for stream in streams { stream.cancel() }
+        streams = []
+        isStreaming = false
+    }
+
+    public func clear() {
+        buffer.removeAll()
+    }
+
+    /// The lines as plain text, for copying or saving.
+    public func text() -> String {
+        lines.map { line in
+            [showsPodNames ? line.pod : nil, showTimestamps ? line.timestamp : nil, line.text].compactMap(\.self).joined(separator: " ")
+        }.joined(separator: "\n")
+    }
+
+    private func restart() {
+        stop()
+        buffer.removeAll()
+        guard let cluster, !activePods.isEmpty else { return }
+        problem = nil
+        isStreaming = true
+        let options = LogOptions(container: container, previous: previous, follow: follow, tailLines: activePods.count > 1 ? 200 : 1000)
+        var remaining = activePods.count
+
+        streams = activePods.map { pod in
+            Task { [weak self] in
+                let name = options.container ?? pod.containers.first ?? ""
+                do {
+                    var options = options
+                    options.container = name.isEmpty ? nil : name
+                    for try await line in try await cluster.logs(pod: pod, options: options) {
+                        self?.buffer.append(raw: line, pod: pod.name, container: name)
+                    }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    // A cancelled URLSession stream reports URLError.cancelled, which isn't a problem to show.
+                    if !Task.isCancelled { self?.problem = error.localizedDescription }
+                }
+                guard !Task.isCancelled else { return }
+                remaining -= 1
+                if remaining == 0 { self?.isStreaming = false }
+            }
+        }
+    }
+}

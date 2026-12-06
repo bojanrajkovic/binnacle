@@ -106,6 +106,8 @@ public struct DemoCluster: ClusterClient {
         throw ClusterError.unsupported("The demo cluster has no pods to forward to.")
     }
 
+    public func shutdown() async {}
+
     // MARK: - Data
 
     /// Turns an age such as `41m` or `6d` into a creation date, so the Age column sorts.

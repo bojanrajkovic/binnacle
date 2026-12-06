@@ -1,0 +1,151 @@
+import Foundation
+import KubeKit
+import Testing
+@testable import StateKit
+
+@MainActor
+@Suite struct WindowModelTests {
+    let settings: Settings
+    let app: AppModel
+    let window: WindowModel
+
+    init() async throws {
+        let suite = "binnacle-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        settings = Settings(defaults: defaults)
+        app = AppModel(settings: settings, demo: true)
+        window = WindowModel(app: app)
+        await window.connect(to: try #require(app.initialContext))
+    }
+
+    @Test func connectingShowsTheFirstPinnedTypeInTheContextNamespace() {
+        #expect(window.connection == .connected(version: "v1.33.2"))
+        #expect(window.currentType?.id == "pods")
+        #expect(window.namespace == .named("payments"))
+        #expect(window.rows.count == 14)
+        #expect(window.selection == window.rows.first?.id)
+        #expect(settings.lastContext == "prod-us-east")
+    }
+
+    @Test func pinnedTypesFollowSettingsAndSkipTypesTheClusterLacks() {
+        settings.pinnedTypes = ["nodes", "widgets.example.dev", "pods"]
+        #expect(window.pinnedTypes.map(\.id) == ["nodes", "pods"])
+    }
+
+    @Test func filterAndSortShapeTheVisibleRows() {
+        window.filterText = "relay"
+        #expect(window.rows.count == 4)
+        window.sort = TableSort(column: "Age")
+        #expect(window.rows.map(\.name) == ["webhook-relay-3", "webhook-relay-2", "webhook-relay-0", "webhook-relay-1"])
+        window.filterText = "!Running"
+        #expect(window.rows.count == 4)
+    }
+
+    @Test func selectionMovesAndStopsAtTheEnds() {
+        window.moveSelection(by: 1)
+        #expect(window.selectedRow?.name == "checkout-api-7d9f8b6c4-q4tjr")
+        window.moveSelection(by: -5)
+        #expect(window.selectedRow?.name == "checkout-api-7d9f8b6c4-m8wzn")
+        window.moveSelection(by: 100)
+        #expect(window.selectedRow?.name == "webhook-relay-3")
+    }
+
+    @Test func commandsNavigate() async {
+        await window.run(command: "deploy")
+        #expect(window.currentType?.id == "deployments.apps")
+        #expect(window.rows.map(\.name) == ["checkout-api", "checkout-worker", "pgbouncer"])
+
+        await window.run(command: "ns all")
+        #expect(window.namespace == .all)
+        #expect(window.showsNamespaceColumn)
+
+        await window.run(command: "pf")
+        #expect(window.destination == .forwards)
+
+        await window.run(command: "ctx staging")
+        #expect(window.context?.name == "staging")
+    }
+
+    @Test func badCommandsLeaveANoticeAndChangeNothing() async {
+        await window.run(command: "frobnicate")
+        #expect(window.notice == "No resource type is called frobnicate.")
+        await window.run(command: "ns nowhere")
+        #expect(window.notice == "No namespace is called nowhere.")
+        await window.run(command: "ctx nowhere")
+        #expect(window.notice == "No context is called nowhere.")
+        #expect(window.currentType?.id == "pods")
+        #expect(window.namespace == .named("payments"))
+    }
+
+    @Test func changesWaitForConfirmation() async throws {
+        let ref = try #require(window.selectedRef)
+        window.request(.delete(ref))
+        #expect(window.pendingAction == .delete(ref))
+        await window.confirmPendingAction()
+        #expect(window.pendingAction == nil)
+        #expect(window.notice == "Deleted pod/checkout-api-7d9f8b6c4-m8wzn.")
+    }
+
+    @Test func readOnlyContextsRefuseChanges() async throws {
+        let ref = try #require(window.selectedRef)
+        settings.setReadOnly(true, context: "prod-us-east")
+        window.request(.delete(ref))
+        #expect(window.pendingAction == nil)
+        #expect(window.notice == "prod-us-east is read-only.")
+    }
+
+    @Test func markingAContextReadOnlyWhileTheDialogIsOpenStopsTheChange() async throws {
+        let ref = try #require(window.selectedRef)
+        window.request(.delete(ref))
+        settings.setReadOnly(true, context: "prod-us-east")
+        await window.confirmPendingAction()
+        #expect(window.notice == "prod-us-east is read-only.")
+    }
+
+    @Test func changesATypeDoesNotSupportAreRefused() async throws {
+        let ref = try #require(window.selectedRef)
+        #expect(window.refusal(for: .restart(ref)) == "Pods can't be restarted.")
+        #expect(window.refusal(for: .scale(ref, replicas: 2)) == "Pods can't be scaled.")
+        await window.run(command: "deploy")
+        let deployment = try #require(window.selectedRef)
+        #expect(window.refusal(for: .scale(deployment, replicas: 2)) == nil)
+        #expect(window.selectedReplicas == 3)
+    }
+
+    @Test func inspectorLoadsTheSelectedTab() async throws {
+        await window.refreshInspector()
+        #expect(window.description?.sections.first?.title == "Overview")
+        window.inspectorTab = .yaml
+        await window.refreshInspector()
+        #expect(window.yaml?.contains("name: checkout-api-7d9f8b6c4-m8wzn") == true)
+        window.inspectorTab = .events
+        await window.refreshInspector()
+        #expect(window.events?.rows.count == 3)
+    }
+
+    @Test func logsReadTheSelectedPod() async throws {
+        let ref = try #require(window.selectedRef)
+        await window.logs.open(ref, cluster: try #require(window.activeCluster))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(window.logs.lines.count == 9)
+        #expect(window.logs.lines.last?.level == .error)
+        #expect(window.logs.containers == ["api", "envoy"])
+        window.logs.filter = "retry"
+        #expect(window.logs.lines.count == 3)
+        #expect(window.logs.text().split(separator: "\n").count == 3)
+    }
+
+    @Test func settingsPersist() throws {
+        let suite = "binnacle-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let first = Settings(defaults: defaults)
+        first.setReadOnly(true, context: "prod")
+        first.togglePin("nodes")
+        first.togglePin("pods")
+        let second = Settings(defaults: defaults)
+        #expect(second.isReadOnly("prod"))
+        #expect(second.pinnedTypes == ["deployments.apps", "services", "events", "nodes"])
+        defaults.removePersistentDomain(forName: suite)
+    }
+}
