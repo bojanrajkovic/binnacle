@@ -30,14 +30,33 @@ A local build is signed ad hoc unless `DEV_IDENTITY` names a certificate.
 
 ## Releasing
 
-`make dist` needs a Developer ID certificate in the keychain and a notary key stored by
-`make notary-setup`. Pass the team:
+To release, bump `VERSION` on `main`, then publish a GitHub release with a new `vX.Y.Z` tag.
+Publishing the release starts `.github/workflows/release.yml`. It imports the Developer ID
+certificate into a temporary keychain and runs `make dist`, which signs, notarizes, and staples
+the app, then zips it. It then attests the zip and attaches the zip and its checksum to the
+release.
+
+The workflow reads its secrets from the `release` environment:
+
+| Secret | Contents |
+| --- | --- |
+| `BUILD_CERTIFICATE_BASE64` | The Developer ID Application certificate and key, as a base64 `.p12`. |
+| `P12_PASSWORD` | The `.p12` file's password. |
+| `NOTARY_KEY_P8` | The App Store Connect API key, as the text of its `.p8` file. |
+| `NOTARY_KEY_ID` | The API key's ID. |
+| `NOTARY_ISSUER_ID` | The API key's issuer ID. |
+
+`make dist` also runs on a Mac. It needs:
+
+- a Developer ID certificate in the keychain;
+- an App Store Connect API key that `make notary-setup` stored;
+- a `vX.Y.Z` tag on `HEAD` that matches the `VERSION` file.
+
+Pass your team ID:
 
 ```bash
 make dist TEAM_ID=<team id>
 ```
-
-It fails unless `HEAD` carries a `vX.Y.Z` tag that matches the `VERSION` file.
 
 ## Continuous integration
 

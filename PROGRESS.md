@@ -70,6 +70,7 @@ closed.
 
 ## Not built
 
-- A release workflow. `make dist` exists and has not been run.
+- `.github/workflows/release.yml` and `make dist` are untested because no release has been
+  published.
 - YAML editing, Helm, iPadOS and iOS.
   [PLAN.md](PLAN.md#later) lists them.

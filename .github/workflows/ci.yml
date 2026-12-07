@@ -16,8 +16,8 @@ concurrency:
 jobs:
   swift:
     name: Compile and test
-    # The image with Xcode 27. The Makefile picks the version .xcode-version names from the ones
-    # the image carries, and `make deps` fails if it isn't there.
+    # The image with Xcode 27. The Makefile selects the Xcode version in .xcode-version from the
+    # versions installed on the image. `make deps` fails when that version is missing.
     runs-on: xcode-27
     # Stops a stalled step from holding the runner for GitHub's 6-hour default.
     timeout-minutes: 45
