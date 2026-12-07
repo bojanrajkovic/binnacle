@@ -31,6 +31,15 @@ A local build is signed ad hoc unless `DEV_IDENTITY` names a certificate.
 ## Releasing
 
 To release, bump `VERSION` on `main`, then publish a GitHub release with a new `vX.Y.Z` tag.
+The `release-notes` skill (`.claude/skills/release-notes/SKILL.md`) prepares the `VERSION` bump
+and the release. The skill:
+
+1. Drafts plain-language notes from the changes since the last tag and shows them to you.
+2. Opens the `VERSION` bump PR and puts the notes in a draft release.
+3. Pins the draft to the bump PR's merge commit after the PR merges.
+
+You publish the draft.
+
 Publishing the release starts `.github/workflows/release.yml`. It imports the Developer ID
 certificate into a temporary keychain and runs `make dist`, which signs, notarizes, and staples
 the app, then zips it. It then attests the zip and attaches the zip and its checksum to the
