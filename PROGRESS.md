@@ -69,9 +69,11 @@ The tests started a service forward and a pod forward, watched the traffic count
 replaced a service's pods during a forward, and stopped a forward to check that the local port
 closed.
 
+`.github/workflows/release.yml` built, signed, notarized, and attested the v0.1.0 release. Its
+zip passes `shasum -c`, `gh attestation verify`, and Gatekeeper, and the app's notarization
+ticket is stapled.
+
 ## Not built
 
-- `.github/workflows/release.yml` and `make dist` are untested because no release has been
-  published.
 - YAML editing, Helm, iPadOS and iOS.
   [PLAN.md](PLAN.md#later) lists them.
