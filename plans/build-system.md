@@ -36,7 +36,8 @@ and the release. The skill:
 
 1. Drafts plain-language notes from the changes since the last tag and shows them to you.
 2. Opens the `VERSION` bump PR and puts the notes in a draft release.
-3. Pins the draft to the bump PR's merge commit after the PR merges.
+3. Asks whether to merge the bump PR and, if you say yes, merges it after its checks pass.
+4. Pins the draft to the bump PR's merge commit after the PR merges.
 
 You publish the draft.
 

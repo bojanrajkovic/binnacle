@@ -15,7 +15,7 @@ flowchart LR
   D --> A{Maintainer approves?}
   A -- changes --> D
   A -- yes --> W[Bump PR + draft release]
-  W --> M[Maintainer merges the bump PR]
+  W --> M[You or the maintainer merges the bump PR]
   M --> P[Pin the draft to the merge commit]
   P --> X[Maintainer publishes]
 ```
@@ -101,7 +101,14 @@ gh release create vX.Y.Z --draft --target main --title "Binnacle X.Y.Z" --notes-
 
 GitHub creates a draft's tag when the draft is published, on the draft's target commit. `--target main` is a placeholder until step 5 pins the draft to a commit.
 
-Tell the maintainer to merge the bump PR, and to tell you when it has merged. If you skipped step 3, go straight to step 5.
+If you skipped step 3, go straight to step 5. Otherwise, ask the maintainer whether you should merge the bump PR. If they say no, wait for them to tell you that the bump PR has merged. If they say yes, wait for the bump PR's checks to finish, then squash-merge it:
+
+```sh
+ci-wait <N>                  # exits 0 when every check passes
+gh pr merge <N> --squash
+```
+
+If a check fails, show the maintainer the failure and stop.
 
 ## 5. Pin the draft
 
