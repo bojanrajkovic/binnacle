@@ -1,0 +1,49 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>bojanrajkovic/renovate-config"],
+  "semanticCommits": "disabled",
+  "customDatasources": {
+    "xcode": {
+      "description": "Lists Xcode releases from xcodereleases.com, the feed that the xcodes tool reads. The transform keeps final releases and drops betas and release candidates",
+      "defaultRegistryUrlTemplate": "https://xcodereleases.com/data.json",
+      "format": "json",
+      "transformTemplates": [
+        "{ \"releases\": $[version.release.release = true].{ \"version\": version.number }, \"homepage\": \"https://developer.apple.com/xcode/\" }"
+      ]
+    }
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Reads the Xcode version that the Makefile builds with from `.xcode-version`",
+      "managerFilePatterns": ["/^\\.xcode-version$/"],
+      "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
+      "depNameTemplate": "Xcode",
+      "datasourceTemplate": "custom.xcode",
+      "versioningTemplate": "loose"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Xcode updates wait for a person. A new Xcode changes the compiler and the SDK, and has to be installed on every Mac that builds Binnacle before the update merges",
+      "matchPackageNames": ["Xcode"],
+      "automerge": false,
+      "prBodyNotes": [
+        "Install this Xcode with `xcodes install`. Then check out this branch and run `make check`, `make test`, and `make build`."
+      ]
+    },
+    {
+      "description": "Swift package updates wait for a person. Binnacle works around bugs in swiftkube and builds the Shell tab on libghostty, so after each update someone tests the workarounds and the Shell tab by hand",
+      "matchManagers": ["swift"],
+      "automerge": false,
+      "postUpgradeTasks": {
+        "commands": ["scripts/renovate/swift-packages.sh"],
+        "fileFilters": ["Package.resolved"],
+        "executionMode": "branch"
+      },
+      "prBodyNotes": [
+        "Renovate changes `Package.swift`, and `scripts/renovate/swift-packages.sh` updates `Package.resolved` without running Swift. If CI's **Compile and test** job fails to resolve packages, run `swift package resolve` on this branch and push the result."
+      ]
+    }
+  ]
+}

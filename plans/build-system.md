@@ -63,6 +63,33 @@ make dist TEAM_ID=<team id>
 `.github/workflows/ci.yml` runs `make check` and `make test` on every pull request and every
 push to `main`.
 
+## Dependency updates
+
+[Renovate](https://docs.renovatebot.com) opens pull requests for dependency updates.
+`renovate.json` extends the shared preset `github>bojanrajkovic/renovate-config` and adds rules
+for Xcode and Swift packages. With the preset, Renovate merges minor, patch, and digest updates
+once their checks pass. Major updates, and minor updates to 0.x versions, wait for a person.
+
+| Dependency | File | Merges on its own |
+| --- | --- | --- |
+| kubectl, kubelogin | `mise.toml` | Minor and patch |
+| kind | `mise.toml` | Patch, because kind is still 0.x |
+| Actions | `.github/workflows/` | Minor, patch, and digest |
+| Swift packages | `Package.swift` | No |
+| Xcode | `.xcode-version` | No |
+
+Swift package updates wait for a person, because Binnacle works around bugs in swiftkube and
+builds the Shell tab on libghostty. After each update, someone tests the workarounds and the
+Shell tab by hand. Xcode updates wait too: the new Xcode has to be installed on each Mac that
+builds Binnacle before the update merges.
+
+Renovate finds Swift packages by reading `.package(url:)` calls, so `Package.swift` declares
+every dependency with one. Renovate changes only `Package.swift`, so
+`scripts/renovate/swift-packages.sh` runs as a post-upgrade task. For each updated package, it
+moves the pin in `Package.resolved` to the commit that the new tag points to. It reads tags with
+`git ls-remote` instead of running `swift package resolve`, which would run the new version's
+manifest on a Renovate worker that has a key to write to every repository.
+
 ## Environment switches
 
 Set these when running the built executable, `build/Binnacle.app/Contents/MacOS/Binnacle`.
