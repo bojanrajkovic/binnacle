@@ -26,8 +26,8 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - CPU and memory use on Pods and Nodes when the cluster runs metrics-server, refreshed every 15
   seconds. Pods also show CPU and memory as a percentage of their requests and limits, sidecars
   included. Nodes show them as a percentage of their allocatable resources.
-- The detail page slides in over the table and has five tabs: Describe, YAML (without managed
-  fields), Events, Logs, and Shell. `j` and `k` step through objects on the page. If the object
+- The detail page replaces the table instantly, because `NavigationStack` on macOS switches pages
+  in one frame. It has five tabs: Describe, YAML (without managed fields), Events, Logs, and Shell. `j` and `k` step through objects on the page. If the object
   leaves the table, the page closes and the window shows a notice.
 - Logs: follow, the previous run, pod and container pickers, every pod of a workload merged, a
   regular-expression filter, wrap, timestamps, copy, save. The buffer keeps about the latest
@@ -73,8 +73,3 @@ closed.
 - A release workflow. `make dist` exists and has not been run.
 - YAML editing, Helm, iPadOS and iOS.
   [PLAN.md](PLAN.md#later) lists them.
-
-## Known problems
-
-- Nobody has checked the detail page's slide-in animation, because snapshots show only the end
-  state.

@@ -1,8 +1,8 @@
 # Binnacle
 
 Binnacle is a macOS app for browsing and operating Kubernetes clusters. It has the single-key
-actions of [k9s](https://k9scli.io) in a native window, with a sidebar and menus. An object's
-details slide in over the table, like a pushed page on iOS.
+actions of [k9s](https://k9scli.io) in a native window, with a sidebar and menus. Opening an
+object replaces the table with the object's detail page. Esc returns to the table.
 
 ![The Pods table with CPU and memory columns and a failing pod selected](plans/screenshots/pods.png)
 
