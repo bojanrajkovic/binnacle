@@ -5,8 +5,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
 
 ## Built and working
 
-- Contexts from `KUBECONFIG` or `~/.kube/config`, with client-certificate and bearer-token
-  credentials. Each window connects to one context. Click the window title to switch contexts.
+- Contexts from `KUBECONFIG` or `~/.kube/config`, with client-certificate, bearer-token, and
+  exec-plugin credentials. Binnacle runs an exec plugin itself and runs it again 30 seconds before
+  its credential expires. Each window connects to one context. Click the window title to switch contexts.
   The subtitle under the title shows the type, namespace, and row count.
 - A sidebar of every resource type the cluster serves, grouped by API group. Pinned types appear at
   the top instead of in their API group. Pin and unpin from a row's context menu. Pinned types show their row count, which refreshes
