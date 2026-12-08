@@ -14,7 +14,7 @@
   "rows": [
     {
       "cells": ["checkout-api-7d9f8b6c4-m8wzn", "2/2", "Running", 0, "6d", "10.244.1.14", "ip-10-0-1-42"],
-      "object": { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "checkout-api-7d9f8b6c4-m8wzn", "namespace": "payments", "uid": "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a01", "creationTimestamp": "2026-03-08T09:15:02Z" } }
+      "object": { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "checkout-api-7d9f8b6c4-m8wzn", "namespace": "payments", "uid": "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a01", "creationTimestamp": "2026-03-08T09:15:02Z", "ownerReferences": [{ "apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "checkout-api-7d9f8b6c4", "uid": "5b0e2d7a-81c4-4e39-b2f6-1d7a9c3e8f20", "controller": true }] } }
     },
     {
       "cells": ["checkout-api-7d9f8b6c4-q4tjr", "1/2", "CrashLoopBackOff", 17, "41m", "10.244.2.19", "ip-10-0-2-8"],
