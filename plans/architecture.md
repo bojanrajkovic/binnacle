@@ -314,8 +314,8 @@ The palette is a panel over the table or the detail page, open while `WindowMode
 isn't nil. On macOS, SwiftUI's `@FocusState` can't focus a text field inside a toolbar item, so
 the palette is a panel instead of a toolbar field. The palette closes on Esc, on Return, or when
 its field loses focus. `WindowModel` then sets `focusRequest` to `.detail` if a detail page is
-open and to `.table` otherwise, so the single-key shortcuts work again. After Return, it sets
-`focusRequest` only once the command has run, because most commands close the detail page.
+open and to `.table` otherwise, so the single-key shortcuts work again. After Return, it waits
+for the command to run before it sets `focusRequest`, because most commands close the detail page.
 
 `WindowAction` is every action a window can take. The single-key shortcuts, the menu bar, and the
 row's context menu all perform these actions. `WindowAction.forKey` maps each key to an action,
