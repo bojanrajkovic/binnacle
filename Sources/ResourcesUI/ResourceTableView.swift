@@ -50,13 +50,16 @@ public struct ResourceTableView: View {
                 menu(selecting: id)
             }
         } primaryAction: { _ in
-            model.perform(.describe)
+            model.perform(.open)
         }
         .windowKeys(model)
         .onChange(of: sortOrder) { _, order in
             model.sort = order.first.map { TableSort(column: $0.column, ascending: $0.order == .forward) }
         }
-        .onChange(of: model.destination) { _, _ in sortOrder = [] }
+        // A new table starts unsorted, except one restored on leaving a scope, which keeps its sort.
+        .onChange(of: model.destination) { _, _ in
+            sortOrder = model.sort.map { [ColumnComparator(column: $0.column, order: $0.ascending ? .forward : .reverse)] } ?? []
+        }
         // The table that replaces the old one starts unfocused, so this focuses it if the old
         // table had focus.
         .onChange(of: model.columns.map(\.id)) { _, _ in
@@ -155,6 +158,10 @@ public struct ResourceTableView: View {
     private func menu(selecting id: ResourceTable.Row.ID) -> some View {
         let actions: [WindowAction] = [.describe, .yaml, .logs, .events, .shell]
         let changes: [WindowAction] = [.portForward, .scale, .restart, .delete]
+        if let row = model.table.rows.first(where: { $0.id == id }), model.childKind(of: row) != nil {
+            Button("Show \(model.openTitle(for: row))") { run(.open, on: id) }
+            Divider()
+        }
         ForEach(actions, id: \.self) { action in
             Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))
         }

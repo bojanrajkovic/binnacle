@@ -112,6 +112,14 @@ enum Snapshots {
             try await scene(name, MainView(model: model))
         }
 
+        // A Deployment opened to show its pods, and a CronJob opened through a Job to its pods.
+        for (name, command, depth) in [("deployment-pods", "deployments", 1), ("cronjob-job-pods", "cronjobs", 2)] {
+            await model.run(command: command)
+            model.selection = model.rows.first { model.childKind(of: $0) != nil }?.id
+            for _ in 0..<depth where model.selectedChildKind != nil { await model.openChildren() }
+            if !model.scopes.isEmpty { try await scene(name, MainView(model: model)) }
+        }
+
         // Deployments in All namespaces, to show that the Namespace column leaves room for the
         // server's columns.
         let namespace = model.namespace

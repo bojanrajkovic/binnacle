@@ -3,9 +3,9 @@ import StateKit
 import SwiftUI
 
 extension View {
-    /// Handles k9s keys for a window. On the table it handles the single-letter actions. On a
-    /// detail page it also handles Esc, which goes back, and the arrow keys, which step through
-    /// rows.
+    /// Handles k9s keys for a window. On the table it handles the single-letter actions, and Esc
+    /// clears the filter, then leaves a scope. On a detail page Esc goes back, and the arrow keys
+    /// step through rows.
     public func windowKeys(_ model: WindowModel) -> some View {
         onKeyPress(phases: .down) { press in
             // The menu bar handles Command shortcuts.
@@ -23,6 +23,10 @@ extension View {
                 }
                 if model.isEnabled(.clearFilter) {
                     model.perform(.clearFilter)
+                    return .handled
+                }
+                if model.isEnabled(.up) {
+                    model.perform(.up)
                     return .handled
                 }
                 return .ignored

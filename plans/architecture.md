@@ -302,10 +302,41 @@ says only that it's no longer in the table.
 
 ```mermaid
 stateDiagram-v2
-    Table --> Detail: d y e l s, Return, double-click
+    Table --> Detail: d y e l s, Return on a row that owns nothing
+    Table --> Scoped: Return on an owner
+    Scoped --> Scoped: Return on an owner
+    Scoped --> Table: esc, breadcrumb, sidebar, command field
+    Scoped --> Detail: d y e l s
     Detail --> Detail: d y e l s switch tabs, j k step rows
     Detail --> Table: esc, ⌘[, Back, object gone
 ```
+
+### Opening an owner
+
+Return on an owner's row replaces the table with what the owner has: a workload's or Service's
+pods, a Node's pods, or a CronJob's Jobs. KubeKit decides what that is. `ChildKind` reads the
+type and row, and `ChildList` turns the owner's object into a list request:
+
+| Owner | Lists | Matched by |
+| --- | --- | --- |
+| Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, Service | Pods in the owner's namespace | Label selector from `spec.selector`, applied by the server |
+| Node | Pods in every namespace | Field selector `spec.nodeName=<node>`, applied by the server |
+| CronJob | Jobs in the owner's namespace | Owner UID in each row's `ownerReferences`, checked by the window |
+
+A CronJob's Jobs share no label you can count on, and the API server can't filter on owners, so
+the window lists every Job in the namespace and keeps the CronJob's. A Service whose Selector
+column reads `<none>` has no pods, so Return opens Describe instead.
+
+`WindowModel.scopes` is a stack, because a CronJob opens its Jobs and each Job opens its pods.
+Each `Scope` keeps the owner, its `ChildList`, and the table it replaced: the type, selection,
+filter, and sort. `esc` and the breadcrumb pop scopes and restore that table. The sidebar, the
+command field, and the namespace picker clear the stack. The namespace picker returns to the
+first type, because the owner may not be in the new namespace.
+
+Inside a scope, the table lists the owner's namespace whatever the picker shows, and the
+scope's selector is joined with any `-l` chips. Scoped lists don't update the sidebar counts.
+After each reload, the window gets the owner. When the server answers 404, the scope stays and a
+notice says the owner was deleted, so the last pods can still be read.
 
 `Command` parses the command palette's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.

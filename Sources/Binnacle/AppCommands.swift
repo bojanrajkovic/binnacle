@@ -14,6 +14,10 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Resource") {
+            // Finder's shortcuts for opening a folder and going to the enclosing one.
+            item(.open, key: .downArrow)
+            item(.up, key: .upArrow)
+            Divider()
             item(.describe, key: "1")
             item(.yaml, key: "2")
             item(.events, key: "3")

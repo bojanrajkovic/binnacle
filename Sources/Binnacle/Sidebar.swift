@@ -37,7 +37,8 @@ struct Sidebar: View {
     }
 
     private var selection: Binding<Destination?> {
-        Binding(get: { model.destination }, set: { destination in
+        // Inside a scope, the type the user started from stays selected.
+        Binding(get: { model.sidebarDestination }, set: { destination in
             if let destination { Task { await model.show(destination) } }
         })
     }

@@ -16,6 +16,11 @@ This file lists what works, what is built but unverified, what isn't built, and 
   colored by health. A watch keeps the table current. The Name column is wide enough for 63
   characters, the longest a pod name can be. Longer names are truncated in the middle, and
   hovering over one shows the full name.
+- Return on a Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, or Service shows its pods, as
+  k9s does. Return on a Node shows the pods on it, in every namespace. Return on a CronJob shows
+  its Jobs, and Return on one of those shows its pods. A breadcrumb above the table shows the path,
+  and `esc` goes back up a level, to the row and filter you left. Return on any other row, or on a
+  Service without a selector, opens Describe.
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
   Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
   pattern then filters the rows that come back. Sort by any column.
