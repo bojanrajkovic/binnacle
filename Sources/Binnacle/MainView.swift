@@ -21,7 +21,7 @@ struct MainView: View {
                 // `content` to the full height so the hint bar stays at the bottom of the window.
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .commandPalette(model)
+                    .commandPalette(model, isActive: model.detail == nil)
                     .safeAreaBar(edge: .bottom, spacing: 0) { HintBar(model: model) }
                     .navigationTitle(model.context?.name ?? "Binnacle")
                     .navigationDestination(isPresented: Binding(

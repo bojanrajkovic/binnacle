@@ -99,7 +99,7 @@ public enum WindowSheet: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A view the window should move keyboard focus to.
+/// A view that the window should move keyboard focus to.
 public enum FocusRequest: Equatable, Sendable {
     case filter
     case table

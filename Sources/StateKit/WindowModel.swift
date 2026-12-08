@@ -494,6 +494,18 @@ public final class WindowModel {
     /// when no page is open.
     public func closeCommandPalette() {
         commandText = nil
+        focusContent()
+    }
+
+    /// Closes the command palette and runs its line. It requests focus only after the command
+    /// runs, because most commands close the detail page and show a table.
+    public func submitCommand(_ line: String) async {
+        commandText = nil
+        await run(command: line)
+        focusContent()
+    }
+
+    private func focusContent() {
         focusRequest = detail == nil ? .table : .detail
     }
 

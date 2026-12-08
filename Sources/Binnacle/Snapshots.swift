@@ -135,8 +135,8 @@ enum Snapshots {
             model.detail = nil
         }
 
-        // The palette itself closes when its field loses focus, and a snapshot window never has
-        // focus, so this scene shows only its completion list.
+        // A snapshot window never has focus, so the palette would close as soon as it appeared.
+        // This scene renders only the palette's completion list.
         await model.run(command: "pods")
         try await scene(
             "command-completions", size: NSSize(width: 492, height: 250),

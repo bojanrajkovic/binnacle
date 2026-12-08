@@ -3,13 +3,13 @@ import KubeKit
 import StateKit
 import SwiftUI
 
-/// The panel that `:` and ⌘K open over the table or the detail page. Typing a resource name,
-/// `ctx`, `ns`, or `pf` and pressing Return goes there. Matching resource types appear under the
-/// field while typing.
+/// The panel that `:` and ⌘K open over the table or the detail page. Return runs the command in
+/// the field: a resource name, `ns <name>`, `ctx <name>`, or `pf`. As the user types, matching
+/// resource types appear under the field.
 ///
-/// It's a panel instead of a toolbar field because SwiftUI's `@FocusState` doesn't reach a text
-/// field inside a toolbar item on macOS, so a shortcut couldn't focus it. A narrow window also
-/// moved a toolbar field into the overflow menu, out of reach of the keys.
+/// It's a panel, not a toolbar field, because on macOS SwiftUI's `@FocusState` can't focus a text
+/// field inside a toolbar item. In a narrow window, the toolbar also moves its items into the
+/// overflow menu, where a shortcut can't focus them.
 struct CommandPalette: View {
     @Bindable var model: WindowModel
 
@@ -52,15 +52,16 @@ struct CommandPalette: View {
         .shadow(color: .black.opacity(0.15), radius: 16, y: 6)
         .padding(.top, Theme.pagePadding)
         .onChange(of: text) { _, _ in highlighted = 0 }
-        // Clicking anywhere else, or another shortcut that moves focus, closes the palette.
+        // The palette closes when its field loses focus, such as after a click elsewhere or a
+        // shortcut that focuses another view.
         .onChange(of: focused) { _, isFocused in
             if !isFocused, model.commandText != nil { model.closeCommandPalette() }
         }
         .onAppear { focused = true }
     }
 
-    /// The field writes its text once more as it closes, so the binding ignores writes after the
-    /// palette has closed. Otherwise that write would open the palette again.
+    /// The text field writes its text once more as the palette closes. The binding drops writes
+    /// while `commandText` is nil, because that last write would reopen the palette.
     private var textBinding: Binding<String> {
         Binding(get: { text }, set: { if model.commandText != nil { model.commandText = $0 } })
     }
@@ -73,28 +74,30 @@ struct CommandPalette: View {
 
     private func submit() {
         var line = text
-        // With completions showing, Return takes the highlighted one and keeps any namespace typed after it.
+        // If the first word doesn't name a resource type, Return replaces it with the highlighted
+        // completion and keeps the rest of the line, such as a namespace.
         if let type = completions[safe: highlighted], ResourceType.named(text.split(separator: " ").first.map(String.init) ?? "", in: model.types) == nil {
             let rest = text.split(separator: " ").dropFirst().joined(separator: " ")
             line = [type.id, rest].filter { !$0.isEmpty }.joined(separator: " ")
         }
-        model.closeCommandPalette()
-        Task { await model.run(command: line) }
+        Task { await model.submitCommand(line) }
     }
 }
 
 extension View {
-    /// Shows the command palette over the view while it's open. The table and the detail page
-    /// each need it, because an overlay on the `NavigationStack` draws under a pushed page.
-    func commandPalette(_ model: WindowModel) -> some View {
+    /// Shows the command palette over the view while `commandText` is non-nil and `isActive` is
+    /// true. The table and the detail page each apply this modifier, because an overlay on the
+    /// `NavigationStack` draws under a pushed page. The table sets `isActive` to false while a
+    /// detail page is open, so the window shows one palette.
+    func commandPalette(_ model: WindowModel, isActive: Bool = true) -> some View {
         overlay(alignment: .top) {
-            if model.commandText != nil { CommandPalette(model: model) }
+            if isActive, model.commandText != nil { CommandPalette(model: model) }
         }
     }
 }
 
-/// The toolbar button that opens the command palette. A narrow window moves it into the
-/// toolbar's overflow menu, where it still works.
+/// The toolbar button that opens the command palette. In a narrow window, the toolbar moves the
+/// button into its overflow menu, and the menu item opens the palette too.
 struct CommandPaletteButton: View {
     let model: WindowModel
 
@@ -109,7 +112,7 @@ struct CommandPaletteButton: View {
     }
 }
 
-/// The resource types that match what has been typed.
+/// A list of the resource types that match the palette's text.
 struct CompletionList: View {
     let types: [ResourceType]
     let highlighted: Int
