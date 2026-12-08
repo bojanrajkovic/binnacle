@@ -138,6 +138,8 @@ public final class WindowModel {
     public var sheet: WindowSheet?
     /// Set to move keyboard focus. The view clears it once it has moved.
     public var focusRequest: FocusRequest?
+    /// The text in the command palette, or nil while the palette is closed.
+    public var commandText: String?
 
     private var cluster: (any ClusterClient)?
     private var watch: Task<Void, Never>?
@@ -488,7 +490,14 @@ public final class WindowModel {
 
     // MARK: - Commands
 
-    /// Runs a line from the command field.
+    /// Closes the command palette and returns keyboard focus to the detail page, or to the table
+    /// when no page is open.
+    public func closeCommandPalette() {
+        commandText = nil
+        focusRequest = detail == nil ? .table : .detail
+    }
+
+    /// Runs a line from the command palette.
     public func run(command text: String) async {
         switch Command.parse(text, types: types) {
         case .resource(let type, let namespace):

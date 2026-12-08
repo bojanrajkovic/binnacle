@@ -41,6 +41,12 @@ struct DetailPage: View {
         .focused($focused)
         .windowKeys(model)
         .onAppear { focused = true }
+        .onChange(of: model.focusRequest) { _, request in
+            if request == .detail {
+                focused = true
+                model.focusRequest = nil
+            }
+        }
     }
 
     private func header(_ ref: ObjectRef, _ row: ResourceTable.Row) -> some View {

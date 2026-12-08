@@ -99,11 +99,11 @@ public enum WindowSheet: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A text field the window should move keyboard focus to.
+/// A view the window should move keyboard focus to.
 public enum FocusRequest: Equatable, Sendable {
-    case command
     case filter
     case table
+    case detail
 }
 
 /// A port the Port-Forward sheet offers.
@@ -170,7 +170,7 @@ extension WindowModel {
             } else {
                 notice = "Port-forward works on pods and services."
             }
-        case .focusCommand: focusRequest = .command
+        case .focusCommand: if commandText == nil { commandText = "" }
         case .focusFilter: focusRequest = .filter
         case .clearFilter:
             filterText = ""
