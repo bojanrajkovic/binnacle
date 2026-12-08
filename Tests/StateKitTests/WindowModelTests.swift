@@ -492,6 +492,41 @@ import Testing
         #expect(try await window.forwardPorts(for: service).map(\.number) == [80, 9901])
     }
 
+    @Test func goToResourceOpensThePaletteAndKeepsTypedText() {
+        window.perform(.focusCommand)
+        #expect(window.commandText == "")
+        window.commandText = "dep"
+        window.perform(.focusCommand)
+        #expect(window.commandText == "dep")
+    }
+
+    @Test func closingThePaletteFocusesTheTable() {
+        window.perform(.focusCommand)
+        window.closeCommandPalette()
+        #expect(window.commandText == nil)
+        #expect(window.focusRequest == .table)
+    }
+
+    @Test func closingThePaletteOverAPageFocusesThePage() async {
+        await window.run(command: "pods")
+        window.selection = window.rows.first?.id
+        window.perform(.describe)
+        window.perform(.focusCommand)
+        window.closeCommandPalette()
+        #expect(window.focusRequest == .detail)
+    }
+
+    @Test func aCommandThatClosesThePageFocusesTheTable() async {
+        await window.run(command: "pods")
+        window.selection = window.rows.first?.id
+        window.perform(.describe)
+        window.perform(.focusCommand)
+        await window.submitCommand("deploy")
+        #expect(window.commandText == nil)
+        #expect(window.detail == nil)
+        #expect(window.focusRequest == .table)
+    }
+
     @Test func clearFilterReturnsFocusToTheTable() {
         window.filterText = "relay"
         window.perform(.clearFilter)

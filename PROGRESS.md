@@ -22,8 +22,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - Hide and show columns from the table header's context menu. Drag a header to move or resize its
   column. Binnacle saves a separate column layout for each resource type and restores it at
   launch. `%CPU/R` and `%MEM/R` start hidden.
-- The command field (`:` or `⌘K`): resource names and short names, `ns <name>`, `ctx <name>`,
-  `pf`, with completions.
+- The command palette opens over the table or a detail page with `:`, `⌘K`, or the Go to
+  Resource toolbar button. It runs resource names and short names, `ns <name>`, `ctx <name>`,
+  and `pf`, and shows completions.
 - CPU and memory use on Pods and Nodes when the cluster runs metrics-server, refreshed every 15
   seconds. Pods also show CPU and memory as a percentage of their requests and limits, sidecars
   included. Nodes show them as a percentage of their allocatable resources.

@@ -135,10 +135,12 @@ enum Snapshots {
             model.detail = nil
         }
 
+        // A snapshot window never has focus, so the palette would close as soon as it appeared.
+        // This scene renders only the palette's completion list.
         await model.run(command: "pods")
         try await scene(
-            "command-field", size: NSSize(width: 372, height: 250),
-            CompletionList(types: model.completions(for: "s"), highlighted: 0) { _ in })
+            "command-completions", size: NSSize(width: 492, height: 250),
+            CompletionList(types: model.completions(for: "s"), highlighted: 0) { _ in }.frame(width: 480))
 
         if demo, let cluster = model.activeCluster {
             let services = model.types.first { $0.isService }

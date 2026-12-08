@@ -33,7 +33,7 @@ graph TD
 | `LogsUI` | The log view. |
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
 | `ShellUI` | The Shell tab: a terminal from libghostty-spm attached to a shell in a container. |
-| `Binnacle` | The app: windows, sidebar, detail page, command field, menus, settings, snapshots. |
+| `Binnacle` | The app: windows, sidebar, detail page, command palette, menus, settings, snapshots. |
 
 A `*UI` target never imports another feature's `*UI` target. `KubeKit` and `StateKit` import no
 AppKit or SwiftUI, so tests run without a window and an iOS app can reuse them.
@@ -307,8 +307,15 @@ stateDiagram-v2
     Detail --> Table: esc, ⌘[, Back, object gone
 ```
 
-`Command` parses the command field's text: a resource name or short name with an optional
+`Command` parses the command palette's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.
+
+The palette is a panel over the table or the detail page, open while `WindowModel.commandText`
+isn't nil. On macOS, SwiftUI's `@FocusState` can't focus a text field inside a toolbar item, so
+the palette is a panel instead of a toolbar field. The palette closes on Esc, on Return, or when
+its field loses focus. `WindowModel` then sets `focusRequest` to `.detail` if a detail page is
+open and to `.table` otherwise, so the single-key shortcuts work again. After Return, it waits
+for the command to run before it sets `focusRequest`, because most commands close the detail page.
 
 `WindowAction` is every action a window can take. The single-key shortcuts, the menu bar, and the
 row's context menu all perform these actions. `WindowAction.forKey` maps each key to an action,
