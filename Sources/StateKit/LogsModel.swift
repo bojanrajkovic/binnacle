@@ -1,3 +1,4 @@
+import AsyncAlgorithms
 import Foundation
 import KubeKit
 import Observation
@@ -28,6 +29,8 @@ public final class LogsModel {
     /// Incremented each time the streams stop. A cancelled stream can still deliver lines it had
     /// buffered, so each stream appends only while its number is current.
     private var run = 0
+    /// How long lines collect before they're appended. Short enough that following feels live.
+    private static let batchInterval = Duration.milliseconds(100)
 
     public init() {}
 
@@ -113,9 +116,13 @@ public final class LogsModel {
                 do {
                     var options = options
                     options.container = name.isEmpty ? nil : name
-                    for try await line in try await cluster.logs(pod: pod, options: options) {
+                    // The API server sends the backlog all at once. Appending it line by line redraws
+                    // and scrolls the view once per line, so lines are appended in batches instead.
+                    let batches = try await cluster.logs(pod: pod, options: options)
+                        .chunked(by: .repeating(every: Self.batchInterval))
+                    for try await batch in batches {
                         guard let self, run == self.run else { return }
-                        self.buffer.append(raw: line, pod: pod.name, container: name)
+                        for line in batch { self.buffer.append(raw: line, pod: pod.name, container: name) }
                     }
                 } catch {
                     // A cancelled stream reports an error too, and that isn't a problem to show.

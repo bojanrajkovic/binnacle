@@ -18,6 +18,8 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.37.8"),
         // Draws the terminal in the Shell tab. Pinned to the release that Hermes uses.
         .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026113001"),
+        // Batches log lines, so a log's backlog reaches the view in one update rather than line by line.
+        .package(url: "https://github.com/apple/swift-async-algorithms.git", from: "1.0.0"),
     ],
     targets: [
         // Talks to clusters: tables, logs, changes to workloads, and port-forwards.
@@ -31,7 +33,11 @@ let package = Package(
         ),
 
         // The models every screen reads: one per window, plus the app-wide port-forwards and settings.
-        .target(name: "StateKit", dependencies: ["KubeKit"], swiftSettings: swift6),
+        .target(
+            name: "StateKit",
+            dependencies: ["KubeKit", .product(name: "AsyncAlgorithms", package: "swift-async-algorithms")],
+            swiftSettings: swift6
+        ),
 
         // Shared fonts, metrics, colors, and small views.
         .target(name: "BinnacleUI", dependencies: ["KubeKit"], swiftSettings: swift6),

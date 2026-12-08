@@ -119,6 +119,7 @@ public struct LogView: View {
                 .padding(Theme.pagePadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .defaultScrollAnchor(.bottom)
             .onChange(of: lines.last?.id) { _, last in
                 if model.follow, let last { proxy.scrollTo(last, anchor: .bottom) }
             }
