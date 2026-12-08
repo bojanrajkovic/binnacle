@@ -30,6 +30,20 @@ import Testing
         #expect(podSelector(for: try JSONValue(json: Data(#"{"spec":{}}"#.utf8))) == nil)
     }
 
+    @Test func selectorIncludesMatchExpressions() throws {
+        let mixed = try JSONValue(json: Data(#"""
+            {"spec":{"selector":{"matchLabels":{"app":"ledger"},"matchExpressions":[
+              {"key":"env","operator":"In","values":["prod","staging"]},
+              {"key":"tier","operator":"NotIn","values":["cache"]},
+              {"key":"shard","operator":"Exists"},
+              {"key":"canary","operator":"DoesNotExist"}]}}}
+            """#.utf8))
+        #expect(podSelector(for: mixed) == "app=ledger,env in (prod,staging),tier notin (cache),shard,!canary")
+
+        let expressionsOnly = try JSONValue(json: Data(#"{"spec":{"selector":{"matchExpressions":[{"key":"app","operator":"In","values":["ledger"]}]}}}"#.utf8))
+        #expect(podSelector(for: expressionsOnly) == "app in (ledger)")
+    }
+
     @Test func descriptionHasTheSectionsAPersonChecksFirst() throws {
         let description = ObjectDescription(object: pod)
         #expect(description.sections.map(\.title) == ["Overview", "Labels", "Annotations", "Conditions", "Containers"])
