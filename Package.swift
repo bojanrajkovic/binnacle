@@ -19,7 +19,7 @@ let package = Package(
         // Draws the terminal in the Shell tab. Pinned to the release that Hermes uses.
         .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026113001"),
         // Batches log lines, so a log's backlog reaches the view in one update rather than line by line.
-        .package(url: "https://github.com/apple/swift-async-algorithms.git", from: "1.0.0"),
+        .package(url: "https://github.com/apple/swift-async-algorithms.git", from: "1.1.7"),
     ],
     targets: [
         // Talks to clusters: tables, logs, changes to workloads, and port-forwards.
