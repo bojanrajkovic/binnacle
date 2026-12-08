@@ -70,8 +70,8 @@ public struct PodInfo: Hashable, Sendable, Identifiable {
 /// The label selector that finds a workload's pods, built from `spec.selector`.
 /// Nil when the object has no selector, such as a Service without one.
 public func podSelector(for object: JSONValue) -> String? {
-    // Services put labels directly in spec.selector. Workloads nest them under matchLabels and
-    // matchExpressions.
+    // Services put labels directly in spec.selector. Workloads nest labels under matchLabels and
+    // expressions under matchExpressions.
     let selector = object.spec.selector
     let labels = selector.matchLabels.members.isEmpty ? selector.members.filter { $0.value.string != nil } : selector.matchLabels.members
     let terms = labels.sorted { $0.key < $1.key }.compactMap { key, value in value.string.map { "\(key)=\($0)" } }

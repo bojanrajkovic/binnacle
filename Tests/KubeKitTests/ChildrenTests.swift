@@ -68,7 +68,7 @@ import Testing
         #expect(ChildList(of: ref, object: try JSONValue(json: Data("{}".utf8)), kind: .pods, types: []) == nil)
     }
 
-    @Test func theDemoClusterAppliesFieldSelectorsAndOwners() async throws {
+    @Test func theDemoClusterAppliesFieldSelectorsAndSetsOwnerUIDs() async throws {
         let cluster = DemoCluster()
         let onNode = try await cluster.table(try type("pods"), namespace: "payments", labelSelector: nil, fieldSelector: "spec.nodeName=ip-10-0-2-8")
         #expect(onNode.rows.map(\.name) == [

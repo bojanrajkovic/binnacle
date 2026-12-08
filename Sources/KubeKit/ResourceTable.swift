@@ -23,7 +23,8 @@ public struct ResourceTable: Sendable, Equatable {
         public let name: String
         public let namespace: String?
         public let created: Date?
-        /// The UIDs in the object's `ownerReferences`, such as a CronJob's for each of its Jobs.
+        /// The UIDs in the object's `ownerReferences`. A Job's row has the UID of the CronJob that
+        /// created it.
         public let ownerUIDs: [String]
         /// One value per column, in column order.
         public let cells: [Cell]

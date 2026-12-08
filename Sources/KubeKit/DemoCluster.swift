@@ -61,7 +61,7 @@ public struct DemoCluster: ClusterClient {
         let apps = (labelSelector ?? "").split(separator: ",").compactMap { requirement in
             requirement.hasPrefix("app=") ? "\(requirement.dropFirst(4))-" : nil
         }
-        // A spec.nodeName requirement keeps the pods whose Node cell names the node.
+        // A spec.nodeName requirement keeps the pods whose Node cell matches the node's name.
         let node = (fieldSelector ?? "").split(separator: ",").first { $0.hasPrefix("spec.nodeName=") }?.dropFirst("spec.nodeName=".count)
         let nodeColumn = columns.firstIndex(of: "Node")
         let rows = listed.filter { cells in
@@ -211,13 +211,14 @@ public struct DemoCluster: ClusterClient {
         return seconds.map { Date(timeIntervalSinceReferenceDate: 820_000_000 - count * $0) }
     }
 
-    /// The demo UID of an object. Each kind's names are unique, so the kind and name are enough.
+    /// Returns the demo UID of an object. Names are unique within a kind, so the UID combines the
+    /// kind and name.
     static func uid(kind: String, name: String) -> String {
         "\(kind.lowercased())-\(name)"
     }
 
-    /// The UID of the CronJob that owns a Job, found by the Job's name, which is the CronJob's
-    /// name and a schedule number.
+    /// Returns the UID of the CronJob that owns a Job, or nil for other resources. A Job's name is
+    /// its CronJob's name followed by a schedule number.
     static func owner(of name: String, resource: String) -> String? {
         guard resource == "jobs" else { return nil }
         return tables["cronjobs"]?.rows.first { name.hasPrefix("\($0[0])-") }.map { uid(kind: "CronJob", name: $0[0]) }

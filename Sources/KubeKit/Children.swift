@@ -6,8 +6,8 @@ public enum ChildKind: Sendable, Hashable {
     case pods
     case jobs
 
-    /// What Return opens on a row of the type, or nil when Return opens Describe. A Service row
-    /// whose Selector column reads `<none>` has no pods to show, so it opens Describe.
+    /// Creates the kind that Return opens on a row of `type`, or returns nil when Return opens
+    /// Describe. A Service row whose Selector column reads `<none>` opens Describe.
     public init?(of type: ResourceType, row: ResourceTable.Row, in table: ResourceTable) {
         if type.isCronJob {
             self = .jobs
@@ -22,7 +22,8 @@ public enum ChildKind: Sendable, Hashable {
         }
     }
 
-    /// The type of the children, from the types the cluster serves.
+    /// Finds the children's type among the types the cluster serves, or returns nil when the
+    /// cluster doesn't serve it.
     public func type(in types: [ResourceType]) -> ResourceType? {
         switch self {
         case .pods: types.first(where: \.isPod)
@@ -36,12 +37,12 @@ public enum ChildKind: Sendable, Hashable {
 public struct ChildList: Hashable, Sendable {
     /// How the list finds the owner's objects.
     public enum Match: Hashable, Sendable {
-        /// A label selector the server applies, built from the owner's `spec.selector`.
+        /// A label selector that the server applies, built from the owner's `spec.selector`.
         case labels(String)
-        /// A field selector the server applies, such as `spec.nodeName=ip-10-0-1-42`.
+        /// A field selector that the server applies, such as `spec.nodeName=ip-10-0-1-42`.
         case fields(String)
-        /// The objects whose `ownerReferences` hold this UID. The server can't filter on owners,
-        /// so the rows are filtered after the list arrives.
+        /// The objects whose `ownerReferences` include this UID. The server can't filter on
+        /// owners, so `contains` filters the rows after the list arrives.
         case owner(uid: String)
     }
 
@@ -56,9 +57,10 @@ public struct ChildList: Hashable, Sendable {
         self.match = match
     }
 
-    /// Finds an owner's children: a Node's pods by `spec.nodeName`, a CronJob's Jobs by owner UID,
-    /// and the pods of a workload or Service by its selector. Returns nil when the owner has no
-    /// selector or UID, or when the cluster doesn't serve the children's type.
+    /// Builds the list request for an owner's children: a Node's pods by `spec.nodeName`, a
+    /// CronJob's Jobs by owner UID, and the pods of a workload or Service by its selector. Returns
+    /// nil when the owner has no selector or UID, or when the cluster doesn't serve the children's
+    /// type.
     public init?(of owner: ObjectRef, object: JSONValue, kind: ChildKind, types: [ResourceType]) {
         guard let type = kind.type(in: types) else { return nil }
         if owner.type.isNode {
