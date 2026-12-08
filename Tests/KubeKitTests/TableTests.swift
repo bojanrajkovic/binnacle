@@ -60,6 +60,16 @@ func fixture(_ name: String) throws -> Data {
         #expect(ages == ["3m", "41m", "6d", "12d"])
     }
 
+    @Test func sortsQuantitiesBySize() {
+        // A PVC's Capacity cell is text. As text, "1Ti" < "200Gi" < "500Mi" < "8Gi".
+        let capacities = ["8Gi", "1Ti", "500Mi", "200Gi"]
+        let pvcs = ResourceTable(
+            columns: [ResourceTable.Column(name: "Name"), ResourceTable.Column(name: "Capacity")],
+            rows: capacities.map { ResourceTable.Row(id: $0, name: "data-\($0)", namespace: nil, created: nil, cells: [.text("data-\($0)"), .text($0)]) })
+        let sorted = pvcs.sortedRows(by: TableSort(column: "Capacity")).map { $0.cells[1].text }
+        #expect(sorted == ["500Mi", "8Gi", "200Gi", "1Ti"])
+    }
+
     @Test func unknownSortColumnKeepsServerOrder() {
         #expect(table.sortedRows(by: TableSort(column: "Nope")) == table.rows)
     }

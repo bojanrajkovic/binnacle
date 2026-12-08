@@ -207,8 +207,9 @@ extension ResourceTable {
     /// Returns the rows in sorted order.
     ///
     /// The Age column sorts by creation time, because its cells are text such as "6d" and "41m".
-    /// Other columns compare numbers as numbers and text the way Finder does, so "pod-2" comes
-    /// before "pod-10". Rows that tie keep their order by name.
+    /// Other columns compare numbers and quantities by value, so "500Mi" comes before "8Gi", and
+    /// other text the way Finder does, so "pod-2" comes before "pod-10". Rows that tie keep their
+    /// order by name.
     public func sortedRows(by sort: TableSort?) -> [Row] {
         guard let sort, let index = index(ofColumn: sort.column) else { return rows }
         let byAge = sort.column.caseInsensitiveCompare("Age") == .orderedSame
@@ -219,7 +220,8 @@ extension ResourceTable {
                 return leftDate > rightDate ? .orderedAscending : .orderedDescending
             }
             let (leftCell, rightCell) = (left.cells[safe: index] ?? .empty, right.cells[safe: index] ?? .empty)
-            switch (leftCell.value, rightCell.value) {
+            // Text such as a PVC's "10Gi" capacity sorts by the quantity it names.
+            switch (leftCell.value ?? Quantity.parse(leftCell.text), rightCell.value ?? Quantity.parse(rightCell.text)) {
             case (let leftValue?, let rightValue?) where leftValue != rightValue:
                 return leftValue < rightValue ? .orderedAscending : .orderedDescending
             default:

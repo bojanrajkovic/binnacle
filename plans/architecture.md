@@ -114,7 +114,7 @@ definitions and one row of cells per object, the same data `kubectl get` prints.
 resource's columns come from the `additionalPrinterColumns` in its definition, so Binnacle needs
 no code for it.
 
-`ResourceTable` decodes the answer. It sorts Age by creation time and numeric columns as numbers.
+`ResourceTable` decodes the answer. It sorts Age by creation time, and numbers and quantities such as `500Mi` by value.
 `Health` grades a row from its Status (or Phase) and Ready cells, and the table colors the row by
 that grade.
 
