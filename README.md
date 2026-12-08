@@ -30,8 +30,8 @@ The table and the detail page handle k9s keys. Every action on an object is also
 | Key | Action |
 | --- | --- |
 | `j` / `k` | Move down / up. On a detail page, show the next / previous object |
-| Return or `⌘↓` | Show what the row owns: a workload's, Service's, or Node's pods, or a CronJob's Jobs. Other rows open Describe |
-| `esc` or `⌘↑` in an owner's table | Go back up to the owner |
+| Return | Show what the row owns: a workload's, Service's, or Node's pods, or a CronJob's Jobs. Other rows open Describe |
+| `esc` in a table opened from an owner | Go back to the owner's table |
 | `d` `y` `e` `l` or `⌘1`–`⌘4` | Open the detail page's Describe, YAML, Events, or Logs tab |
 | `s` or `⌘5` on a pod | Open a shell in the pod |
 | `esc` or `⌘[` | Return to the table |

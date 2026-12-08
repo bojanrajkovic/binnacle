@@ -221,13 +221,13 @@ public final class WindowModel {
         selectedRow.flatMap(childKind(of:))
     }
 
-    /// What Return opens on a row, or nil when it opens Describe.
+    /// Returns what Return opens on a row, or nil when Return opens Describe.
     public func childKind(of row: ResourceTable.Row) -> ChildKind? {
         guard let type = currentType, let kind = ChildKind(of: type, row: row, in: table), kind.type(in: types) != nil else { return nil }
         return kind
     }
 
-    /// The name of what Return opens on a row: "Pods", "Jobs", or "Describe".
+    /// Returns the title of what Return opens on a row: "Pods", "Jobs", or "Describe".
     public func openTitle(for row: ResourceTable.Row?) -> String {
         row.flatMap(childKind(of:))?.type(in: types)?.title ?? WindowAction.describe.title
     }

@@ -302,10 +302,10 @@ says only that it's no longer in the table.
 
 ```mermaid
 stateDiagram-v2
-    Table --> Detail: d y e l s, Return on a row that owns nothing
+    Table --> Detail: d y e l s, Return on a row that isn't an owner
     Table --> Scoped: Return on an owner
     Scoped --> Scoped: Return on an owner
-    Scoped --> Table: esc, breadcrumb, sidebar, command field
+    Scoped --> Table: esc, breadcrumb, another sidebar type, command field
     Scoped --> Detail: d y e l s
     Detail --> Detail: d y e l s switch tabs, j k step rows
     Detail --> Table: esc, ⌘[, Back, object gone
@@ -313,9 +313,9 @@ stateDiagram-v2
 
 ### Opening an owner
 
-Return on an owner's row replaces the table with what the owner has: a workload's or Service's
-pods, a Node's pods, or a CronJob's Jobs. KubeKit decides what that is. `ChildKind` reads the
-type and row, and `ChildList` turns the owner's object into a list request:
+Return on an owner's row replaces the table with what the owner owns: a workload's, Service's,
+or Node's pods, or a CronJob's Jobs. KubeKit decides what to list. `ChildKind` picks Pods or Jobs
+from the row and its type, and `ChildList` turns the owner's object into a list request:
 
 | Owner | Lists | Matched by |
 | --- | --- | --- |
@@ -323,20 +323,24 @@ type and row, and `ChildList` turns the owner's object into a list request:
 | Node | Pods in every namespace | Field selector `spec.nodeName=<node>`, applied by the server |
 | CronJob | Jobs in the owner's namespace | Owner UID in each row's `ownerReferences`, checked by the window |
 
-A CronJob's Jobs share no label you can count on, and the API server can't filter on owners, so
-the window lists every Job in the namespace and keeps the CronJob's. A Service whose Selector
-column reads `<none>` has no pods, so Return opens Describe instead.
+The API server can't filter on owners, and a CronJob's Jobs may not share a label. So the window
+lists every Job in the namespace and keeps the ones whose `ownerReferences` include the CronJob's
+UID. Return on a Service whose Selector column reads `<none>` opens Describe.
 
 `WindowModel.scopes` is a stack, because a CronJob opens its Jobs and each Job opens its pods.
-Each `Scope` keeps the owner, its `ChildList`, and the table it replaced: the type, selection,
-filter, and sort. `esc` and the breadcrumb pop scopes and restore that table. The sidebar, the
-command field, and the namespace picker clear the stack. The namespace picker returns to the
-first type, because the owner may not be in the new namespace.
+Each `Scope` stores the owner, its `ChildList`, and the table it replaced: the type, selection,
+filter, and sort. `esc` and the breadcrumb pop scopes and restore that table. Picking another type
+in the sidebar or the command field clears the stack. Changing the namespace returns to the type
+the user started from, because the owner may not be in the new namespace. While a scope is open,
+the sidebar keeps that starting type selected, so clicking it does nothing; the breadcrumb and
+`esc` go back to it.
 
-Inside a scope, the table lists the owner's namespace whatever the picker shows, and the
-scope's selector is joined with any `-l` chips. Scoped lists don't update the sidebar counts.
-After each reload, the window gets the owner. When the server answers 404, the scope stays and a
-notice says the owner was deleted, so the last pods can still be read.
+Inside a scope, the table ignores the namespace picker. It lists the owner's namespace, or every
+namespace for a Node, because a Deployment's pods are always in its namespace and a Node's pods
+can be in any. The scope's selector is joined with any `-l` chips. Scoped lists don't update the
+sidebar counts. After each reload, the window fetches the owner in the background. If the server
+returns 404, a notice says the owner was deleted, and the scope stays open so the last pods remain
+visible.
 
 `Command` parses the command palette's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.

@@ -112,7 +112,7 @@ enum Snapshots {
             try await scene(name, MainView(model: model))
         }
 
-        // A Deployment opened to show its pods, and a CronJob opened through a Job to its pods.
+        // Shows a Deployment's pods, then the pods of a Job that a CronJob created.
         for (name, command, depth) in [("deployment-pods", "deployments", 1), ("cronjob-job-pods", "cronjobs", 2)] {
             await model.run(command: command)
             model.selection = model.rows.first { model.childKind(of: $0) != nil }?.id

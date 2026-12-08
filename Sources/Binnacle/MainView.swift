@@ -126,8 +126,10 @@ struct MainView: View {
                     }
                     if let problem = model.tableProblem, model.table.rows.isEmpty {
                         ContentUnavailableView("Can't list \(type.title)", systemImage: "exclamationmark.triangle", description: Text(problem))
+                            .modifier(EmptyTableKeys(model: model))
                     } else if model.table.rows.isEmpty, !model.isLoading {
                         ContentUnavailableView("No \(type.title)", systemImage: "tray", description: Text(emptyReason(type)))
+                            .modifier(EmptyTableKeys(model: model))
                     } else {
                         ResourceTableView(model: model)
                     }
@@ -140,7 +142,7 @@ struct MainView: View {
 
     private func emptyReason(_ type: ResourceType) -> String {
         if !model.labelChips.isEmpty { return "No object has the labels in the filter." }
-        if let scope = model.scopes.last { return "\(scope.owner.title) has none." }
+        if let scope = model.scopes.last { return "\(scope.owner.title) has no \(type.title.lowercased())." }
         return type.namespaced && model.namespace != .all ? "Nothing in \(model.namespace.title)." : "The cluster has none."
     }
 
@@ -287,8 +289,8 @@ struct HintBar: View {
 
     private func hints(_ actions: [WindowAction]) -> some View {
         HStack(spacing: Theme.pagePadding) {
-            // Return's hint names what it opens, and appears only on rows that open more than
-            // Describe, which has its own hint.
+            // Return's hint shows what Return opens, such as Pods. It appears only on rows that
+            // open children, because Describe has its own hint.
             ForEach(actions.filter { model.isEnabled($0) && ($0 != .open || model.selectedChildKind != nil) }, id: \.self) { action in
                 if let key = action.keyHint {
                     let title = action == .open ? model.openTitle(for: model.selectedRow) : action.title
@@ -299,8 +301,8 @@ struct HintBar: View {
     }
 }
 
-/// The path from the type the user started on to the table on screen, such as
-/// `Deployments › checkout-api › Pods`. Each type in the path goes back to its table.
+/// The path from the type the user started from to the table on screen, such as
+/// `Deployments › checkout-api › Pods`. Clicking a type in the path returns to that type's table.
 struct ScopeBar: View {
     let model: WindowModel
 
@@ -328,6 +330,22 @@ struct ScopeBar: View {
 
     private var separator: some View {
         Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+    }
+}
+
+/// Lets an empty table take the window's keys. Without a table there's nothing focused to
+/// receive Esc, so an empty scope, such as a Deployment scaled to zero, couldn't be left by key.
+private struct EmptyTableKeys: ViewModifier {
+    let model: WindowModel
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused)
+            .windowKeys(model)
+            .onAppear { focused = true }
     }
 }
 
