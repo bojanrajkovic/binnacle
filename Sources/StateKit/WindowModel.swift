@@ -90,7 +90,8 @@ public final class WindowModel {
     public private(set) var namespace: NamespaceChoice = .all
 
     public private(set) var destination: Destination?
-    /// The owners the table was opened through, outermost first. Empty for a type's full table.
+    /// One scope for each owner the table was opened through, outermost first. Empty when the
+    /// table shows every object of its type.
     public private(set) var scopes: [Scope] = []
     /// The table on screen: the server's table, plus usage columns for Pods and Nodes when the
     /// cluster serves metrics.
@@ -209,8 +210,8 @@ public final class WindowModel {
         if let scope = scopes.last { scope.children.namespace } else { namespace.name }
     }
 
-    /// The sidebar's selection: the type the user started from, while the table shows an owner's
-    /// children.
+    /// The sidebar's selection. While the table shows an owner's children, it's the type the user
+    /// started from.
     public var sidebarDestination: Destination? {
         scopes.first.map { .resource($0.parentType) } ?? destination
     }
@@ -335,7 +336,7 @@ public final class WindowModel {
     }
 
     /// Opens the selected row's children, such as a Deployment's pods, in place of the table.
-    /// A row with nothing to open, such as a Service without a selector, opens Describe.
+    /// When the owner has no selector, such as a Service without one, this opens Describe.
     public func openChildren() async {
         guard let ref = selectedRef, let kind = selectedChildKind, let cluster, case .resource(let type) = destination else { return }
         let object: JSONValue
@@ -371,6 +372,10 @@ public final class WindowModel {
     }
 
     private func present(_ destination: Destination, restoring state: TableState? = nil) async {
+        // A reload the old table's watch scheduled would replace this table's first load, and the
+        // restored selection with it.
+        scheduledReload?.cancel()
+        scheduledReload = nil
         showCount += 1
         let shown = showCount
         self.destination = destination
@@ -515,7 +520,8 @@ public final class WindowModel {
             var fresh = try await cluster.table(
                 type, namespace: listNamespace, labelSelector: labels.isEmpty ? nil : labels, fieldSelector: scope?.children.fieldSelector)
             if let scope { fresh.rows = fresh.rows.filter(scope.children.contains) }
-            // A newer load covers a later type, namespace, label selector, or scope.
+            // A newer load started for a later type, namespace, label selector, or scope, so this
+            // result is stale.
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
             // Read from the whole table, because the filter can hide the selected row.
@@ -542,11 +548,12 @@ public final class WindowModel {
             isLoading = false
             tableProblem = error.localizedDescription
         }
-        await checkOwner()
+        // The check is another request, so it runs on its own and the table doesn't wait for it.
+        if scopes.last?.ownerDeleted == false { Task { await checkOwner() } }
     }
 
-    /// Notes when the innermost scope's owner was deleted. The scope stays, and its table empties
-    /// as the owner's children go away.
+    /// Marks the innermost scope's owner as deleted when the server returns 404 for it, and shows
+    /// a notice. The scope stays, and its table empties as the owner's children go away.
     private func checkOwner() async {
         guard let scope = scopes.last, !scope.ownerDeleted, let cluster else { return }
         do {
@@ -556,7 +563,7 @@ public final class WindowModel {
             scopes[scopes.count - 1].ownerDeleted = true
             notice = "\(scope.owner.title) was deleted."
         } catch {
-            // Another failure says nothing about whether the owner exists.
+            // Any other error leaves the owner's state unknown, so the scope stays as it is.
         }
     }
 

@@ -102,13 +102,13 @@ import Testing
         #expect(window.scopes.count == 1)
     }
 
-    @Test func aDeletedOwnerLeavesTheScopeWithANote() async throws {
+    @Test func aDeletedOwnerKeepsTheScopeAndShowsANotice() async throws {
         try await select("checkout-api", in: "deploy")
         let owner = try #require(window.selectedRef)
         await window.openChildren()
         try await #require(window.activeCluster).delete(owner)
         await window.reload()
-        #expect(window.scopes.last?.ownerDeleted == true)
+        try await until { window.scopes.last?.ownerDeleted == true }
         #expect(window.notice == "\(owner.title) was deleted.")
         #expect(window.currentType?.id == "pods")
     }
@@ -130,10 +130,24 @@ import Testing
         #expect(window.currentType?.id == "deployments.apps")
     }
 
+    @Test func openIsDisabledOnADetailPage() {
+        #expect(window.isEnabled(.open))
+        window.detail = .yaml
+        #expect(!window.isEnabled(.open))
+    }
+
     @Test func upIsEnabledOnlyInsideAScope() async throws {
         #expect(!window.isEnabled(.up))
         try await select("checkout-api", in: "deploy")
         await window.openChildren()
         #expect(window.isEnabled(.up))
     }
+}
+
+/// Waits up to a second for a background task to make the condition true.
+@MainActor private func until(_ condition: () -> Bool) async throws {
+    for _ in 0..<100 where !condition() {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(condition())
 }

@@ -3,8 +3,8 @@ import KubeKit
 
 /// Something the user can ask a window to do, from a key, a menu item, or a context menu.
 public enum WindowAction: Hashable, Sendable, CaseIterable {
-    /// Opens the selected row's children, such as a Deployment's pods, or Describe when the row
-    /// has none.
+    /// Opens the selected row's children, such as a Deployment's pods, or Describe on a row that
+    /// isn't an owner.
     case open
     /// Leaves the innermost scope and returns to the owner's table.
     case up
@@ -133,7 +133,9 @@ extension WindowModel {
     /// Whether an action applies to the current selection. Menus disable the ones that don't.
     public func isEnabled(_ action: WindowAction) -> Bool {
         switch action {
-        case .open, .describe, .yaml, .events: selectedRef != nil
+        // Return opens children only from the table.
+        case .open: selectedRef != nil && detail == nil
+        case .describe, .yaml, .events: selectedRef != nil
         case .up: !scopes.isEmpty
         case .logs: selectedRef?.type.hasLogs ?? false
         // Workloads have pods, but `s` scales them, so on a workload the shell opens only from the
