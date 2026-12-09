@@ -90,7 +90,7 @@ public final class WindowModel {
     public private(set) var namespace: NamespaceChoice = .all
 
     public private(set) var destination: Destination?
-    /// One scope for each row the table was opened from, outermost first. Empty when the
+    /// One scope for each Return or ⇧J that narrowed the table, outermost first. Empty when the
     /// table shows every object of its type.
     public private(set) var scopes: [Scope] = []
     /// The table on screen: the server's table, plus usage columns for Pods and Nodes when the
@@ -362,8 +362,33 @@ public final class WindowModel {
             return
         }
 
+        await enter(children, from: ref, by: .children, leaving: type)
+    }
+
+    /// The selected row's owner, which ⇧J shows, or nil when the row has none.
+    public var selectedOwner: OwnerReference? {
+        selectedRow?.primaryOwner
+    }
+
+    /// Shows the selected row's owner, such as a pod's ReplicaSet, alone in its type's table.
+    /// Leaving the scope returns to the row.
+    public func jumpToOwner() async {
+        guard let ref = selectedRef, let owner = selectedOwner, case .resource(let type) = destination else { return }
+        guard let ownerType = owner.type(in: types) else {
+            notice = "The cluster doesn't serve the \(owner.kind) type."
+            return
+        }
+        // A namespaced owner is in the row's namespace. A cluster-scoped owner, such as a mirror
+        // pod's Node, has no namespace.
+        let children = ChildList(type: ownerType, namespace: ownerType.namespaced ? ref.namespace : nil, match: .fields("metadata.name=\(owner.name)"))
+        await enter(children, from: ref, by: .owner(owner), leaving: type)
+    }
+
+    /// Saves the state of the table of `type` in a new scope, then shows `children`. Leaving the
+    /// scope restores the saved table.
+    private func enter(_ children: ChildList, from ref: ObjectRef, by entry: Scope.Entry, leaving type: ResourceType) async {
         let state = TableState(type: type, selection: selection, filterText: filterText, labelChips: labelChips, sort: sort)
-        scopes.append(Scope(origin: ref, children: children, parent: state))
+        scopes.append(Scope(origin: ref, entry: entry, children: children, parent: state))
         filterText = ""
         labelChips = []
         await present(.resource(children.type))
@@ -558,7 +583,7 @@ public final class WindowModel {
             tableProblem = error.localizedDescription
         }
         // The check is another request, so it runs on its own and the table doesn't wait for it.
-        if scopes.last?.originDeleted == false { Task { await checkOrigin() } }
+        if let scope = scopes.last, scope.entry == .children, !scope.originDeleted { Task { await checkOrigin() } }
     }
 
     /// Marks the innermost scope's origin as deleted when the server returns 404 for it, and shows

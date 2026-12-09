@@ -62,12 +62,16 @@ public struct DemoCluster: ClusterClient {
         let apps = (labelSelector ?? "").split(separator: ",").compactMap { requirement in
             requirement.hasPrefix("app=") ? "\(requirement.dropFirst(4))-" : nil
         }
-        // A spec.nodeName requirement keeps the pods whose Node cell matches the node's name.
-        let node = (fieldSelector ?? "").split(separator: ",").first { $0.hasPrefix("spec.nodeName=") }?.dropFirst("spec.nodeName=".count)
+        // A spec.nodeName requirement keeps the pods whose Node cell matches the node's name, and a
+        // metadata.name requirement keeps the row with that name.
+        let fields = (fieldSelector ?? "").split(separator: ",")
+        func field(_ name: String) -> String? { fields.first { $0.hasPrefix("\(name)=") }.map { String($0.dropFirst(name.count + 1)) } }
+        let node = field("spec.nodeName"), name = field("metadata.name")
         let nodeColumn = columns.firstIndex(of: "Node")
         let rows = listed.filter { cells in
             !deleted.contains(cells[0]) && apps.allSatisfy { cells[0].hasPrefix($0) }
-                && (node == nil || nodeColumn.map { cells[$0] == node.map(String.init) } == true)
+                && (node == nil || nodeColumn.map { cells[$0] == node } == true)
+                && (name == nil || cells[0] == name)
         }
         return ResourceTable(
             columns: columns.map { ResourceTable.Column(name: $0, priority: Self.wideColumns[type.resource]?.contains($0) == true ? 1 : 0) },

@@ -80,6 +80,48 @@ import Testing
         #expect(window.namespace == .named("payments"))
     }
 
+    @Test func aPodJumpsToItsReplicaSetAndThenItsDeployment() async throws {
+        try await select("checkout-api-7d9f8b6c4-q4tjr", in: "pods")
+        window.filterText = "checkout-api"
+        await window.jumpToOwner()
+        #expect(window.currentType?.kind == "ReplicaSet")
+        #expect(window.rows.map(\.name) == ["checkout-api-7d9f8b6c4"])
+        #expect(window.scopes.last?.children.fieldSelector == "metadata.name=checkout-api-7d9f8b6c4")
+        #expect(window.listNamespace == "payments")
+
+        await window.jumpToOwner()
+        #expect(window.currentType?.kind == "Deployment")
+        #expect(window.rows.map(\.name) == ["checkout-api"])
+        #expect(window.scopes.map(\.origin.name) == ["checkout-api-7d9f8b6c4-q4tjr", "checkout-api-7d9f8b6c4"])
+
+        await window.leaveScopes(keeping: 0)
+        #expect(window.currentType?.id == "pods")
+        #expect(window.selectedRow?.name == "checkout-api-7d9f8b6c4-q4tjr")
+        #expect(window.filterText == "checkout-api")
+    }
+
+    @Test func aJumpDoesNotReportItsOriginDeleted() async throws {
+        try await select("checkout-api-7d9f8b6c4-q4tjr", in: "pods")
+        let pod = try #require(window.selectedRef)
+        await window.jumpToOwner()
+        #expect(window.scopes.last?.entry == .owner(OwnerReference(
+            apiVersion: "apps/v1", kind: "ReplicaSet", name: "checkout-api-7d9f8b6c4", uid: "replicaset-checkout-api-7d9f8b6c4", controller: true)))
+        // A rollout replaces the pod, and the ReplicaSet on screen is still there.
+        try await #require(window.activeCluster).delete(pod)
+        await window.reload()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(window.notice == nil)
+        #expect(window.scopes.last?.originDeleted == false)
+    }
+
+    @Test func aRowWithoutAnOwnerDoesNotJump() async throws {
+        try await select("checkout-api", in: "deploy")
+        #expect(window.selectedOwner == nil)
+        await window.jumpToOwner()
+        #expect(window.scopes.isEmpty)
+        #expect(window.currentType?.kind == "Deployment")
+    }
+
     @Test func returnOpensDescribeOnARowWithNothingToOpen() {
         #expect(window.selectedChildKind == nil)
         window.perform(.open)
