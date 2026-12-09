@@ -32,6 +32,7 @@ The table and the detail page handle k9s keys. Every action on an object is also
 | `j` / `k` | Move down / up. On a detail page, show the next / previous object |
 | Return | Show what the row owns: a workload's, Service's, or Node's pods, or a CronJob's Jobs. Other rows open Describe |
 | `esc` in a table opened from an owner | Go back to the owner's table |
+| `⇧J` | Show the row's owner. With several owners, pick one in the command palette |
 | `d` `y` `e` `l` or `⌘1`–`⌘4` | Open the detail page's Describe, YAML, Events, or Logs tab |
 | `s` or `⌘5` on a pod | Open a shell in the pod |
 | `esc` or `⌘[` | Return to the table |
@@ -43,7 +44,7 @@ The table and the detail page handle k9s keys. Every action on an object is also
 | `:` or `⌘K` | Go to a resource type, namespace, or context |
 
 The command palette accepts k9s-style commands: `pods`, `deploy kube-system`, `ns payments`,
-`ctx staging`, `pf`.
+`ctx staging`, `pf`, `owner Deployment/checkout-api`.
 
 ## Build
 

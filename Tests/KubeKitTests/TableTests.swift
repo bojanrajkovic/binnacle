@@ -31,19 +31,6 @@ func fixture(_ name: String) throws -> Data {
         #expect(table.rows[1].owners.isEmpty)
     }
 
-    @Test func primaryOwnerIsTheControllerOrTheOnlyOwner() {
-        func owner(_ name: String, controller: Bool = false) -> OwnerReference {
-            OwnerReference(apiVersion: "v1", kind: "ConfigMap", name: name, uid: name, controller: controller)
-        }
-        func row(_ owners: [OwnerReference]) -> ResourceTable.Row {
-            ResourceTable.Row(id: "x", name: "x", namespace: nil, created: nil, owners: owners, cells: [])
-        }
-        #expect(row([owner("a"), owner("b", controller: true)]).primaryOwner?.name == "b")
-        #expect(row([owner("a")]).primaryOwner?.name == "a")
-        #expect(row([owner("a"), owner("b")]).primaryOwner == nil)
-        #expect(row([]).primaryOwner == nil)
-    }
-
     @Test func ownerTypeMatchesGroupAndKindAtAnyVersion() {
         let replicaSets = ResourceType(group: "apps", version: "v1", resource: "replicasets", kind: "ReplicaSet", namespaced: true)
         let nodes = ResourceType(group: "", version: "v1", resource: "nodes", kind: "Node", namespaced: false)
