@@ -10,7 +10,8 @@ import Testing
     }
 
     func row(_ cells: [String] = ["x"], owners: [String] = []) -> ResourceTable.Row {
-        ResourceTable.Row(id: cells[0], name: cells[0], namespace: "payments", created: nil, ownerUIDs: owners, cells: cells.map(ResourceTable.Cell.text))
+        let owners = owners.map { OwnerReference(apiVersion: "batch/v1", kind: "CronJob", name: "cron", uid: $0, controller: true) }
+        return ResourceTable.Row(id: cells[0], name: cells[0], namespace: "payments", created: nil, owners: owners, cells: cells.map(ResourceTable.Cell.text))
     }
 
     @Test(arguments: [
@@ -68,7 +69,7 @@ import Testing
         #expect(ChildList(of: ref, object: try JSONValue(json: Data("{}".utf8)), kind: .pods, types: []) == nil)
     }
 
-    @Test func theDemoClusterAppliesFieldSelectorsAndSetsOwnerUIDs() async throws {
+    @Test func theDemoClusterAppliesFieldSelectorsAndSetsOwners() async throws {
         let cluster = DemoCluster()
         let onNode = try await cluster.table(try type("pods"), namespace: "payments", labelSelector: nil, fieldSelector: "spec.nodeName=ip-10-0-2-8")
         #expect(onNode.rows.map(\.name) == [
@@ -76,6 +77,6 @@ import Testing
         ])
         let jobs = try await cluster.table(try type("jobs"), namespace: "payments", labelSelector: nil, fieldSelector: nil)
         let cronJob = try await cluster.object(ObjectRef(type: try type("cronjobs"), namespace: "payments", name: "checkout-settlement-reconciler-backfill"))
-        #expect(jobs.rows.first?.ownerUIDs == [try #require(cronJob.metadata.uid.string)])
+        #expect(jobs.rows.first?.owners.map(\.uid) == [try #require(cronJob.metadata.uid.string)])
     }
 }

@@ -25,8 +25,36 @@ func fixture(_ name: String) throws -> Data {
         #expect(row.namespace == "payments")
         #expect(row.id == "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a01")
         #expect(row.created != nil)
-        #expect(row.ownerUIDs == ["5b0e2d7a-81c4-4e39-b2f6-1d7a9c3e8f20"])
-        #expect(table.rows[1].ownerUIDs.isEmpty)
+        #expect(row.owners == [
+            OwnerReference(apiVersion: "apps/v1", kind: "ReplicaSet", name: "checkout-api-7d9f8b6c4", uid: "5b0e2d7a-81c4-4e39-b2f6-1d7a9c3e8f20", controller: true),
+        ])
+        #expect(table.rows[1].owners.isEmpty)
+    }
+
+    @Test func primaryOwnerIsTheControllerOrTheOnlyOwner() {
+        func owner(_ name: String, controller: Bool = false) -> OwnerReference {
+            OwnerReference(apiVersion: "v1", kind: "ConfigMap", name: name, uid: name, controller: controller)
+        }
+        func row(_ owners: [OwnerReference]) -> ResourceTable.Row {
+            ResourceTable.Row(id: "x", name: "x", namespace: nil, created: nil, owners: owners, cells: [])
+        }
+        #expect(row([owner("a"), owner("b", controller: true)]).primaryOwner?.name == "b")
+        #expect(row([owner("a")]).primaryOwner?.name == "a")
+        #expect(row([owner("a"), owner("b")]).primaryOwner == nil)
+        #expect(row([]).primaryOwner == nil)
+    }
+
+    @Test func ownerTypeMatchesGroupAndKindAtAnyVersion() {
+        let replicaSets = ResourceType(group: "apps", version: "v1", resource: "replicasets", kind: "ReplicaSet", namespaced: true)
+        let nodes = ResourceType(group: "", version: "v1", resource: "nodes", kind: "Node", namespaced: false)
+        let types = [replicaSets, nodes]
+        func owner(_ apiVersion: String, _ kind: String) -> OwnerReference {
+            OwnerReference(apiVersion: apiVersion, kind: kind, name: "x", uid: "x", controller: true)
+        }
+        #expect(owner("apps/v1beta2", "ReplicaSet").type(in: types) == replicaSets)
+        #expect(owner("v1", "Node").type(in: types) == nodes)
+        #expect(owner("extensions/v1beta1", "ReplicaSet").type(in: types) == nil)
+        #expect(owner("example.com/v1", "Widget").type(in: types) == nil)
     }
 
     @Test func decodesNumbersAndNullCells() {
@@ -67,7 +95,7 @@ func fixture(_ name: String) throws -> Data {
         let capacities = ["8Gi", "1Ti", "500Mi", "200Gi"]
         let pvcs = ResourceTable(
             columns: [ResourceTable.Column(name: "Name"), ResourceTable.Column(name: "Capacity")],
-            rows: capacities.map { ResourceTable.Row(id: $0, name: "data-\($0)", namespace: nil, created: nil, cells: [.text("data-\($0)"), .text($0)]) })
+            rows: capacities.map { ResourceTable.Row(id: $0, name: "data-\($0)", namespace: nil, created: nil, owners: [], cells: [.text("data-\($0)"), .text($0)]) })
         let sorted = pvcs.sortedRows(by: TableSort(column: "Capacity")).map { $0.cells[1].text }
         #expect(sorted == ["500Mi", "8Gi", "200Gi", "1Ti"])
     }
@@ -162,21 +190,21 @@ func fixture(_ name: String) throws -> Data {
     @Test func partlyReadyWorkloadIsPending() {
         let table = ResourceTable(
             columns: [.init(name: "Name"), .init(name: "Ready")],
-            rows: [.init(id: "1", name: "checkout-api", namespace: "payments", created: nil, cells: [.text("checkout-api"), .text("2/3")])])
+            rows: [.init(id: "1", name: "checkout-api", namespace: "payments", created: nil, owners: [], cells: [.text("checkout-api"), .text("2/3")])])
         #expect(Health(row: table.rows[0], in: table) == .pending)
     }
 
     @Test func readyFalseIsFailing() {
         let table = ResourceTable(
             columns: [.init(name: "Name"), .init(name: "Ready")],
-            rows: [.init(id: "1", name: "tls", namespace: nil, created: nil, cells: [.text("tls"), .text("False")])])
+            rows: [.init(id: "1", name: "tls", namespace: nil, created: nil, owners: [], cells: [.text("tls"), .text("False")])])
         #expect(Health(row: table.rows[0], in: table) == .failing)
     }
 
     @Test func rowWithoutStatusCellsIsUnknown() {
         let table = ResourceTable(
             columns: [.init(name: "Name"), .init(name: "Data")],
-            rows: [.init(id: "1", name: "config", namespace: nil, created: nil, cells: [.text("config"), .number(3)])])
+            rows: [.init(id: "1", name: "config", namespace: nil, created: nil, owners: [], cells: [.text("config"), .number(3)])])
         #expect(Health(row: table.rows[0], in: table) == .unknown)
     }
 
@@ -191,7 +219,7 @@ func fixture(_ name: String) throws -> Data {
         func events(_ type: String) -> ResourceTable {
             ResourceTable(
                 columns: [.init(name: "Last Seen"), .init(name: "Type"), .init(name: "Reason")],
-                rows: [.init(id: "1", name: "e1", namespace: "payments", created: nil, cells: [.text("2m"), .text(type), .text("BackOff")])])
+                rows: [.init(id: "1", name: "e1", namespace: "payments", created: nil, owners: [], cells: [.text("2m"), .text(type), .text("BackOff")])])
         }
         #expect(events("Warning").needsAttention)
         #expect(!events("Normal").needsAttention)

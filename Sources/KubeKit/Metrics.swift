@@ -157,7 +157,7 @@ extension ResourceTable {
         merged.rows = rows.map { row in
             var cells = row.cells
             cells.insert(contentsOf: Self.usageCells(usage[row.metricsKey], allotment: row.allotment, kind: kind), at: position)
-            return Row(id: row.id, name: row.name, namespace: row.namespace, created: row.created, cells: cells, allotment: row.allotment)
+            return Row(id: row.id, name: row.name, namespace: row.namespace, created: row.created, owners: row.owners, cells: cells, allotment: row.allotment)
         }
         return merged
     }

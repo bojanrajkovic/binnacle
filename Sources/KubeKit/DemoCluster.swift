@@ -34,6 +34,7 @@ public struct DemoCluster: ClusterClient {
         ResourceType(group: "", version: "v1", resource: "namespaces", kind: "Namespace", namespaced: false, shortNames: ["ns"]),
         ResourceType(group: "", version: "v1", resource: "nodes", kind: "Node", namespaced: false, shortNames: ["no"]),
         ResourceType(group: "apps", version: "v1", resource: "deployments", kind: "Deployment", namespaced: true, shortNames: ["deploy"], verbs: ["get", "list", "watch", "delete", "patch"], scalable: true),
+        ResourceType(group: "apps", version: "v1", resource: "replicasets", kind: "ReplicaSet", namespaced: true, shortNames: ["rs"], verbs: ["get", "list", "watch", "delete", "patch"], scalable: true),
         ResourceType(group: "apps", version: "v1", resource: "statefulsets", kind: "StatefulSet", namespaced: true, shortNames: ["sts"], verbs: ["get", "list", "watch", "delete", "patch"], scalable: true),
         ResourceType(group: "apps", version: "v1", resource: "daemonsets", kind: "DaemonSet", namespaced: true, shortNames: ["ds"], verbs: ["get", "list", "watch", "delete", "patch"]),
         ResourceType(group: "batch", version: "v1", resource: "jobs", kind: "Job", namespaced: true),
@@ -76,7 +77,7 @@ public struct DemoCluster: ClusterClient {
                 ResourceTable.Row(
                     id: "\(type.resource)/\(cells[0])", name: cells[0], namespace: type.namespaced ? "payments" : nil,
                     created: Self.created(age: cells.last ?? ""),
-                    ownerUIDs: Self.owner(of: cells[0], resource: type.resource).map { [$0] } ?? [],
+                    owners: Self.owner(of: cells[0], kind: type.kind).map { [$0] } ?? [],
                     cells: cells.map { cell in Double(cell).map(ResourceTable.Cell.number) ?? .text(cell) },
                     allotment: MeteredKind(type).flatMap { Self.allotment(of: cells[0], kind: $0) })
             })
@@ -114,7 +115,7 @@ public struct DemoCluster: ClusterClient {
                 ["2m", "Warning", "BackOff", "Back-off restarting failed container api in pod \(ref.name)"],
             ].enumerated().map { index, cells in
                 ResourceTable.Row(
-                    id: "event-\(index)", name: cells[2], namespace: "payments", created: nil,
+                    id: "event-\(index)", name: cells[2], namespace: "payments", created: nil, owners: [],
                     cells: [cells[0], cells[1], cells[2], ref.title, cells[3]].map(ResourceTable.Cell.text))
             })
     }
@@ -217,11 +218,20 @@ public struct DemoCluster: ClusterClient {
         "\(kind.lowercased())-\(name)"
     }
 
-    /// Returns the UID of the CronJob that owns a Job, or nil for other resources. A Job's name is
-    /// its CronJob's name followed by a schedule number.
-    static func owner(of name: String, resource: String) -> String? {
-        guard resource == "jobs" else { return nil }
-        return tables["cronjobs"]?.rows.first { name.hasPrefix("\($0[0])-") }.map { uid(kind: "CronJob", name: $0[0]) }
+    /// Maps each demo kind to the kinds that can own its objects.
+    static let ownerKinds: [String: [(resource: String, kind: String, apiVersion: String)]] = [
+        "Pod": [("replicasets", "ReplicaSet", "apps/v1"), ("statefulsets", "StatefulSet", "apps/v1"), ("jobs", "Job", "batch/v1")],
+        "ReplicaSet": [("deployments", "Deployment", "apps/v1")],
+        "Job": [("cronjobs", "CronJob", "batch/v1")],
+    ]
+
+    /// Returns the controller of a demo object, or nil when it has none. An owned object's name is
+    /// its owner's name followed by a hash, an ordinal, or a schedule number.
+    static func owner(of name: String, kind: String) -> OwnerReference? {
+        guard let dash = name.lastIndex(of: "-") else { return nil }
+        let prefix = String(name[..<dash])
+        guard let owner = ownerKinds[kind]?.first(where: { tables[$0.resource]?.rows.contains { $0[0] == prefix } == true }) else { return nil }
+        return OwnerReference(apiVersion: owner.apiVersion, kind: owner.kind, name: prefix, uid: uid(kind: owner.kind, name: prefix), controller: true)
     }
 
     static let tables: [String: (columns: [String], rows: [[String]])] = [
@@ -245,6 +255,10 @@ public struct DemoCluster: ClusterClient {
             ["checkout-api", "2/3", "3", "2", "48d"],
             ["checkout-worker", "2/2", "2", "2", "48d"],
             ["pgbouncer", "2/2", "2", "2", "90d"],
+        ]),
+        "replicasets": (["Name", "Desired", "Current", "Ready", "Age"], [
+            ["checkout-api-7d9f8b6c4", "3", "3", "2", "6d"],
+            ["checkout-worker-5c6d7f9b8", "2", "2", "2", "6d"],
         ]),
         "statefulsets": (["Name", "Ready", "Age"], [["checkout-cache", "2/2", "19d"], ["ledger", "2/2", "33d"], ["webhook-relay", "2/4", "12d"]]),
         // The server puts Selector last, but the demo reads each row's age from its last cell.
@@ -290,9 +304,12 @@ public struct DemoCluster: ClusterClient {
 
     static func objectJSON(name: String, kind: String) -> String {
         let app = ["checkout-api", "checkout-worker", "checkout-cache", "webhook-relay", "ledger", "pgbouncer"].first(where: name.hasPrefix) ?? name
+        let owner = owner(of: name, kind: kind).map {
+            #","ownerReferences":[{"apiVersion":"\#($0.apiVersion)","kind":"\#($0.kind)","name":"\#($0.name)","uid":"\#($0.uid)","controller":true}]"#
+        } ?? ""
         let metadata = """
             "metadata":{"name":"\(name)","namespace":"payments","uid":"\(uid(kind: kind, name: name))","creationTimestamp":"2026-03-14T13:21:40Z",
-            "labels":{"app":"\(app)"},"annotations":{"checksum/config":"9b1d4e0"}\(kind == "Pod" ? #","ownerReferences":[{"kind":"ReplicaSet","name":"checkout-api-7d9f8b6c4"}]"# : "")}
+            "labels":{"app":"\(app)"},"annotations":{"checksum/config":"9b1d4e0"}\(owner)}
             """
         let selector = "\"selector\":{\"matchLabels\":{\"app\":\"\(app)\"}}"
         let body = switch kind {

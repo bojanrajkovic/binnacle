@@ -85,6 +85,6 @@ public struct ChildList: Hashable, Sendable {
     /// Whether a listed row belongs to the owner. Only an owner match filters rows here; the
     /// server has already applied the selectors.
     public func contains(_ row: ResourceTable.Row) -> Bool {
-        if case .owner(let uid) = match { row.ownerUIDs.contains(uid) } else { true }
+        if case .owner(let uid) = match { row.owners.contains { $0.uid == uid } } else { true }
     }
 }
