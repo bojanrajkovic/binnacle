@@ -665,13 +665,15 @@ public final class WindowModel {
         case .forwards:
             await show(.forwards)
             notice = nil
+        case .owner:
+            notice = "Use ⇧J to jump to an owner."
         case .unknown(let message):
             notice = message
         }
     }
 
     public func completions(for text: String) -> [ResourceType] {
-        Array(Command.completions(for: text, types: types).prefix(8))
+        Array(Command.completions(for: text, types: types, owners: []).compactMap { if case .type(let type) = $0 { type } else { nil } }.prefix(8))
     }
 
     // MARK: - Detail page

@@ -96,11 +96,42 @@ import Testing
         #expect(Command.parse("   ", types: types) == .unknown("Type a resource name, such as pods."))
     }
 
+    @Test func ownerCommandParsesKindAndName() {
+        #expect(Command.parse("owner Deployment/checkout-api", types: types) == .owner("Deployment/checkout-api"))
+        #expect(Command.parse("owner", types: types) == .owner(""))
+    }
+
     @Test func completionsRankExactThenPrefixThenContains() {
-        #expect(Command.completions(for: "po", types: types).first?.id == "pods")
-        #expect(Command.completions(for: "dep", types: types).map(\.resource) == ["deployments"])
-        #expect(Command.completions(for: "auto", types: types).map(\.resource) == ["horizontalpodautoscalers"])
-        #expect(Command.completions(for: "", types: types).isEmpty)
+        func names(_ text: String) -> [String] {
+            Command.completions(for: text, types: types, owners: []).compactMap { if case .type(let type) = $0 { type.resource } else { nil } }
+        }
+        #expect(names("po").first == "pods")
+        #expect(names("dep") == ["deployments"])
+        #expect(names("auto") == ["horizontalpodautoscalers"])
+        #expect(names("").isEmpty)
+    }
+
+    @Test func ownerCompletionsPutTheControllerFirstAndFilterByName() {
+        func owner(_ kind: String, _ name: String, controller: Bool = false) -> OwnerReference {
+            OwnerReference(apiVersion: "apps/v1", kind: kind, name: name, uid: name, controller: controller)
+        }
+        let owners = [owner("Deployment", "checkout-api"), owner("Deployment", "checkout-worker"), owner("StatefulSet", "ledger", controller: true)]
+        func names(_ text: String) -> [String] {
+            Command.completions(for: text, types: types, owners: owners).compactMap { if case .owner(let owner) = $0 { owner.name } else { nil } }
+        }
+        #expect(names("owner ") == ["ledger", "checkout-api", "checkout-worker"])
+        #expect(names("owner") == ["ledger", "checkout-api", "checkout-worker"])
+        #expect(names("owner WORKER") == ["checkout-worker"])
+        #expect(names("owner statefulset/") == ["ledger"])
+        #expect(names("owner nothing").isEmpty)
+    }
+
+    @Test func aTypeCompletionKeepsTheNamespaceAndAnOwnerCompletionNamesTheOwner() throws {
+        let pods = try #require(ResourceType.named("pods", in: types))
+        let owner = OwnerReference(apiVersion: "apps/v1", kind: "Deployment", name: "checkout-api", uid: "x", controller: false)
+        #expect(Completion.type(pods).line(replacing: "po kube-system") == "pods kube-system")
+        #expect(Completion.type(pods).line(replacing: "po") == "pods")
+        #expect(Completion.owner(owner).line(replacing: "owner che") == "owner Deployment/checkout-api")
     }
 }
 

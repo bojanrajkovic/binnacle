@@ -31,6 +31,9 @@ public struct OwnerReference: Hashable, Sendable, Decodable {
         controller = try container.decodeIfPresent(Bool.self, forKey: .controller) ?? false
     }
 
+    /// `Kind/name`, the form that the palette's `owner` command accepts.
+    public var commandName: String { "\(kind)/\(name)" }
+
     /// The API group, or the empty string for the core group.
     public var group: String {
         guard let slash = apiVersion.firstIndex(of: "/") else { return "" }
