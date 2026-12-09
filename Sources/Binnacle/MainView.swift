@@ -142,7 +142,12 @@ struct MainView: View {
 
     private func emptyReason(_ type: ResourceType) -> String {
         if !model.labelChips.isEmpty { return "No object has the labels in the filter." }
-        if let scope = model.scopes.last { return "\(scope.origin.title) has no \(type.title.lowercased())." }
+        if let scope = model.scopes.last {
+            switch scope.entry {
+            case .children: return "\(scope.origin.title) has no \(type.title.lowercased())."
+            case .owner(let owner): return "\(owner.kind.lowercased())/\(owner.name) no longer exists."
+            }
+        }
         return type.namespaced && model.namespace != .all ? "Nothing in \(model.namespace.title)." : "The cluster has none."
     }
 
@@ -247,7 +252,7 @@ struct HintBar: View {
     /// The hints for each width, widest first. Each narrower list keeps the keys that get around
     /// the window: Filter and Go to Resource on the table, Back and the row keys on a page.
     private static let onTable: [[WindowAction]] = [
-        [.open, .up, .describe, .logs, .yaml, .events, .shell, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand],
+        [.open, .up, .jumpToOwner, .describe, .logs, .yaml, .events, .shell, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand],
         [.open, .up, .describe, .logs, .yaml, .events, .focusFilter, .focusCommand],
         [.open, .up, .focusFilter, .focusCommand],
     ]

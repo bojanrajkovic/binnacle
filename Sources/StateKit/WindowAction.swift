@@ -6,8 +6,10 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     /// Opens the selected row's children, such as a Deployment's pods, or Describe on a row that
     /// isn't an owner.
     case open
-    /// Leaves the innermost scope and returns to the owner's table.
+    /// Leaves the innermost scope and returns to the table it replaced.
     case up
+    /// Shows the selected row's owner, such as a pod's ReplicaSet.
+    case jumpToOwner
     case describe
     case yaml
     case logs
@@ -31,6 +33,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         switch self {
         case .open: "Open"
         case .up: "Up"
+        case .jumpToOwner: "Jump to Owner"
         case .describe: "Describe"
         case .yaml: "YAML"
         case .logs: "Logs"
@@ -55,6 +58,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         switch self {
         case .open: "↩"
         case .up: "esc"
+        case .jumpToOwner: "⇧J"
         case .describe: "d"
         case .yaml: "y"
         case .logs: "l"
@@ -86,6 +90,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case "r": .restart
         case "s": type?.isPod == true ? .shell : .scale
         case "F": .portForward
+        case "J": .jumpToOwner
         case ":": .focusCommand
         case "/": .focusFilter
         case "j": .moveDown
@@ -137,6 +142,7 @@ extension WindowModel {
         case .open: selectedRef != nil && detail == nil
         case .describe, .yaml, .events: selectedRef != nil
         case .up: !scopes.isEmpty
+        case .jumpToOwner: selectedOwner != nil && detail == nil
         case .logs: selectedRef?.type.hasLogs ?? false
         // Workloads have pods, but `s` scales them, so on a workload the shell opens only from the
         // Shell tab.
@@ -158,6 +164,9 @@ extension WindowModel {
         case .up:
             Task { await leaveScopes(keeping: scopes.count - 1) }
             focusRequest = .table
+        case .jumpToOwner:
+            // A detail page also sends ⇧J here, and the jump works only on the table.
+            if isEnabled(.jumpToOwner) { Task { await jumpToOwner() } }
         case .describe: open(.describe)
         case .yaml: open(.yaml)
         case .logs: open(.logs)

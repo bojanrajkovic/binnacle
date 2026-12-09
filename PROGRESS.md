@@ -20,7 +20,8 @@ This file lists what works, what is built but unverified, what isn't built, and 
   k9s does. Return on a Node shows the pods on it, in every namespace. Return on a CronJob shows
   its Jobs. A breadcrumb above the table shows the path, and `esc` goes back up a level and
   restores the row, filter, and sort that you left. Return on any other row, or on a Service
-  without a selector, opens Describe.
+  without a selector, opens Describe. `⇧J` on a row with an owner, such as a pod, shows that
+  owner alone in its type's table, as k9s does. `⇧J` on a ReplicaSet then shows its Deployment.
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
   Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
   pattern then filters the rows that come back. Sort by any column.

@@ -120,6 +120,12 @@ enum Snapshots {
             if !model.scopes.isEmpty { try await scene(name, MainView(model: model)) }
         }
 
+        // Jumps from a pod to its owner.
+        await model.run(command: "pods")
+        model.selection = model.rows.first { $0.primaryOwner != nil }?.id
+        await model.jumpToOwner()
+        if !model.scopes.isEmpty { try await scene("pod-owner", MainView(model: model)) }
+
         // Deployments in All namespaces, to show that the Namespace column leaves room for the
         // server's columns.
         let namespace = model.namespace

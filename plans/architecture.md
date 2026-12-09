@@ -305,7 +305,9 @@ stateDiagram-v2
     Table --> Detail: d y e l s, Return on a row that isn't an owner
     Table --> Scoped: Return on an owner
     Scoped --> Scoped: Return on an owner
-    Scoped --> Table: esc, breadcrumb, another sidebar type, command field
+    Table --> Scoped: ⇧J on a row with an owner
+    Scoped --> Scoped: ⇧J on a row with an owner
+    Scoped --> Table: esc, breadcrumb, another sidebar type, command palette
     Scoped --> Detail: d y e l s
     Detail --> Detail: d y e l s switch tabs, j k step rows
     Detail --> Table: esc, ⌘[, Back, object gone
@@ -328,9 +330,9 @@ lists every Job in the namespace and keeps the ones whose `ownerReferences` incl
 UID. Return on a Service whose Selector column reads `<none>` opens Describe.
 
 `WindowModel.scopes` is a stack, because a CronJob opens its Jobs and each Job opens its pods.
-Each `Scope` stores its origin (the row it was entered from), its `ChildList`, and the table it replaced: the type, selection,
-filter, and sort. `esc` and the breadcrumb pop scopes and restore that table. Picking another type
-in the sidebar or the command field clears the stack. Changing the namespace returns to the type
+Each `Scope` stores its origin, its `ChildList`, and the table it replaced: the type, selection,
+filter, and sort. The origin is the row that the user entered the scope from. `esc` and the
+breadcrumb pop scopes and restore that table. Picking another type in the sidebar or the command palette clears the stack. Changing the namespace returns to the type
 the user started from, because the owner may not be in the new namespace. While a scope is open,
 the sidebar keeps that starting type selected, so clicking it does nothing; the breadcrumb and
 `esc` go back to it.
@@ -341,6 +343,29 @@ can be in any. The scope's selector is joined with any `-l` chips. Scoped lists 
 sidebar counts. After each reload, the window fetches the owner in the background. If the server
 returns 404, a notice says the owner was deleted, and the scope stays open so the last pods remain
 visible.
+
+### Jumping to an owner
+
+`⇧J` goes the other way: from a row to the object that owns it, such as a pod's ReplicaSet. The
+row's `ownerReferences` name the owner, so the jump sends only the list request for the owner's
+type.
+`Row.primaryOwner` picks the reference marked as the controller, or the only reference when none
+is marked. ⇧J is disabled on a row with several owners and no controller. Kubernetes' built-in
+controllers always set `controller: true`, so Binnacle jumps straight to the controller and has
+no owner picker like k9s's.
+
+The jump enters a scope as Return does. The scope's origin is the row the user jumped from, and
+it lists the owner's type with the field selector `metadata.name=<owner>`, which every type
+supports. The table shows that one object, its watch keeps it current, and `esc` returns to the
+row. The list
+uses the row's namespace, or none for a cluster-scoped owner. `Scope.entry` records which key
+entered the scope. A jump scope skips the background check for a deleted origin: a rollout can
+replace the pod while its ReplicaSet stays, and a deleted owner already empties the table.
+
+`OwnerReference.type(in:)` finds the owner's type by group and kind and ignores the version,
+because discovery lists each type at a single version and a reference can name an older version,
+such as `apps/v1beta2`. When the cluster doesn't serve the owner's kind, the window shows a notice
+with the kind.
 
 `Command` parses the command palette's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.

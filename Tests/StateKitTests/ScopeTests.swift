@@ -172,6 +172,16 @@ import Testing
         #expect(window.currentType?.id == "deployments.apps")
     }
 
+    @Test func jumpingDoesNothingOnADetailPage() async throws {
+        try await select("checkout-api-7d9f8b6c4-q4tjr", in: "pods")
+        #expect(window.isEnabled(.jumpToOwner))
+        window.detail = .describe
+        window.perform(.jumpToOwner)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(window.detail == .describe)
+        #expect(window.scopes.isEmpty)
+    }
+
     @Test func openIsDisabledOnADetailPage() {
         #expect(window.isEnabled(.open))
         window.detail = .yaml

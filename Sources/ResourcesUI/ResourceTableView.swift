@@ -158,8 +158,14 @@ public struct ResourceTableView: View {
     private func menu(selecting id: ResourceTable.Row.ID) -> some View {
         let actions: [WindowAction] = [.describe, .yaml, .logs, .events, .shell]
         let changes: [WindowAction] = [.portForward, .scale, .restart, .delete]
-        if let row = model.table.rows.first(where: { $0.id == id }), model.childKind(of: row) != nil {
+        let row = model.table.rows.first { $0.id == id }
+        if let row, model.childKind(of: row) != nil {
             Button("Show \(model.openTitle(for: row))") { run(.open, on: id) }
+        }
+        if let owner = row?.primaryOwner {
+            Button("Jump to \(owner.kind) \(owner.name)") { run(.jumpToOwner, on: id) }
+        }
+        if let row, model.childKind(of: row) != nil || row.primaryOwner != nil {
             Divider()
         }
         ForEach(actions, id: \.self) { action in
