@@ -14,12 +14,14 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Resource") {
-            // No shortcuts: ⌘↓ and ⌘↑ move the cursor in the filter and command fields, and a menu
-            // shortcut would take them first. Return and Esc open and leave on the table.
+            // No shortcuts: ⌘↓ and ⌘↑ move the cursor in the filter and the palette, and a menu
+            // shortcut would take them first. The table handles Return, Esc, and ⇧J itself.
             Button(WindowAction.open.title) { model?.perform(.open) }
                 .disabled(model.map { !$0.isEnabled(.open) } ?? true)
             Button(WindowAction.up.title) { model?.perform(.up) }
                 .disabled(model.map { !$0.isEnabled(.up) } ?? true)
+            Button(WindowAction.jumpToOwner.title) { model?.perform(.jumpToOwner) }
+                .disabled(model.map { !$0.isEnabled(.jumpToOwner) } ?? true)
             Divider()
             item(.describe, key: "1")
             item(.yaml, key: "2")

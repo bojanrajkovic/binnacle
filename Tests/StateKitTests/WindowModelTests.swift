@@ -438,6 +438,7 @@ import Testing
         #expect(WindowAction.forKey("d") == .describe)
         #expect(WindowAction.forKey("d", control: true) == .delete)
         #expect(WindowAction.forKey("F") == .portForward)
+        #expect(WindowAction.forKey("J") == .jumpToOwner)
         #expect(WindowAction.forKey("f") == nil)
         #expect(WindowAction.forKey("x", control: true) == nil)
     }
