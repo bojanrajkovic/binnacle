@@ -142,7 +142,7 @@ extension WindowModel {
         case .open: selectedRef != nil && detail == nil
         case .describe, .yaml, .events: selectedRef != nil
         case .up: !scopes.isEmpty
-        case .jumpToOwner: selectedOwner != nil && detail == nil
+        case .jumpToOwner: !selectedOwners.isEmpty && detail == nil
         case .logs: selectedRef?.type.hasLogs ?? false
         // Workloads have pods, but `s` scales them, so on a workload the shell opens only from the
         // Shell tab.

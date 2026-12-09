@@ -17,7 +17,7 @@ struct CommandPalette: View {
     @FocusState private var focused: Bool
 
     private var text: String { model.commandText ?? "" }
-    private var completions: [ResourceType] { model.completions(for: text) }
+    private var completions: [ResourceType] { model.completions(for: text).compactMap { if case .type(let type) = $0 { type } else { nil } } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -154,7 +154,7 @@ enum Snapshots {
         await model.run(command: "pods")
         try await scene(
             "command-completions", size: NSSize(width: 492, height: 250),
-            CompletionList(types: model.completions(for: "s"), highlighted: 0) { _ in }.frame(width: 480))
+            CompletionList(types: model.completions(for: "s").compactMap { if case .type(let type) = $0 { type } else { nil } }, highlighted: 0) { _ in }.frame(width: 480))
 
         if demo, let cluster = model.activeCluster {
             let services = model.types.first { $0.isService }
