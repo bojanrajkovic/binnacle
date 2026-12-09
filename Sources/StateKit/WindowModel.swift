@@ -365,15 +365,25 @@ public final class WindowModel {
         await enter(children, from: ref, by: .children, leaving: type)
     }
 
-    /// The selected row's owner, which ⇧J shows, or nil when the row has none.
-    public var selectedOwner: OwnerReference? {
-        selectedRow?.primaryOwner
+    /// The selected row's owners, which ⇧J offers. Empty when no row is selected.
+    public var selectedOwners: [OwnerReference] {
+        selectedRow?.owners ?? []
     }
 
-    /// Shows the selected row's owner, such as a pod's ReplicaSet, alone in its type's table.
-    /// Leaving the scope returns to the row.
+    /// Jumps to the selected row's owner, if it has one. With several owners, opens the command
+    /// palette on `owner `, where the owners are listed controller first.
     public func jumpToOwner() async {
-        guard let ref = selectedRef, let owner = selectedOwner, case .resource(let type) = destination else { return }
+        switch selectedOwners.count {
+        case 0: return
+        case 1: await jump(to: selectedOwners[0])
+        default: commandText = "owner "
+        }
+    }
+
+    /// Shows one of the selected row's owners, such as a pod's ReplicaSet, alone in its type's
+    /// table. Leaving the scope returns to the row.
+    public func jump(to owner: OwnerReference) async {
+        guard let ref = selectedRef, case .resource(let type) = destination else { return }
         guard let ownerType = owner.type(in: types) else {
             notice = "The cluster doesn't serve the \(owner.kind) type."
             return
@@ -665,15 +675,25 @@ public final class WindowModel {
         case .forwards:
             await show(.forwards)
             notice = nil
-        case .owner:
-            notice = "Use ⇧J to jump to an owner."
+        case .owner(let name):
+            let owners = selectedOwners
+            // A bare `owner` jumps to the row's owner only when the row has exactly one.
+            let match = name.isEmpty
+                ? (owners.count == 1 ? owners.first : nil)
+                : owners.first { $0.commandName.caseInsensitiveCompare(name) == .orderedSame }
+            if let match {
+                notice = nil
+                await jump(to: match)
+            } else {
+                notice = name.isEmpty ? "Pick an owner: owner <Kind>/<name>." : "The selected row has no owner called \(name)."
+            }
         case .unknown(let message):
             notice = message
         }
     }
 
-    public func completions(for text: String) -> [ResourceType] {
-        Array(Command.completions(for: text, types: types, owners: []).compactMap { if case .type(let type) = $0 { type } else { nil } }.prefix(8))
+    public func completions(for text: String) -> [Completion] {
+        Array(Command.completions(for: text, types: types, owners: selectedOwners).prefix(8))
     }
 
     // MARK: - Detail page

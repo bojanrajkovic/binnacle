@@ -116,10 +116,46 @@ import Testing
 
     @Test func aRowWithoutAnOwnerDoesNotJump() async throws {
         try await select("checkout-api", in: "deploy")
-        #expect(window.selectedOwner == nil)
+        #expect(window.selectedOwners.isEmpty)
+        #expect(!window.isEnabled(.jumpToOwner))
         await window.jumpToOwner()
         #expect(window.scopes.isEmpty)
         #expect(window.currentType?.kind == "Deployment")
+    }
+
+    @Test func jumpingWithSeveralOwnersOpensThePaletteOnOwner() async throws {
+        try await select("checkout-config", in: "cm")
+        await window.jumpToOwner()
+        #expect(window.scopes.isEmpty)
+        #expect(window.commandText == "owner ")
+        #expect(window.completions(for: "owner ").map(\.id) == ["owner:deployment-checkout-worker", "owner:deployment-checkout-api"])
+    }
+
+    @Test func theOwnerCommandJumpsToTheNamedOwner() async throws {
+        try await select("checkout-config", in: "cm")
+        await window.submitCommand("owner deployment/CHECKOUT-WORKER")
+        #expect(window.currentType?.kind == "Deployment")
+        #expect(window.rows.map(\.name) == ["checkout-worker"])
+        #expect(window.notice == nil)
+
+        await window.leaveScopes(keeping: 0)
+        #expect(window.currentType?.kind == "ConfigMap")
+        #expect(window.selectedRow?.name == "checkout-config")
+    }
+
+    @Test func theOwnerCommandSetsANoticeForAnUnknownOwnerOrAMissingName() async throws {
+        try await select("checkout-config", in: "cm")
+        await window.run(command: "owner Deployment/ledger")
+        #expect(window.notice == "The selected row has no owner called Deployment/ledger.")
+        await window.run(command: "owner")
+        #expect(window.notice == "Pick an owner: owner <Kind>/<name>.")
+        #expect(window.scopes.isEmpty)
+    }
+
+    @Test func aBareOwnerCommandJumpsToTheOnlyOwner() async throws {
+        try await select("checkout-api-7d9f8b6c4-q4tjr", in: "pods")
+        await window.run(command: "owner")
+        #expect(window.currentType?.kind == "ReplicaSet")
     }
 
     @Test func returnOpensDescribeOnARowWithNothingToOpen() {
