@@ -53,7 +53,7 @@ public struct DemoCluster: ClusterClient {
     public func resourceTypes() async throws -> [ResourceType] { Self.types }
     public func namespaces() async throws -> [String] { ["default", "ingress", "kube-system", "observability", "payments"] }
 
-    public func table(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable {
+    public func table(_ type: ResourceType, namespace: String?, labelSelector: String?, fieldSelector: String?) async throws -> ResourceTable {
         let (columns, listed) = Self.tables[type.resource] ?? (["Name", "Age"], [])
         let deleted = deleted.names.withLock(\.self)
         // The demo objects are labeled app=<name without its suffix>, so an app requirement keeps
@@ -61,8 +61,12 @@ public struct DemoCluster: ClusterClient {
         let apps = (labelSelector ?? "").split(separator: ",").compactMap { requirement in
             requirement.hasPrefix("app=") ? "\(requirement.dropFirst(4))-" : nil
         }
+        // A spec.nodeName requirement keeps the pods whose Node cell matches the node's name.
+        let node = (fieldSelector ?? "").split(separator: ",").first { $0.hasPrefix("spec.nodeName=") }?.dropFirst("spec.nodeName=".count)
+        let nodeColumn = columns.firstIndex(of: "Node")
         let rows = listed.filter { cells in
             !deleted.contains(cells[0]) && apps.allSatisfy { cells[0].hasPrefix($0) }
+                && (node == nil || nodeColumn.map { cells[$0] == node.map(String.init) } == true)
         }
         return ResourceTable(
             columns: columns.map { ResourceTable.Column(name: $0, priority: Self.wideColumns[type.resource]?.contains($0) == true ? 1 : 0) },
@@ -72,6 +76,7 @@ public struct DemoCluster: ClusterClient {
                 ResourceTable.Row(
                     id: "\(type.resource)/\(cells[0])", name: cells[0], namespace: type.namespaced ? "payments" : nil,
                     created: Self.created(age: cells.last ?? ""),
+                    ownerUIDs: Self.owner(of: cells[0], resource: type.resource).map { [$0] } ?? [],
                     cells: cells.map { cell in Double(cell).map(ResourceTable.Cell.number) ?? .text(cell) },
                     allotment: MeteredKind(type).flatMap { Self.allotment(of: cells[0], kind: $0) })
             })
@@ -90,7 +95,10 @@ public struct DemoCluster: ClusterClient {
     }
 
     public func object(_ ref: ObjectRef) async throws -> JSONValue {
-        try JSONValue(json: Data(Self.objectJSON(name: ref.name, kind: ref.type.kind).utf8))
+        if deleted.names.withLock({ $0.contains(ref.name) }) {
+            throw TransportError.status(404, message: "\(ref.type.resource) \"\(ref.name)\" not found")
+        }
+        return try JSONValue(json: Data(Self.objectJSON(name: ref.name, kind: ref.type.kind).utf8))
     }
 
     public func yaml(_ ref: ObjectRef) async throws -> String {
@@ -153,7 +161,7 @@ public struct DemoCluster: ClusterClient {
 
     /// Columns that `kubectl get` shows only with `-o wide`, by resource. The certificates entry
     /// matches the column priorities in cert-manager's Certificate CRD.
-    static let wideColumns: [String: Set<String>] = ["certificates": ["Issuer", "Status"]]
+    static let wideColumns: [String: Set<String>] = ["certificates": ["Issuer", "Status"], "services": ["Selector"]]
 
     /// Requests and limits in millicores and MiB, for pods whose name starts with the prefix.
     static let podResources: [(prefix: String, requests: (cpu: Int?, memory: Int?), limits: (cpu: Int?, memory: Int?))] = [
@@ -203,6 +211,19 @@ public struct DemoCluster: ClusterClient {
         return seconds.map { Date(timeIntervalSinceReferenceDate: 820_000_000 - count * $0) }
     }
 
+    /// Returns the demo UID of an object. Names are unique within a kind, so the UID combines the
+    /// kind and name.
+    static func uid(kind: String, name: String) -> String {
+        "\(kind.lowercased())-\(name)"
+    }
+
+    /// Returns the UID of the CronJob that owns a Job, or nil for other resources. A Job's name is
+    /// its CronJob's name followed by a schedule number.
+    static func owner(of name: String, resource: String) -> String? {
+        guard resource == "jobs" else { return nil }
+        return tables["cronjobs"]?.rows.first { name.hasPrefix("\($0[0])-") }.map { uid(kind: "CronJob", name: $0[0]) }
+    }
+
     static let tables: [String: (columns: [String], rows: [[String]])] = [
         "pods": (["Name", "Ready", "Status", "Restarts", "Node", "Age"], [
             ["checkout-api-7d9f8b6c4-m8wzn", "2/2", "Running", "0", "ip-10-0-1-42", "6d"],
@@ -226,11 +247,12 @@ public struct DemoCluster: ClusterClient {
             ["pgbouncer", "2/2", "2", "2", "90d"],
         ]),
         "statefulsets": (["Name", "Ready", "Age"], [["checkout-cache", "2/2", "19d"], ["ledger", "2/2", "33d"], ["webhook-relay", "2/4", "12d"]]),
-        "services": (["Name", "Type", "Cluster-IP", "External-IP", "Port(s)", "Age"], [
-            ["checkout-api", "ClusterIP", "10.96.31.4", "<none>", "80/TCP,9901/TCP", "48d"],
-            ["checkout-cache", "ClusterIP", "None", "<none>", "6379/TCP", "19d"],
-            ["ledger", "ClusterIP", "10.96.14.7", "<none>", "5432/TCP", "33d"],
-            ["webhook-relay", "LoadBalancer", "10.96.80.12", "203.0.113.24", "443:31443/TCP", "12d"],
+        // The server puts Selector last, but the demo reads each row's age from its last cell.
+        "services": (["Name", "Type", "Cluster-IP", "External-IP", "Port(s)", "Selector", "Age"], [
+            ["checkout-api", "ClusterIP", "10.96.31.4", "<none>", "80/TCP,9901/TCP", "app=checkout-api", "48d"],
+            ["checkout-cache", "ClusterIP", "None", "<none>", "6379/TCP", "app=checkout-cache", "19d"],
+            ["ledger", "ClusterIP", "10.96.14.7", "<none>", "5432/TCP", "app=ledger", "33d"],
+            ["webhook-relay", "LoadBalancer", "10.96.80.12", "203.0.113.24", "443:31443/TCP", "app=webhook-relay", "12d"],
         ]),
         "nodes": (["Name", "Status", "Roles", "Age", "Version"], [
             ["ip-10-0-1-42", "Ready", "<none>", "61d", "v1.33.2"],
@@ -269,18 +291,23 @@ public struct DemoCluster: ClusterClient {
     static func objectJSON(name: String, kind: String) -> String {
         let app = ["checkout-api", "checkout-worker", "checkout-cache", "webhook-relay", "ledger", "pgbouncer"].first(where: name.hasPrefix) ?? name
         let metadata = """
-            "metadata":{"name":"\(name)","namespace":"payments","creationTimestamp":"2026-03-14T13:21:40Z",
+            "metadata":{"name":"\(name)","namespace":"payments","uid":"\(uid(kind: kind, name: name))","creationTimestamp":"2026-03-14T13:21:40Z",
             "labels":{"app":"\(app)"},"annotations":{"checksum/config":"9b1d4e0"}\(kind == "Pod" ? #","ownerReferences":[{"kind":"ReplicaSet","name":"checkout-api-7d9f8b6c4"}]"# : "")}
             """
         let selector = "\"selector\":{\"matchLabels\":{\"app\":\"\(app)\"}}"
         let body = switch kind {
         case "Pod": podBody
-        case "Deployment", "StatefulSet":
+        case "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet":
             """
             "spec":{"replicas":3,"serviceName":"\(app)",\(selector),"strategy":{"type":"RollingUpdate"}},
             "status":{"replicas":3,"readyReplicas":2,"updatedReplicas":3,
             "conditions":[{"type":"Available","status":"False","reason":"MinimumReplicasUnavailable","message":"Deployment does not have minimum availability."},
             {"type":"Progressing","status":"True","reason":"NewReplicaSetAvailable"}]}
+            """
+        case "Job":
+            """
+            "spec":{"completions":1,\(selector)},
+            "status":{"succeeded":1}
             """
         case "Service":
             """

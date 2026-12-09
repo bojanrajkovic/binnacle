@@ -73,6 +73,8 @@ public struct ResourceType: Identifiable, Hashable, Sendable {
     public var canRestart: Bool { group == "apps" && ["Deployment", "StatefulSet", "DaemonSet"].contains(kind) && verbs.contains("patch") }
     public var isPod: Bool { group.isEmpty && kind == "Pod" }
     public var isService: Bool { group.isEmpty && kind == "Service" }
+    public var isNode: Bool { group.isEmpty && kind == "Node" }
+    public var isCronJob: Bool { group == "batch" && kind == "CronJob" }
     /// Kinds whose pods are found through `spec.selector`.
     public var selectsPods: Bool {
         (group == "apps" && ["Deployment", "StatefulSet", "DaemonSet", "ReplicaSet"].contains(kind)) || (group == "batch" && kind == "Job")

@@ -26,7 +26,7 @@ struct ReadingTests {
     @Test func readsAPodsTableRowYAMLAndEvents() async throws {
         try await KindCluster.with { cluster in
             let pods = try await KindCluster.type("pods", in: cluster)
-            let table = try await cluster.table(pods, namespace: "kube-system", labelSelector: "component=kube-apiserver")
+            let table = try await cluster.table(pods, namespace: "kube-system", labelSelector: "component=kube-apiserver", fieldSelector: nil)
             let row = try #require(table.rows.first)
             #expect(row.name.hasPrefix("kube-apiserver-"))
             #expect(table.columns.map(\.name).contains("Status"))

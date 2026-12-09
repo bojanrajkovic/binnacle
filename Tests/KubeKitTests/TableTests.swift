@@ -25,6 +25,8 @@ func fixture(_ name: String) throws -> Data {
         #expect(row.namespace == "payments")
         #expect(row.id == "0c1f6c1e-52a1-4f0e-9a43-6f1f0f4f0a01")
         #expect(row.created != nil)
+        #expect(row.ownerUIDs == ["5b0e2d7a-81c4-4e39-b2f6-1d7a9c3e8f20"])
+        #expect(table.rows[1].ownerUIDs.isEmpty)
     }
 
     @Test func decodesNumbersAndNullCells() {

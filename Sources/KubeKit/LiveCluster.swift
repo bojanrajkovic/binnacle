@@ -89,8 +89,10 @@ public final class LiveCluster: ClusterClient {
         return list.items.array.compactMap(\.metadata.name.string).sorted()
     }
 
-    public func table(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable {
-        var query = labelSelector.map { [URLQueryItem(name: "labelSelector", value: $0)] } ?? []
+    public func table(_ type: ResourceType, namespace: String?, labelSelector: String?, fieldSelector: String?) async throws -> ResourceTable {
+        var query = [("labelSelector", labelSelector), ("fieldSelector", fieldSelector)].compactMap { name, value in
+            value.map { URLQueryItem(name: name, value: $0) }
+        }
         // Usage percentages need the pod's requests and limits or the node's allocatable
         // resources, and only the whole object includes them.
         if MeteredKind(type) != nil { query.append(URLQueryItem(name: "includeObject", value: "Object")) }

@@ -419,7 +419,7 @@ public final class WindowModel {
         let attempt = connectAttempt
         let namespace = namespace
         for type in pinnedTypes {
-            guard let table = try? await cluster.table(type, namespace: namespace.name, labelSelector: nil) else { continue }
+            guard let table = try? await cluster.table(type, namespace: namespace.name, labelSelector: nil, fieldSelector: nil) else { continue }
             guard !Task.isCancelled, attempt == connectAttempt, namespace == self.namespace else { return }
             counted[type.id] = TypeCount(table)
         }
@@ -439,7 +439,7 @@ public final class WindowModel {
         let load = tableLoad
         isLoading = true
         do {
-            let fresh = try await cluster.table(type, namespace: namespace.name, labelSelector: filter.labelSelector)
+            let fresh = try await cluster.table(type, namespace: namespace.name, labelSelector: filter.labelSelector, fieldSelector: nil)
             // A newer load covers a later type, namespace, or label selector.
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
