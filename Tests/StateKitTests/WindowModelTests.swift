@@ -34,7 +34,7 @@ import Testing
     }
 
     @Test func pinnedTypesLeaveTheirGroup() {
-        settings.pinnedTypes = ["pods", "statefulsets.apps", "daemonsets.apps", "deployments.apps"]
+        settings.pinnedTypes = ["pods", "statefulsets.apps", "daemonsets.apps", "deployments.apps", "replicasets.apps"]
         let core = window.groups.first { $0.name == "core" }
         #expect(core?.types.contains { $0.id == "pods" } == false)
         #expect(core?.types.contains { $0.id == "services" } == true)

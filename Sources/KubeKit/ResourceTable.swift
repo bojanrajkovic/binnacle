@@ -23,9 +23,8 @@ public struct ResourceTable: Sendable, Equatable {
         public let name: String
         public let namespace: String?
         public let created: Date?
-        /// The UIDs in the object's `ownerReferences`. A Job's row has the UID of the CronJob that
-        /// created it.
-        public let ownerUIDs: [String]
+        /// The object's `ownerReferences`. A Job's row lists the CronJob that created it.
+        public let owners: [OwnerReference]
         /// One value per column, in column order.
         public let cells: [Cell]
         /// A pod's requests and limits or a node's allocatable resources. Set only when the table
@@ -33,13 +32,13 @@ public struct ResourceTable: Sendable, Equatable {
         public let allotment: Allotment?
 
         public init(
-            id: String, name: String, namespace: String?, created: Date?, ownerUIDs: [String] = [], cells: [Cell], allotment: Allotment? = nil
+            id: String, name: String, namespace: String?, created: Date?, owners: [OwnerReference], cells: [Cell], allotment: Allotment? = nil
         ) {
             self.id = id
             self.name = name
             self.namespace = namespace
             self.created = created
-            self.ownerUIDs = ownerUIDs
+            self.owners = owners
             self.cells = cells
             self.allotment = allotment
         }
@@ -95,7 +94,7 @@ public struct ResourceTable: Sendable, Equatable {
                 name: name,
                 namespace: metadata?.namespace,
                 created: metadata?.creationTimestamp.flatMap { try? Date($0, strategy: .iso8601) },
-                ownerUIDs: metadata?.ownerReferences?.map(\.uid) ?? [],
+                owners: metadata?.ownerReferences ?? [],
                 cells: row.cells,
                 allotment: row.object?.allotment)
         }
@@ -165,10 +164,6 @@ public struct ResourceTable: Sendable, Equatable {
             let uid: String?
             let creationTimestamp: String?
             let ownerReferences: [OwnerReference]?
-
-            struct OwnerReference: Decodable {
-                let uid: String
-            }
         }
         let columnDefinitions: [ColumnDefinition]
         let rows: [Row]
