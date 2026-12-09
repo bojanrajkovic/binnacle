@@ -46,13 +46,14 @@ import Testing
 
     @Test func descriptionHasTheSectionsAPersonChecksFirst() throws {
         let description = ObjectDescription(object: pod)
-        #expect(description.sections.map(\.title) == ["Overview", "Labels", "Annotations", "Conditions", "Containers"])
+        #expect(description.sections.map(\.title) == ["Overview", "Spec", "Status", "Labels", "Annotations", "Conditions", "Containers"])
         let overview = try #require(description.sections.first)
         #expect(overview.rows.contains(.init(label: "Owner", value: "ReplicaSet/checkout-api-7d9f8b6c4")))
-        #expect(overview.rows.contains(.init(label: "status.phase", value: "Running")))
+        #expect(!overview.rows.contains { $0.label == "phase" })
+        #expect(description.sections[2].rows.contains(.init(label: "phase", value: "Running")))
         let containers = try #require(description.sections.last)
         #expect(containers.rows[0].value == "registry.example.com/checkout-api:4f1c2ab · waiting: CrashLoopBackOff · 17 restarts")
-        let conditions = description.sections[3]
+        let conditions = description.sections[5]
         #expect(conditions.rows[0].value == "False · ContainersNotReady · containers with unready status: [api]")
     }
 

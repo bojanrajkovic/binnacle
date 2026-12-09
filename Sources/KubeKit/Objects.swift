@@ -112,22 +112,25 @@ public struct ObjectDescription: Sendable, Equatable {
         var sections: [Section] = []
         let metadata = object.metadata
 
-        var overview = [
+        let overview = [
             Row(label: "Name", value: metadata.name.string ?? ""),
             Row(label: "Namespace", value: metadata.namespace.string ?? ""),
             Row(label: "Created", value: metadata.creationTimestamp.string ?? ""),
             Row(label: "Owner", value: metadata.ownerReferences.array.map { "\($0.kind.string ?? "")/\($0.name.string ?? "")" }.joined(separator: ", ")),
         ]
-        // Scalars directly under spec and status say most of what a describe page says, for any kind.
-        for (prefix, value) in [("spec", object.spec), ("status", object.status)] {
-            for (key, member) in value.members.sorted(by: { $0.key < $1.key }) {
+        sections.append(Section(title: "Overview", rows: overview.filter { !$0.value.isEmpty }))
+
+        // Most kinds keep their useful details in the top-level scalar fields of spec and status, so
+        // the Describe tab lists those fields in their own sections.
+        for (title, value) in [("Spec", object.spec), ("Status", object.status)] {
+            let rows = value.members.sorted { $0.key < $1.key }.compactMap { key, member -> Row? in
                 switch member {
-                case .string, .number, .bool: overview.append(Row(label: "\(prefix).\(key)", value: member.summary))
-                default: continue
+                case .string, .number, .bool: Row(label: key, value: member.summary)
+                default: nil
                 }
             }
+            if !rows.isEmpty { sections.append(Section(title: title, rows: rows)) }
         }
-        sections.append(Section(title: "Overview", rows: overview.filter { !$0.value.isEmpty }))
 
         func pairs(_ title: String, _ value: JSONValue) {
             let rows = value.members.sorted { $0.key < $1.key }.map { Row(label: $0.key, value: $0.value.summary) }
