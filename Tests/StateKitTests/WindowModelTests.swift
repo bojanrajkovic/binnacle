@@ -445,7 +445,8 @@ import Testing
     @Test func everyKeyHintMapsBackToItsAction() {
         // `s` opens a shell only on pods.
         let pods = ResourceType(group: "", version: "v1", resource: "pods", kind: "Pod", namespaced: true, shortNames: ["po"])
-        for action in WindowAction.allCases {
+        // Return reaches the table as its primary action, not as a key press.
+        for action in WindowAction.allCases where action != .open {
             guard let hint = action.keyHint, hint.count == 1, let character = hint.first else { continue }
             #expect(WindowAction.forKey(character, type: action == .shell ? pods : nil) == action)
         }

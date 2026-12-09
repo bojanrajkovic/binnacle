@@ -90,6 +90,9 @@ public final class WindowModel {
     public private(set) var namespace: NamespaceChoice = .all
 
     public private(set) var destination: Destination?
+    /// One scope for each owner the table was opened through, outermost first. Empty when the
+    /// table shows every object of its type.
+    public private(set) var scopes: [Scope] = []
     /// The table on screen: the server's table, plus usage columns for Pods and Nodes when the
     /// cluster serves metrics.
     public private(set) var table: ResourceTable = .empty
@@ -198,7 +201,26 @@ public final class WindowModel {
 
     public var showsNamespaceColumn: Bool {
         guard case .resource(let type) = destination else { return false }
-        return type.namespaced && namespace == .all
+        return type.namespaced && listNamespace == nil
+    }
+
+    /// The namespace the table lists. Inside a scope it's the owner's, whatever the namespace
+    /// picker shows. Nil lists every namespace.
+    public var listNamespace: String? {
+        if let scope = scopes.last { scope.children.namespace } else { namespace.name }
+    }
+
+    /// The sidebar's selection. While the table shows an owner's children, it's the type the user
+    /// started from.
+    public var sidebarDestination: Destination? {
+        scopes.first.map { .resource($0.parentType) } ?? destination
+    }
+
+    /// What Return opens on the selected row, such as its pods, or nil when it opens Describe.
+    public var selectedChildKind: ChildKind? {
+        guard let type = currentType, let row = selectedRow, let kind = ChildKind(of: type, row: row, in: table),
+              kind.type(in: types) != nil else { return nil }
+        return kind
     }
 
     public var currentType: ResourceType? {
@@ -298,6 +320,7 @@ public final class WindowModel {
         listed = .empty
         usage = nil
         destination = nil
+        scopes = []
         detail = nil
         selection = nil
         connection = .idle
@@ -305,8 +328,54 @@ public final class WindowModel {
 
     // MARK: - Navigating
 
+    /// Shows a type's full table, or the port-forwards, and leaves any scope.
     public func show(_ destination: Destination) async {
-        guard destination != self.destination else { return }
+        guard destination != self.destination || !scopes.isEmpty else { return }
+        scopes = []
+        await present(destination)
+    }
+
+    /// Opens the selected row's children, such as a Deployment's pods, in place of the table.
+    /// When the owner has no selector, such as a Service without one, this opens Describe.
+    public func openChildren() async {
+        guard let ref = selectedRef, let kind = selectedChildKind, let cluster, case .resource(let type) = destination else { return }
+        let object: JSONValue
+        do {
+            object = try await cluster.object(ref)
+        } catch {
+            notice = "Can't open \(ref.title): \(error.localizedDescription)"
+            return
+        }
+        // The user moved on while the object loaded.
+        guard ref == selectedRef else { return }
+        guard let children = ChildList(of: ref, object: object, kind: kind, types: types) else {
+            detail = .describe
+            return
+        }
+
+        let state = TableState(type: type, selection: selection, filterText: filterText, labelChips: labelChips, sort: sort)
+        scopes.append(Scope(owner: ref, children: children, parent: state))
+        filterText = ""
+        labelChips = []
+        await present(.resource(children.type))
+    }
+
+    /// Leaves scopes until `depth` remain, and restores the selection, filter, and sort of the
+    /// table the user returns to.
+    public func leaveScopes(keeping depth: Int) async {
+        guard scopes.indices.contains(depth) else { return }
+        let parent = scopes[depth].parent
+        scopes.removeSubrange(depth...)
+        filterText = parent.filterText
+        labelChips = parent.labelChips
+        await present(.resource(parent.type), restoring: parent)
+    }
+
+    private func present(_ destination: Destination, restoring state: TableState? = nil) async {
+        // A reload the old table's watch scheduled would replace this table's first load, and the
+        // restored selection with it.
+        scheduledReload?.cancel()
+        scheduledReload = nil
         showCount += 1
         let shown = showCount
         self.destination = destination
@@ -315,7 +384,7 @@ public final class WindowModel {
         usage = nil
         tableProblem = nil
         selection = nil
-        sort = nil
+        sort = state?.sort
         watch?.cancel()
         metricsPoll?.cancel()
         guard case .resource(let type) = destination, let cluster else { return }
@@ -324,10 +393,14 @@ public final class WindowModel {
         // The user moved on while the table loaded, and that call starts its own watch. A
         // namespace change shows the same destination again, so only the count tells them apart.
         guard shown == showCount else { return }
-        // The first row is selected so the keyboard works at once, as it does in k9s.
-        if selection == nil { selection = rows.first?.id }
+        // The first row is selected so the keyboard works at once, as it does in k9s. Returning
+        // from a scope selects the row the user opened, if it's still there.
+        if selection == nil {
+            let restored = state?.selection.flatMap { id in rows.contains { $0.id == id } ? id : nil }
+            selection = restored ?? rows.first?.id
+        }
 
-        let stream = cluster.changes(type, namespace: namespace.name)
+        let stream = cluster.changes(type, namespace: listNamespace)
         watch?.cancel()
         watch = Task { [weak self] in
             for await _ in stream { self?.scheduleReload() }
@@ -344,7 +417,7 @@ public final class WindowModel {
     /// something else. A failed fetch hides the usage columns until a fetch succeeds.
     private func startMetricsPoll(for type: ResourceType, cluster: any ClusterClient, show: Int) async {
         guard let kind = MeteredKind(type), servesMetrics else { return }
-        let namespace = namespace.name
+        let namespace = listNamespace
 
         func fetch() async -> [String: ComputeAmounts]? {
             do {
@@ -378,11 +451,13 @@ public final class WindowModel {
         }
     }
 
+    /// Changes the namespace. Inside a scope, this returns to the type the user started from,
+    /// because the owner may not be in the new namespace.
     public func setNamespace(_ choice: NamespaceChoice) async {
         guard choice != namespace else { return }
         namespace = choice
         counted = [:]
-        let current = destination
+        let current = sidebarDestination
         destination = nil
         if let current { await show(current) }
         startCountPoll()
@@ -438,18 +513,24 @@ public final class WindowModel {
         tableLoad += 1
         let load = tableLoad
         isLoading = true
+        let scope = scopes.last
+        // The scope's selector and the filter's chips must both match.
+        let labels = [scope?.children.labelSelector, filter.labelSelector].compactMap(\.self).joined(separator: ",")
         do {
-            let fresh = try await cluster.table(type, namespace: namespace.name, labelSelector: filter.labelSelector, fieldSelector: nil)
-            // A newer load covers a later type, namespace, or label selector.
+            var fresh = try await cluster.table(
+                type, namespace: listNamespace, labelSelector: labels.isEmpty ? nil : labels, fieldSelector: scope?.children.fieldSelector)
+            if let scope { fresh.rows = fresh.rows.filter(scope.children.contains) }
+            // A newer load started for a later type, namespace, label selector, or scope, so this
+            // result is stale.
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
             // Read from the whole table, because the filter can hide the selected row.
             let shown = selection.flatMap { id in table.rows.first { $0.id == id } }
                 .map { ObjectRef(type: type, namespace: $0.namespace, name: $0.name) }
             if fresh != listed { listed = fresh }
-            // With a label selector, the list returns only matching objects, so its row count is
-            // lower than the type's total.
-            if labelChips.isEmpty { counted[type.id] = TypeCount(fresh) }
+            // With a label selector or a scope, the list returns only matching objects, so its row
+            // count is lower than the type's total.
+            if labelChips.isEmpty, scope == nil { counted[type.id] = TypeCount(fresh) }
             tableProblem = nil
             lastUpdated = .now
             if let selection, !fresh.rows.contains(where: { $0.id == selection }) {
@@ -466,6 +547,23 @@ public final class WindowModel {
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
             tableProblem = error.localizedDescription
+        }
+        // The check is another request, so it runs on its own and the table doesn't wait for it.
+        if scopes.last?.ownerDeleted == false { Task { await checkOwner() } }
+    }
+
+    /// Marks the innermost scope's owner as deleted when the server returns 404 for it, and shows
+    /// a notice. The scope stays, and its table empties as the owner's children go away.
+    private func checkOwner() async {
+        guard let scope = scopes.last, !scope.ownerDeleted, let cluster else { return }
+        do {
+            _ = try await cluster.object(scope.owner)
+        } catch TransportError.status(404, _) {
+            guard scopes.last == scope else { return }
+            scopes[scopes.count - 1].ownerDeleted = true
+            notice = "\(scope.owner.title) was deleted."
+        } catch {
+            // Any other error leaves the owner's state unknown, so the scope stays as it is.
         }
     }
 

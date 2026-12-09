@@ -3,6 +3,11 @@ import KubeKit
 
 /// Something the user can ask a window to do, from a key, a menu item, or a context menu.
 public enum WindowAction: Hashable, Sendable, CaseIterable {
+    /// Opens the selected row's children, such as a Deployment's pods, or Describe on a row that
+    /// isn't an owner.
+    case open
+    /// Leaves the innermost scope and returns to the owner's table.
+    case up
     case describe
     case yaml
     case logs
@@ -24,6 +29,8 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     /// The menu title.
     public var title: String {
         switch self {
+        case .open: "Open"
+        case .up: "Up"
         case .describe: "Describe"
         case .yaml: "YAML"
         case .logs: "Logs"
@@ -46,6 +53,8 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     /// The k9s key for the action, as shown in the hint bar. Nil when only a menu shortcut runs it.
     public var keyHint: String? {
         switch self {
+        case .open: "↩"
+        case .up: "esc"
         case .describe: "d"
         case .yaml: "y"
         case .logs: "l"
@@ -124,7 +133,10 @@ extension WindowModel {
     /// Whether an action applies to the current selection. Menus disable the ones that don't.
     public func isEnabled(_ action: WindowAction) -> Bool {
         switch action {
+        // Return opens children only from the table.
+        case .open: selectedRef != nil && detail == nil
         case .describe, .yaml, .events: selectedRef != nil
+        case .up: !scopes.isEmpty
         case .logs: selectedRef?.type.hasLogs ?? false
         // Workloads have pods, but `s` scales them, so on a workload the shell opens only from the
         // Shell tab.
@@ -141,6 +153,11 @@ extension WindowModel {
 
     public func perform(_ action: WindowAction) {
         switch action {
+        case .open:
+            if selectedChildKind != nil { Task { await openChildren() } } else { open(.describe) }
+        case .up:
+            Task { await leaveScopes(keeping: scopes.count - 1) }
+            focusRequest = .table
         case .describe: open(.describe)
         case .yaml: open(.yaml)
         case .logs: open(.logs)
