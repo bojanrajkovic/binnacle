@@ -70,11 +70,26 @@ public struct PodInfo: Hashable, Sendable, Identifiable {
 /// The label selector that finds a workload's pods, built from `spec.selector`.
 /// Nil when the object has no selector, such as a Service without one.
 public func podSelector(for object: JSONValue) -> String? {
-    // Services put labels directly in spec.selector. Workloads nest them under matchLabels.
+    // Services put labels directly in spec.selector. Workloads nest them under matchLabels and
+    // matchExpressions.
     let selector = object.spec.selector
     let labels = selector.matchLabels.members.isEmpty ? selector.members.filter { $0.value.string != nil } : selector.matchLabels.members
     let terms = labels.sorted { $0.key < $1.key }.compactMap { key, value in value.string.map { "\(key)=\($0)" } }
+        + selector.matchExpressions.array.compactMap(selectorTerm)
     return terms.isEmpty ? nil : terms.joined(separator: ",")
+}
+
+/// Writes one `matchExpressions` entry in label selector syntax, such as `env in (prod,staging)`.
+private func selectorTerm(_ expression: JSONValue) -> String? {
+    guard let key = expression.key.string else { return nil }
+    let values = expression.values.array.compactMap(\.string).joined(separator: ",")
+    return switch expression["operator"].string {
+    case "In": "\(key) in (\(values))"
+    case "NotIn": "\(key) notin (\(values))"
+    case "Exists": key
+    case "DoesNotExist": "!\(key)"
+    default: nil
+    }
 }
 
 /// The Describe tab's content: the facts about an object a person checks first.
