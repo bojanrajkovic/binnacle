@@ -30,7 +30,7 @@ import Testing
 
         #expect(window.currentType?.id == "pods")
         #expect(window.rows.map(\.name) == ["checkout-api-7d9f8b6c4-m8wzn", "checkout-api-7d9f8b6c4-q4tjr", "checkout-api-7d9f8b6c4-x2kqp"])
-        #expect(window.scopes.map(\.owner.name) == ["checkout-api"])
+        #expect(window.scopes.map(\.origin.name) == ["checkout-api"])
         #expect(window.sidebarDestination == .resource(try #require(ResourceType.named("deploy", in: window.types))))
         #expect(window.selection == window.rows.first?.id)
     }
@@ -108,7 +108,7 @@ import Testing
         await window.openChildren()
         try await #require(window.activeCluster).delete(owner)
         await window.reload()
-        try await until { window.scopes.last?.ownerDeleted == true }
+        try await until { window.scopes.last?.originDeleted == true }
         #expect(window.notice == "\(owner.title) was deleted.")
         #expect(window.currentType?.id == "pods")
     }

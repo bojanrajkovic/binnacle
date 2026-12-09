@@ -1,14 +1,15 @@
 import KubeKit
 
-/// One step into an owner, such as a Deployment opened to show its pods. A window has a stack of
-/// them, because a CronJob opens its Jobs and a Job opens its pods. Leaving a scope restores the
-/// table it replaced.
+/// One step away from a type's full table: a Deployment opened to show its pods, for example. A
+/// window has a stack of them, because a CronJob opens its Jobs and a Job opens its pods. Leaving
+/// a scope restores the table it replaced.
 public struct Scope: Equatable, Sendable {
-    public let owner: ObjectRef
+    /// The row the scope was entered from, such as the Deployment whose pods it lists.
+    public let origin: ObjectRef
     public let children: ChildList
-    /// Set when a reload finds that the owner was deleted. The table stays on screen until the
+    /// Set when a reload finds that the origin was deleted. The table stays on screen until the
     /// user leaves the scope, so the last pods remain visible.
-    public internal(set) var ownerDeleted = false
+    public internal(set) var originDeleted = false
     /// The table this scope replaced.
     let parent: TableState
 

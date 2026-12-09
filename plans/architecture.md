@@ -328,7 +328,7 @@ lists every Job in the namespace and keeps the ones whose `ownerReferences` incl
 UID. Return on a Service whose Selector column reads `<none>` opens Describe.
 
 `WindowModel.scopes` is a stack, because a CronJob opens its Jobs and each Job opens its pods.
-Each `Scope` stores the owner, its `ChildList`, and the table it replaced: the type, selection,
+Each `Scope` stores its origin (the row it was entered from), its `ChildList`, and the table it replaced: the type, selection,
 filter, and sort. `esc` and the breadcrumb pop scopes and restore that table. Picking another type
 in the sidebar or the command field clears the stack. Changing the namespace returns to the type
 the user started from, because the owner may not be in the new namespace. While a scope is open,
