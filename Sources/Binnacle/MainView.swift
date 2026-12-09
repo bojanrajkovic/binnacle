@@ -119,12 +119,20 @@ struct MainView: View {
             case .forwards:
                 ForwardsView(store: model.app.forwards)
             case .resource(let type):
-                if let problem = model.tableProblem, model.table.rows.isEmpty {
-                    ContentUnavailableView("Can't list \(type.title)", systemImage: "exclamationmark.triangle", description: Text(problem))
-                } else if model.table.rows.isEmpty, !model.isLoading {
-                    ContentUnavailableView("No \(type.title)", systemImage: "tray", description: Text(emptyReason(type)))
-                } else {
-                    ResourceTableView(model: model)
+                VStack(spacing: 0) {
+                    if !model.scopes.isEmpty {
+                        ScopeBar(model: model)
+                        Divider()
+                    }
+                    if let problem = model.tableProblem, model.table.rows.isEmpty {
+                        ContentUnavailableView("Can't list \(type.title)", systemImage: "exclamationmark.triangle", description: Text(problem))
+                            .modifier(EmptyTableKeys(model: model))
+                    } else if model.table.rows.isEmpty, !model.isLoading {
+                        ContentUnavailableView("No \(type.title)", systemImage: "tray", description: Text(emptyReason(type)))
+                            .modifier(EmptyTableKeys(model: model))
+                    } else {
+                        ResourceTableView(model: model)
+                    }
                 }
             case nil:
                 Color.clear
@@ -134,6 +142,7 @@ struct MainView: View {
 
     private func emptyReason(_ type: ResourceType) -> String {
         if !model.labelChips.isEmpty { return "No object has the labels in the filter." }
+        if let scope = model.scopes.last { return "\(scope.owner.title) has no \(type.title.lowercased())." }
         return type.namespaced && model.namespace != .all ? "Nothing in \(model.namespace.title)." : "The cluster has none."
     }
 
@@ -202,7 +211,8 @@ private struct ContextTitle: View {
             parts.append(type.title)
         case .resource(let type):
             let count = model.rows.count == model.table.rows.count ? "\(model.rows.count)" : "\(model.rows.count) of \(model.table.rows.count)"
-            parts += [type.title, type.namespaced ? model.namespace.title : "Cluster", count]
+            let namespace = model.listNamespace.map(NamespaceChoice.named) ?? .all
+            parts += [type.title, type.namespaced ? namespace.title : "Cluster", count]
         case .forwards:
             parts.append("Port-Forwards")
         case nil:
@@ -237,9 +247,9 @@ struct HintBar: View {
     /// The hints for each width, widest first. Each narrower list keeps the keys that get around
     /// the window: Filter and Go to Resource on the table, Back and the row keys on a page.
     private static let onTable: [[WindowAction]] = [
-        [.describe, .logs, .yaml, .events, .shell, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand],
-        [.describe, .logs, .yaml, .events, .focusFilter, .focusCommand],
-        [.describe, .focusFilter, .focusCommand],
+        [.open, .up, .describe, .logs, .yaml, .events, .shell, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand],
+        [.open, .up, .describe, .logs, .yaml, .events, .focusFilter, .focusCommand],
+        [.open, .up, .focusFilter, .focusCommand],
     ]
     private static let onDetail: [[WindowAction]] = [
         [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .shell, .portForward, .scale, .restart, .delete],
@@ -279,12 +289,63 @@ struct HintBar: View {
 
     private func hints(_ actions: [WindowAction]) -> some View {
         HStack(spacing: Theme.pagePadding) {
-            ForEach(actions.filter(model.isEnabled), id: \.self) { action in
+            // Return's hint shows what Return opens, such as Pods. It appears only on rows that
+            // open children, because Describe has its own hint.
+            ForEach(actions.filter { model.isEnabled($0) && ($0 != .open || model.selectedChildKind != nil) }, id: \.self) { action in
                 if let key = action.keyHint {
-                    KeyHint(key, action.title.replacingOccurrences(of: "…", with: ""))
+                    let title = action == .open ? model.openTitle(for: model.selectedRow) : action.title
+                    KeyHint(key, title.replacingOccurrences(of: "…", with: ""))
                 }
             }
         }
+    }
+}
+
+/// The path from the type the user started from to the table on screen, such as
+/// `Deployments › checkout-api › Pods`. Clicking a type in the path returns to that type's table.
+struct ScopeBar: View {
+    let model: WindowModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(model.scopes.enumerated()), id: \.offset) { depth, scope in
+                Button(scope.parentType.title) { Task { await model.leaveScopes(keeping: depth) } }
+                    .buttonStyle(.link)
+                separator
+                Text(scope.owner.name)
+                    .strikethrough(scope.ownerDeleted)
+                    .foregroundStyle(scope.ownerDeleted ? .secondary : .primary)
+                    .help(scope.ownerDeleted ? "\(scope.owner.title) was deleted." : scope.owner.title)
+                separator
+            }
+            Text(model.currentType?.title ?? "").fontWeight(.semibold)
+            Spacer()
+        }
+        .font(.callout)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.vertical, Theme.rowSpacing)
+    }
+
+    private var separator: some View {
+        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+    }
+}
+
+/// Lets an empty table take the window's keys. Without a table there's nothing focused to
+/// receive Esc, so an empty scope, such as a Deployment scaled to zero, couldn't be left by key.
+private struct EmptyTableKeys: ViewModifier {
+    let model: WindowModel
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused)
+            .windowKeys(model)
+            .onAppear { focused = true }
     }
 }
 

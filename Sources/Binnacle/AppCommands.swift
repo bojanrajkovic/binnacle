@@ -14,6 +14,13 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Resource") {
+            // No shortcuts: ⌘↓ and ⌘↑ move the cursor in the filter and command fields, and a menu
+            // shortcut would take them first. Return and Esc open and leave on the table.
+            Button(WindowAction.open.title) { model?.perform(.open) }
+                .disabled(model.map { !$0.isEnabled(.open) } ?? true)
+            Button(WindowAction.up.title) { model?.perform(.up) }
+                .disabled(model.map { !$0.isEnabled(.up) } ?? true)
+            Divider()
             item(.describe, key: "1")
             item(.yaml, key: "2")
             item(.events, key: "3")

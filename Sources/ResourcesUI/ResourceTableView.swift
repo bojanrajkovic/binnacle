@@ -6,7 +6,6 @@ import SwiftUI
 /// The main table: one row per object, with the columns the API server prints.
 public struct ResourceTableView: View {
     @Bindable var model: WindowModel
-    @State private var sortOrder: [ColumnComparator] = []
     @FocusState private var focused: Bool
 
     public init(model: WindowModel) {
@@ -17,7 +16,7 @@ public struct ResourceTableView: View {
         let table = model.table
         let statusColumns = Set(["Status", "Phase", "Ready"].compactMap { table.index(ofColumn: $0) })
 
-        Table(model.rows, selection: $model.selection, sortOrder: $sortOrder, columnCustomization: columnLayout) {
+        Table(model.rows, selection: $model.selection, sortOrder: sortOrder, columnCustomization: columnLayout) {
             if model.showsNamespaceColumn {
                 TableColumn("Namespace") { row in
                     Text(row.namespace ?? "").font(Theme.data).foregroundStyle(.secondary).lineLimit(1)
@@ -50,13 +49,9 @@ public struct ResourceTableView: View {
                 menu(selecting: id)
             }
         } primaryAction: { _ in
-            model.perform(.describe)
+            model.perform(.open)
         }
         .windowKeys(model)
-        .onChange(of: sortOrder) { _, order in
-            model.sort = order.first.map { TableSort(column: $0.column, ascending: $0.order == .forward) }
-        }
-        .onChange(of: model.destination) { _, _ in sortOrder = [] }
         // The table that replaces the old one starts unfocused, so this focuses it if the old
         // table had focus.
         .onChange(of: model.columns.map(\.id)) { _, _ in
@@ -76,6 +71,14 @@ public struct ResourceTableView: View {
     /// throttles a pod at its CPU limit and kills it at its memory limit. Those columns turn orange
     /// at 90%.
     private static let hiddenByDefault: Set<String> = ["%CPU/R", "%MEM/R"]
+
+    /// The header's sort, read from and written to the model. The model owns it, so a new table
+    /// starts unsorted and a table restored by leaving a scope shows its earlier sort.
+    private var sortOrder: Binding<[ColumnComparator]> {
+        Binding(
+            get: { model.sort.map { [ColumnComparator(column: $0.column, order: $0.ascending ? .forward : .reverse)] } ?? [] },
+            set: { model.sort = $0.first.map { TableSort(column: $0.column, ascending: $0.order == .forward) } })
+    }
 
     /// Reads and writes the column layout of the type on screen, stored as JSON in
     /// `Settings.columnLayouts`. Each type has its own entry, so hiding a column on Pods changes
@@ -155,6 +158,10 @@ public struct ResourceTableView: View {
     private func menu(selecting id: ResourceTable.Row.ID) -> some View {
         let actions: [WindowAction] = [.describe, .yaml, .logs, .events, .shell]
         let changes: [WindowAction] = [.portForward, .scale, .restart, .delete]
+        if let row = model.table.rows.first(where: { $0.id == id }), model.childKind(of: row) != nil {
+            Button("Show \(model.openTitle(for: row))") { run(.open, on: id) }
+            Divider()
+        }
         ForEach(actions, id: \.self) { action in
             Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))
         }
