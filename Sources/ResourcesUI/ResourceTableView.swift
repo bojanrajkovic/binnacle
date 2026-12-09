@@ -162,10 +162,10 @@ public struct ResourceTableView: View {
         if let row, model.childKind(of: row) != nil {
             Button("Show \(model.openTitle(for: row))") { run(.open, on: id) }
         }
-        if let owner = row?.primaryOwner {
-            Button("Jump to \(owner.kind) \(owner.name)") { run(.jumpToOwner, on: id) }
+        if let owners = row?.owners, !owners.isEmpty {
+            Button(owners.count == 1 ? "Jump to \(owners[0].kind) \(owners[0].name)" : "Jump to Owner…") { run(.jumpToOwner, on: id) }
         }
-        if let row, model.childKind(of: row) != nil || row.primaryOwner != nil {
+        if let row, model.childKind(of: row) != nil || !row.owners.isEmpty {
             Divider()
         }
         ForEach(actions, id: \.self) { action in

@@ -4,8 +4,9 @@ import StateKit
 import SwiftUI
 
 /// The panel that `:` and ⌘K open over the table or the detail page. Return runs the command in
-/// the field: a resource name, `ns <name>`, `ctx <name>`, or `pf`. As the user types, matching
-/// resource types appear under the field.
+/// the field: a resource name, `ns <name>`, `ctx <name>`, `pf`, or `owner <Kind>/<name>`. As the
+/// user types, matching resource types appear under the field. After `owner`, the selected row's
+/// owners appear instead. On a row with several owners, ⇧J opens the palette on `owner `.
 ///
 /// It's a panel, not a toolbar field, because on macOS SwiftUI's `@FocusState` can't focus a text
 /// field inside a toolbar item. In a narrow window, the toolbar also moves its items into the
@@ -17,7 +18,7 @@ struct CommandPalette: View {
     @FocusState private var focused: Bool
 
     private var text: String { model.commandText ?? "" }
-    private var completions: [ResourceType] { model.completions(for: text).compactMap { if case .type(let type) = $0 { type } else { nil } } }
+    private var completions: [Completion] { model.completions(for: text) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -41,9 +42,8 @@ struct CommandPalette: View {
 
             if !completions.isEmpty {
                 Divider()
-                CompletionList(types: completions, highlighted: highlighted) { type in
-                    model.commandText = type.resource
-                    submit()
+                CompletionList(completions: completions, highlighted: highlighted) { completion in
+                    Task { await model.submitCommand(completion.line(replacing: text)) }
                 }
             }
         }
@@ -74,11 +74,15 @@ struct CommandPalette: View {
 
     private func submit() {
         var line = text
-        // If the first word doesn't name a resource type, Return replaces it with the highlighted
-        // completion and keeps the rest of the line, such as a namespace.
-        if let type = completions[safe: highlighted], ResourceType.named(text.split(separator: " ").first.map(String.init) ?? "", in: model.types) == nil {
-            let rest = text.split(separator: " ").dropFirst().joined(separator: " ")
-            line = [type.id, rest].filter { !$0.isEmpty }.joined(separator: " ")
+        // Return runs the highlighted owner. For a type, Return replaces the first word with the
+        // highlighted completion, unless that word already names a type.
+        switch completions[safe: highlighted] {
+        case .owner(let owner):
+            line = Completion.owner(owner).line(replacing: text)
+        case .type(let type) where ResourceType.named(text.split(separator: " ").first.map(String.init) ?? "", in: model.types) == nil:
+            line = Completion.type(type).line(replacing: text)
+        default:
+            break
         }
         Task { await model.submitCommand(line) }
     }
@@ -112,25 +116,35 @@ struct CommandPaletteButton: View {
     }
 }
 
-/// A list of the resource types that match the palette's text.
+/// A list of the resource types or owners that match the palette's text.
 struct CompletionList: View {
-    let types: [ResourceType]
+    let completions: [Completion]
     let highlighted: Int
-    let choose: (ResourceType) -> Void
+    let choose: (Completion) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(types.enumerated()), id: \.element.id) { index, type in
+            ForEach(Array(completions.enumerated()), id: \.element.id) { index, completion in
                 Button {
-                    choose(type)
+                    choose(completion)
                 } label: {
                     HStack(spacing: Theme.pagePadding) {
-                        Text(type.resource).font(Theme.data)
-                        if let short = type.shortNames.first {
-                            Text(short).font(Theme.keycap).foregroundStyle(.secondary)
+                        switch completion {
+                        case .type(let type):
+                            Text(type.resource).font(Theme.data)
+                            if let short = type.shortNames.first {
+                                Text(short).font(Theme.keycap).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(type.group.isEmpty ? "core" : type.group).font(.caption).foregroundStyle(.secondary)
+                        case .owner(let owner):
+                            Text(owner.kind).font(Theme.data).foregroundStyle(.secondary)
+                            Text(owner.name).font(Theme.data)
+                            Spacer()
+                            if owner.controller {
+                                Text("controller").font(.caption).foregroundStyle(.secondary)
+                            }
                         }
-                        Spacer()
-                        Text(type.group.isEmpty ? "core" : type.group).font(.caption).foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)

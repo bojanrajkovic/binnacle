@@ -47,12 +47,3 @@ public struct OwnerReference: Hashable, Sendable, Decodable {
         types.first { $0.group == group && $0.kind == kind }
     }
 }
-
-extension ResourceTable.Row {
-    /// The owner that manages the object: the one marked as its controller, or the only owner when
-    /// none is marked. It's nil when the object has no owners, or has several and none is the
-    /// controller.
-    public var primaryOwner: OwnerReference? {
-        owners.first(where: \.controller) ?? (owners.count == 1 ? owners.first : nil)
-    }
-}

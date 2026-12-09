@@ -122,7 +122,7 @@ enum Snapshots {
 
         // Jumps from a pod to its owner.
         await model.run(command: "pods")
-        model.selection = model.rows.first { $0.primaryOwner != nil }?.id
+        model.selection = model.rows.first { $0.owners.count == 1 }?.id
         await model.jumpToOwner()
         if !model.scopes.isEmpty { try await scene("pod-owner", MainView(model: model)) }
 
@@ -154,7 +154,16 @@ enum Snapshots {
         await model.run(command: "pods")
         try await scene(
             "command-completions", size: NSSize(width: 492, height: 250),
-            CompletionList(types: model.completions(for: "s").compactMap { if case .type(let type) = $0 { type } else { nil } }, highlighted: 0) { _ in }.frame(width: 480))
+            CompletionList(completions: model.completions(for: "s"), highlighted: 0) { _ in }.frame(width: 480))
+
+        // Snapshots the owner list that ⇧J offers on a ConfigMap shared by two Deployments.
+        await model.run(command: "configmaps")
+        model.selection = model.rows.first { $0.owners.count > 1 }?.id
+        if model.selection != nil {
+            try await scene(
+                "owner-picker", size: NSSize(width: 492, height: 120),
+                CompletionList(completions: model.completions(for: "owner "), highlighted: 0) { _ in }.frame(width: 480))
+        }
 
         if demo, let cluster = model.activeCluster {
             let services = model.types.first { $0.isService }

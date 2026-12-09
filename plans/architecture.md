@@ -349,16 +349,17 @@ visible.
 `⇧J` goes the other way: from a row to the object that owns it, such as a pod's ReplicaSet. The
 row's `ownerReferences` name the owner, so the jump sends only the list request for the owner's
 type.
-`Row.primaryOwner` picks the reference marked as the controller, or the only reference when none
-is marked. ⇧J is disabled on a row with several owners and no controller. Kubernetes' built-in
-controllers always set `controller: true`, so Binnacle jumps straight to the controller and has
-no owner picker like k9s's.
+A row with one owner jumps straight to it. On a row with several owners, ⇧J opens the command
+palette on `owner `. The palette lists the owners with the controller first, so Return jumps to
+the controller. Rows with several owners are rare. An operator can add references so that
+Kubernetes deletes an object only after its last owner, as with a ConfigMap that two Deployments
+share. `owner <Kind>/<name>` jumps to that owner of the selected row. A bare `owner` jumps to the
+row's only owner.
 
 The jump enters a scope as Return does. The scope's origin is the row the user jumped from, and
 it lists the owner's type with the field selector `metadata.name=<owner>`, which every type
 supports. The table shows that one object, its watch keeps it current, and `esc` returns to the
-row. The list
-uses the row's namespace, or none for a cluster-scoped owner. `Scope.entry` records which key
+row. The list uses the row's namespace, or none for a cluster-scoped owner. `Scope.entry` records which key
 entered the scope. A jump scope skips the background check for a deleted origin: a rollout can
 replace the pod while its ReplicaSet stays, and a deleted owner already empties the table.
 
@@ -368,7 +369,9 @@ such as `apps/v1beta2`. When the cluster doesn't serve the owner's kind, the win
 with the kind.
 
 `Command` parses the command palette's text: a resource name or short name with an optional
-namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, or `pf`.
+namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, `pf`, or `owner <Kind>/<name>`.
+`Command.completions` lists the types that match the text. After `owner`, it lists the selected
+row's owners instead. Each `Completion` builds the line that Return runs.
 
 The palette is a panel over the table or the detail page, open while `WindowModel.commandText`
 isn't nil. On macOS, SwiftUI's `@FocusState` can't focus a text field inside a toolbar item, so
