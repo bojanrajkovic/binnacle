@@ -90,7 +90,7 @@ public final class WindowModel {
     public private(set) var namespace: NamespaceChoice = .all
 
     public private(set) var destination: Destination?
-    /// One scope for each owner the table was opened through, outermost first. Empty when the
+    /// One scope for each row the table was opened from, outermost first. Empty when the
     /// table shows every object of its type.
     public private(set) var scopes: [Scope] = []
     /// The table on screen: the server's table, plus usage columns for Pods and Nodes when the
@@ -363,7 +363,7 @@ public final class WindowModel {
         }
 
         let state = TableState(type: type, selection: selection, filterText: filterText, labelChips: labelChips, sort: sort)
-        scopes.append(Scope(owner: ref, children: children, parent: state))
+        scopes.append(Scope(origin: ref, children: children, parent: state))
         filterText = ""
         labelChips = []
         await present(.resource(children.type))
@@ -558,21 +558,21 @@ public final class WindowModel {
             tableProblem = error.localizedDescription
         }
         // The check is another request, so it runs on its own and the table doesn't wait for it.
-        if scopes.last?.ownerDeleted == false { Task { await checkOwner() } }
+        if scopes.last?.originDeleted == false { Task { await checkOrigin() } }
     }
 
-    /// Marks the innermost scope's owner as deleted when the server returns 404 for it, and shows
-    /// a notice. The scope stays, and its table empties as the owner's children go away.
-    private func checkOwner() async {
-        guard let scope = scopes.last, !scope.ownerDeleted, let cluster else { return }
+    /// Marks the innermost scope's origin as deleted when the server returns 404 for it, and shows
+    /// a notice. The scope stays, and its table empties as the origin's children go away.
+    private func checkOrigin() async {
+        guard let scope = scopes.last, !scope.originDeleted, let cluster else { return }
         do {
-            _ = try await cluster.object(scope.owner)
+            _ = try await cluster.object(scope.origin)
         } catch TransportError.status(404, _) {
             guard scopes.last == scope else { return }
-            scopes[scopes.count - 1].ownerDeleted = true
-            notice = "\(scope.owner.title) was deleted."
+            scopes[scopes.count - 1].originDeleted = true
+            notice = "\(scope.origin.title) was deleted."
         } catch {
-            // Any other error leaves the owner's state unknown, so the scope stays as it is.
+            // Any other error leaves the origin's state unknown, so the scope stays as it is.
         }
     }
 

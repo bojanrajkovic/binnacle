@@ -142,7 +142,7 @@ struct MainView: View {
 
     private func emptyReason(_ type: ResourceType) -> String {
         if !model.labelChips.isEmpty { return "No object has the labels in the filter." }
-        if let scope = model.scopes.last { return "\(scope.owner.title) has no \(type.title.lowercased())." }
+        if let scope = model.scopes.last { return "\(scope.origin.title) has no \(type.title.lowercased())." }
         return type.namespaced && model.namespace != .all ? "Nothing in \(model.namespace.title)." : "The cluster has none."
     }
 
@@ -312,10 +312,10 @@ struct ScopeBar: View {
                 Button(scope.parentType.title) { Task { await model.leaveScopes(keeping: depth) } }
                     .buttonStyle(.link)
                 separator
-                Text(scope.owner.name)
-                    .strikethrough(scope.ownerDeleted)
-                    .foregroundStyle(scope.ownerDeleted ? .secondary : .primary)
-                    .help(scope.ownerDeleted ? "\(scope.owner.title) was deleted." : scope.owner.title)
+                Text(scope.origin.name)
+                    .strikethrough(scope.originDeleted)
+                    .foregroundStyle(scope.originDeleted ? .secondary : .primary)
+                    .help(scope.originDeleted ? "\(scope.origin.title) was deleted." : scope.origin.title)
                 separator
             }
             Text(model.currentType?.title ?? "").fontWeight(.semibold)
