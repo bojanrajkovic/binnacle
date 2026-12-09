@@ -81,7 +81,7 @@ public struct DemoCluster: ClusterClient {
                 ResourceTable.Row(
                     id: "\(type.resource)/\(cells[0])", name: cells[0], namespace: type.namespaced ? "payments" : nil,
                     created: Self.created(age: cells.last ?? ""),
-                    owners: Self.owner(of: cells[0], kind: type.kind).map { [$0] } ?? [],
+                    owners: Self.owners(of: cells[0], kind: type.kind),
                     cells: cells.map { cell in Double(cell).map(ResourceTable.Cell.number) ?? .text(cell) },
                     allotment: MeteredKind(type).flatMap { Self.allotment(of: cells[0], kind: $0) })
             })
@@ -229,13 +229,24 @@ public struct DemoCluster: ClusterClient {
         "Job": [("cronjobs", "CronJob", "batch/v1")],
     ]
 
-    /// Returns the controller of a demo object, or nil when it has none. An owned object's name is
-    /// its owner's name followed by a hash, an ordinal, or a schedule number.
-    static func owner(of name: String, kind: String) -> OwnerReference? {
-        guard let dash = name.lastIndex(of: "-") else { return nil }
+    /// Maps the name of an object that two Deployments own, such as a shared ConfigMap, to those
+    /// Deployments' names. The second Deployment is the object's controller. The first has a
+    /// non-controller reference, so Kubernetes deletes the object only after both owners are gone.
+    static let sharedOwners: [String: [String]] = [
+        "checkout-config": ["checkout-api", "checkout-worker"],
+    ]
+
+    /// Returns a demo object's owners. A shared object's owners are the Deployments in
+    /// ``sharedOwners``. Any other owned object has one controller. The object's name is the
+    /// controller's name followed by a hash, an ordinal, or a schedule number.
+    static func owners(of name: String, kind: String) -> [OwnerReference] {
+        if let shared = sharedOwners[name] {
+            return shared.map { OwnerReference(apiVersion: "apps/v1", kind: "Deployment", name: $0, uid: uid(kind: "Deployment", name: $0), controller: $0 == shared.last) }
+        }
+        guard let dash = name.lastIndex(of: "-") else { return [] }
         let prefix = String(name[..<dash])
-        guard let owner = ownerKinds[kind]?.first(where: { tables[$0.resource]?.rows.contains { $0[0] == prefix } == true }) else { return nil }
-        return OwnerReference(apiVersion: owner.apiVersion, kind: owner.kind, name: prefix, uid: uid(kind: owner.kind, name: prefix), controller: true)
+        guard let owner = ownerKinds[kind]?.first(where: { tables[$0.resource]?.rows.contains { $0[0] == prefix } == true }) else { return [] }
+        return [OwnerReference(apiVersion: owner.apiVersion, kind: owner.kind, name: prefix, uid: uid(kind: owner.kind, name: prefix), controller: true)]
     }
 
     static let tables: [String: (columns: [String], rows: [[String]])] = [
@@ -264,6 +275,7 @@ public struct DemoCluster: ClusterClient {
             ["checkout-api-7d9f8b6c4", "3", "3", "2", "6d"],
             ["checkout-worker-5c6d7f9b8", "2", "2", "2", "6d"],
         ]),
+        "configmaps": (["Name", "Data", "Age"], [["checkout-config", "3", "48d"], ["kube-root-ca.crt", "1", "90d"]]),
         "statefulsets": (["Name", "Ready", "Age"], [["checkout-cache", "2/2", "19d"], ["ledger", "2/2", "33d"], ["webhook-relay", "2/4", "12d"]]),
         // The server puts Selector last, but the demo reads each row's age from its last cell.
         "services": (["Name", "Type", "Cluster-IP", "External-IP", "Port(s)", "Selector", "Age"], [
@@ -308,9 +320,10 @@ public struct DemoCluster: ClusterClient {
 
     static func objectJSON(name: String, kind: String) -> String {
         let app = ["checkout-api", "checkout-worker", "checkout-cache", "webhook-relay", "ledger", "pgbouncer"].first(where: name.hasPrefix) ?? name
-        let owner = owner(of: name, kind: kind).map {
-            #","ownerReferences":[{"apiVersion":"\#($0.apiVersion)","kind":"\#($0.kind)","name":"\#($0.name)","uid":"\#($0.uid)","controller":true}]"#
-        } ?? ""
+        let references = owners(of: name, kind: kind).map {
+            #"{"apiVersion":"\#($0.apiVersion)","kind":"\#($0.kind)","name":"\#($0.name)","uid":"\#($0.uid)","controller":\#($0.controller)}"#
+        }
+        let owner = references.isEmpty ? "" : #","ownerReferences":[\#(references.joined(separator: ","))]"#
         let metadata = """
             "metadata":{"name":"\(name)","namespace":"payments","uid":"\(uid(kind: kind, name: name))","creationTimestamp":"2026-03-14T13:21:40Z",
             "labels":{"app":"\(app)"},"annotations":{"checksum/config":"9b1d4e0"}\(owner)}

@@ -1,15 +1,18 @@
 import Foundation
 
-/// What a line typed into the command field asks for, following k9s:
+/// What a line typed into the command palette asks for, following k9s:
 ///
 /// - `pods`, `po`, or `deploy kube-system` shows a resource type, optionally in a namespace.
 /// - `ctx staging` switches context, and `ns payments` switches namespace. `ns all` shows every namespace.
 /// - `pf` shows the port-forwards.
+/// - `owner Deployment/checkout-api` jumps to one of the selected row's owners.
 public enum Command: Sendable, Equatable {
     case resource(ResourceType, namespace: NamespaceChoice?)
     case context(String)
     case namespace(NamespaceChoice)
     case forwards
+    /// An owner's `Kind/name`, or the empty string when the line has no name.
+    case owner(String)
     /// The text names nothing Binnacle knows. The associated value is the message to show.
     case unknown(String)
 
@@ -23,6 +26,8 @@ public enum Command: Sendable, Equatable {
             return argument.map(Command.context) ?? .unknown("Name a context: ctx <name>.")
         case "pf", "portforward", "port-forward", "portforwards":
             return .forwards
+        case "owner":
+            return .owner(argument ?? "")
         default:
             // `ns payments` switches namespace. A bare `ns` lists the namespaces, like any other type.
             if let argument, ["ns", "namespace"].contains(head) { return .namespace(NamespaceChoice(argument)) }
@@ -31,11 +36,20 @@ public enum Command: Sendable, Equatable {
         }
     }
 
-    /// The types to offer while the user types, best match first: exact names and short names,
-    /// then names that start with the text, then names that contain it.
-    public static func completions(for text: String, types: [ResourceType]) -> [ResourceType] {
-        let query = text.split(separator: " ").first.map { $0.lowercased() } ?? ""
+    /// Returns the completions to show while the user types. After `owner`, these are the owners
+    /// whose `Kind/name` contains the rest of the text, controller first. Otherwise they're the
+    /// types, best match first: exact names and short names, then names that start with the text,
+    /// then names that contain it.
+    public static func completions(for text: String, types: [ResourceType], owners: [OwnerReference]) -> [Completion] {
+        let words = text.split(separator: " ")
+        let query = words.first.map { $0.lowercased() } ?? ""
         guard !query.isEmpty else { return [] }
+
+        if query == "owner" {
+            let name = words.dropFirst().joined(separator: " ").lowercased()
+            let matches = owners.filter { name.isEmpty || $0.commandName.lowercased().contains(name) }
+            return (matches.filter(\.controller) + matches.filter { !$0.controller }).map(Completion.owner)
+        }
 
         func rank(_ type: ResourceType) -> Int? {
             let names = [type.resource, type.kind.lowercased()] + type.shortNames
@@ -48,7 +62,32 @@ public enum Command: Sendable, Equatable {
         return types
             .compactMap { type in rank(type).map { (type, $0) } }
             .sorted { ($0.1, $0.0.group.contains(".") ? 1 : 0, $0.0.resource) < ($1.1, $1.0.group.contains(".") ? 1 : 0, $1.0.resource) }
-            .map(\.0)
+            .map { Completion.type($0.0) }
+    }
+}
+
+/// One row the command palette offers under its field.
+public enum Completion: Sendable, Hashable, Identifiable {
+    case type(ResourceType)
+    case owner(OwnerReference)
+
+    public var id: String {
+        switch self {
+        case .type(let type): "type:\(type.id)"
+        case .owner(let owner): "owner:\(owner.uid)"
+        }
+    }
+
+    /// Returns the line to run when the user picks this completion while `text` is in the field.
+    /// A type replaces the first word and keeps the rest, such as a namespace.
+    public func line(replacing text: String) -> String {
+        switch self {
+        case .type(let type):
+            let rest = text.split(separator: " ").dropFirst().joined(separator: " ")
+            return [type.id, rest].filter { !$0.isEmpty }.joined(separator: " ")
+        case .owner(let owner):
+            return "owner \(owner.commandName)"
+        }
     }
 }
 
