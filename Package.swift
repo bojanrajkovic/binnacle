@@ -17,7 +17,7 @@ let package = Package(
         // swiftkube hands back the client certificate as NIOSSL types. KubeKit converts them for URLSession.
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.37.8"),
         // Draws the terminal in the Shell tab. Pinned to the release that Hermes uses.
-        .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026113001"),
+        .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026120701"),
         // Batches log lines, so a log's backlog reaches the view in one update rather than line by line.
         .package(url: "https://github.com/apple/swift-async-algorithms.git", from: "1.1.7"),
     ],
