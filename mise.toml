@@ -1,5 +1,5 @@
 # Tools for the kind test cluster (`make kind-up` and `make test-kind`). `mise install` installs them.
 [tools]
 kind = "0.33.0"
-kubectl = "1.37.3"
+kubectl = "1.37.4"
 kubelogin = "1.36.5"
