@@ -34,6 +34,9 @@ struct AppCommands: Commands {
             item(.moveUp, key: .upArrow, modifiers: [.command, .option])
             Divider()
             item(.portForward, key: "f", modifiers: [.command, .shift])
+            // No shortcut: ⇧⌘T is the standard one for showing the tab bar.
+            Button(WindowAction.transfer.title) { model?.perform(.transfer) }
+                .disabled(model.map { !$0.isEnabled(.transfer) } ?? true)
             item(.scale, key: "s", modifiers: [.command, .shift])
             item(.restart, key: "r", modifiers: [.command, .shift])
             item(.delete, key: .delete, modifiers: [.command])

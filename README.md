@@ -17,8 +17,9 @@ object replaces the table with the object's detail page. Esc returns to the tabl
 - Follows logs from one pod or every pod of a workload, with a regular-expression filter.
 - Opens a shell in a container, in a terminal on the detail page.
 - Forwards a pod's or service's port to this Mac.
+- Copies files and folders to and from a container.
 - Deletes, restarts, and scales, after a confirmation that names the object and the context.
-  A context marked read-only in Settings refuses all three and won't open a shell. Turning
+  A context marked read-only in Settings refuses all three, won't open a shell, and won't upload files. Turning
   read-only on closes any shell that's waiting at its prompt.
 
 ![The detail page of a crash-looping pod, on its Logs tab](plans/screenshots/pods-logs.png)
@@ -37,6 +38,7 @@ The table and the detail page handle k9s keys. Every action on an object is also
 | `s` or `⌘5` on a pod | Open a shell in the pod |
 | `esc` or `⌘[` | Return to the table |
 | `⇧F` | Forward a port |
+| `t` on a pod | Copy files to or from the pod |
 | `s` on other types | Scale |
 | `r` | Restart |
 | `⌃D` | Delete |

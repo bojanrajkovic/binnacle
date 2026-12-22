@@ -171,7 +171,7 @@ public final class ShellModel {
         guard let cluster, let pod = activePod, let container = activeContainer else { return }
         let marker = UUID().uuidString
         do {
-            let opened = try await cluster.exec(pod: pod, container: container, command: ExecFrame.shell(marker: marker))
+            let opened = try await cluster.exec(pod: pod, container: container, command: ExecFrame.shell(marker: marker), terminal: true)
             // Close the connection if a later `connect` or `close` ran while `exec` was waiting.
             guard attempt == self.attempt else { return opened.close() }
             problem = nil

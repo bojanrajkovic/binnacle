@@ -47,6 +47,8 @@ let package = Package(
         .target(name: "LogsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
         // The port-forward list and the sheet that starts one.
         .target(name: "ForwardsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
+        // The sheet that copies files to and from a container.
+        .target(name: "TransferUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
         // The shell in a container.
         .target(
             name: "ShellUI",
@@ -56,7 +58,7 @@ let package = Package(
 
         .executableTarget(
             name: "Binnacle",
-            dependencies: ["BinnacleUI", "ResourcesUI", "LogsUI", "ForwardsUI", "ShellUI", "KubeKit", "StateKit"],
+            dependencies: ["BinnacleUI", "ResourcesUI", "LogsUI", "ForwardsUI", "TransferUI", "ShellUI", "KubeKit", "StateKit"],
             swiftSettings: swift6
         ),
 

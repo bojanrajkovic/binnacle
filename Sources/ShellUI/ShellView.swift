@@ -139,7 +139,7 @@ final class ShellTerminal {
         do {
             while !Task.isCancelled {
                 switch try await connection.receive() {
-                case .output(let data): session.receive(data)
+                case .output(let data), .errorOutput(let data): session.receive(data)
                 case .status(let status): return status
                 case nil: continue
                 }

@@ -8,14 +8,17 @@ graph TD
     Binnacle[Binnacle executable] --> ResourcesUI
     Binnacle --> LogsUI
     Binnacle --> ForwardsUI
+    Binnacle --> TransferUI
     Binnacle --> ShellUI
     ResourcesUI --> BinnacleUI
     LogsUI --> BinnacleUI
     ForwardsUI --> BinnacleUI
+    TransferUI --> BinnacleUI
     ShellUI --> BinnacleUI
     ResourcesUI --> StateKit
     LogsUI --> StateKit
     ForwardsUI --> StateKit
+    TransferUI --> StateKit
     ShellUI --> StateKit
     ShellUI --> GhosttyTerminal
     Binnacle --> StateKit
@@ -26,12 +29,13 @@ graph TD
 
 | Target | Holds |
 | --- | --- |
-| `KubeKit` | Everything about Kubernetes: kubeconfig, resource types, tables, logs, port-forward, exec, the cluster client. |
+| `KubeKit` | Everything about Kubernetes: kubeconfig, resource types, tables, logs, port-forward, exec, file transfer, the cluster client. |
 | `StateKit` | The `@Observable @MainActor` models: one per window, plus the app-wide settings and port-forwards. |
 | `BinnacleUI` | Fonts, metrics, colors, and small shared views. |
 | `ResourcesUI` | The resource table and the Describe and Events views. |
 | `LogsUI` | The log view. |
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
+| `TransferUI` | The sheet that copies files to and from a container. |
 | `ShellUI` | The Shell tab: a terminal from libghostty-spm attached to a shell in a container. |
 | `Binnacle` | The app: windows, sidebar, detail page, command palette, menus, settings, snapshots. |
 
@@ -231,6 +235,7 @@ falls back to `v4`. The first byte of every frame is a channel:
 | --- | --- | --- |
 | 0 | to the pod | Keystrokes |
 | 1 | from the pod | Output. With a TTY, stderr arrives here too. |
+| 2 | from the pod | Stderr, when the command runs without a TTY |
 | 3 | from the pod | A `Status` when the shell ends. The exit code is in `details.causes`. |
 | 4 | to the pod | The terminal size, as `{"Width":80,"Height":24}` |
 
@@ -284,6 +289,109 @@ process group with the terminal's foreground process group:
 A shell that stays open runs until it exits or the page closes. While the context is read-only,
 the tab hides Reconnect and disables the pod and container pickers.
 `WindowModel` watches the setting with `Observations` and passes it to `ShellModel.setReadOnly`.
+
+### File transfer
+
+The Transfer Files sheet copies one file or folder between the Mac and a container.
+`ContainerFiles` in KubeKit runs the copy. Each operation runs one `sh` script from `FileScript`
+through `ClusterClient.exec`. The scripts run without a TTY, because a TTY changes line endings and
+merges stderr into the output. A path reaches the script as an argument, so the shell never runs it
+as code.
+
+| Operation | Commands the image needs |
+| --- | --- |
+| List a folder | `sh` |
+| Download a file | `sh`, `cat`. `stat` is optional. |
+| Upload a file | `sh`, `cat`, `head`, `wc`, `rm`, `chmod`, `mv`. `df` is optional. |
+| Download a folder | `sh`, `tar` |
+| Upload a folder | `sh`, `head`, `wc`, `rm`, `mkdir`, `tar` |
+
+```mermaid
+flowchart TD
+    subgraph Upload
+        U1["Mac file, or folder packed by /usr/bin/tar"] -->|"head -c size"| U2["Temporary file beside the destination"]
+        U2 --> U3{"Every byte arrived?"}
+        U3 -->|no| U4["Delete it and report the failure"]
+        U3 -->|"yes, a file"| U5["mv into place, or cat over an existing file"]
+        U3 -->|"yes, a folder"| U6["tar -x into the destination"]
+    end
+    subgraph Download
+        D1["cat or tar in the container"] --> D2["Temporary file on the Mac"]
+        D2 --> D3{"Complete?"}
+        D3 -->|no| D4["Delete it and report the failure"]
+        D3 -->|yes| D5["Unpack a folder, then move into place"]
+    end
+```
+
+**Uploads go to a temporary file first.** Writing straight to the destination would leave a
+truncated file there when the connection drops. `head` in the container exits 0 even when its input
+ends early, so the script checks the temporary file's size before it touches the destination. If
+the size is wrong, the script deletes the temporary file, so Cancel only has to close the
+connection. Cancel can't stop an upload whose last byte has arrived.
+
+A new file gets the Mac file's mode and moves into place. An existing file keeps its mode and owner,
+because `cat` writes into it. The container needs space for both copies, so the script checks the
+free space first. If there isn't enough, it deletes the temporary file and leaves the old file
+alone. If the write still fails, the error gives the path of the temporary file, which contains the
+complete upload.
+
+An upload into an existing folder replaces the files that have the same names and leaves the others
+alone. The replaced files get the Mac files' modes. GNU tar keeps existing subfolders' modes.
+BusyBox tar resets them.
+
+**Upload scripts print their own exit code.** A script can fail before it reads all of its input,
+for example when the disk is full. If it exited then, the server might not send the exit status, or
+might close the connection during the upload. The sheet then couldn't show the reason. So the
+script prints its messages and exit code, then discards input until Binnacle closes the connection.
+
+The script's stderr goes to stdout, but redirecting it for the whole command would close the
+original stderr. containerd would then also close the command's standard input and cut the upload
+short. So the script runs in a subshell with its stderr redirected, and the outer shell keeps the
+original stderr open.
+
+**A folder download can succeed when `tar` exits 1.** GNU tar exits 1 when a file changed during
+the copy, and the archive still has the other files. BusyBox tar also exits 1 when it stops
+partway through. `DownloadCaveat` tells them apart by message:
+
+| `tar` says | Result |
+| --- | --- |
+| A file changed | Binnacle keeps the copy and shows how many files changed |
+| A file shrank or was deleted | Binnacle keeps the copy and lists the files in a warning |
+| Any other message, no message, or any other nonzero exit code | The download fails and Binnacle keeps nothing |
+
+A Mac disk usually ignores case in names. A folder that holds both `a` and `A` fails to download,
+because tar would keep only one of them.
+
+A download that replaces something on the Mac moves the old item to the Trash after the new copy
+is complete.
+
+`TransferModel` holds the sheet's state. Its `phase` is one enum, so the sheet can't show an error
+and a progress bar together:
+
+```mermaid
+stateDiagram-v2
+    choosing --> copying: Download
+    choosing --> checking: Upload
+    checking --> copying: nothing is there
+    checking --> confirmingReplace: something is there
+    checking --> choosing: Cancel
+    checking --> failed: the check fails, or a file and a folder have the same name
+    confirmingReplace --> failed: the context became read-only
+    confirmingReplace --> copying: Replace
+    confirmingReplace --> choosing: Cancel
+    copying --> finished
+    copying --> failed
+    copying --> choosing: Cancel
+```
+
+The list below the path field shows the folder in the typed path. `TypedPath` splits the text into
+the folder to list and the name to filter by. The model waits 150 ms before it lists a folder, so
+when the user types a long path quickly, it lists only the last folder. It stores each listing until
+the user switches containers, reloads, or uploads. A listing that takes longer than five seconds
+fails.
+
+A read-only context allows downloads and refuses uploads. The model checks the setting when an
+upload starts and again when the user confirms Replace. An upload that's already running finishes.
 
 ## A window
 
@@ -416,6 +524,7 @@ columns, and the group's tables show the same numbers as those columns.
 
 Tests never contact a cluster. `KubeKitTests` decodes recorded API responses from
 `Tests/KubeKitTests/Fixtures` and covers table decoding, sorting, filtering, health, the resource
-catalog, command parsing, log parsing, quantity parsing, usage columns, and port-forward framing.
-`StateKitTests` drives a `WindowModel` against `DemoCluster`. A delete in `DemoCluster` removes
-the object from later tables.
+catalog, command parsing, log parsing, quantity parsing, usage columns, port-forward framing, and
+file transfer. The file transfer tests run the container scripts in the Mac's own `sh`.
+`StateKitTests` drives a `WindowModel` and a `TransferModel` against `DemoCluster`. A delete in
+`DemoCluster` removes the object from later tables.

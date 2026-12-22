@@ -13,6 +13,8 @@ import Foundation
 /// With a terminal, the server merges stderr into stdout.
 public enum ExecFrame: Sendable, Equatable {
     case output(Data)
+    /// What the command wrote to stderr. Only a command without a terminal sends it.
+    case errorOutput(Data)
     case status(ExecStatus)
 
     /// The client offers v4 too, because API servers before 1.30 support only v4. Both versions use
@@ -51,7 +53,8 @@ public enum ExecFrame: Sendable, Equatable {
         guard let channel = message.first else { return nil }
         let payload = Data(message.dropFirst())
         switch channel {
-        case 1, 2: self = .output(payload)
+        case 1: self = .output(payload)
+        case 2: self = .errorOutput(payload)
         case 3: self = .status(ExecStatus(json: payload))
         default: return nil
         }
@@ -67,15 +70,18 @@ public enum ExecFrame: Sendable, Equatable {
         Data([4]) + Data(#"{"Width":\#(columns),"Height":\#(rows)}"#.utf8)
     }
 
-    /// Builds the query for an interactive command in a terminal. The API server reads the command
-    /// from one `command` item per argument.
-    public static func query(container: String, command: [String]) -> [URLQueryItem] {
+    /// Builds the query for a command. The API server reads the command from one `command` item per
+    /// argument.
+    ///
+    /// A terminal turns each `\n` that the command prints into `\r\n`, which corrupts a file, so a
+    /// command that copies files runs without one.
+    public static func query(container: String, command: [String], terminal: Bool) -> [URLQueryItem] {
         [
             URLQueryItem(name: "container", value: container),
             URLQueryItem(name: "stdin", value: "true"),
             URLQueryItem(name: "stdout", value: "true"),
-            URLQueryItem(name: "stderr", value: "false"),
-            URLQueryItem(name: "tty", value: "true"),
+            URLQueryItem(name: "stderr", value: String(!terminal)),
+            URLQueryItem(name: "tty", value: String(terminal)),
         ] + command.map { URLQueryItem(name: "command", value: $0) }
     }
 }
@@ -114,7 +120,7 @@ public enum ShellActivity: Sendable, Equatable {
                 switch try await probe.receive() {
                 case .output(let data): output += data
                 case .status: self.init(output: String(decoding: output, as: UTF8.self)); return
-                case nil: continue
+                case .errorOutput, nil: continue
                 }
             }
         } catch {
@@ -155,7 +161,7 @@ public enum ExecStatus: Sendable, Equatable {
     }
 }
 
-/// A connection to a command that runs in a container with a terminal attached.
+/// A connection to a command that runs in a container.
 public protocol ExecConnection: Sendable {
     /// Sends a message built by ``ExecFrame/input(_:)`` or ``ExecFrame/resize(columns:rows:)``.
     func send(_ message: Data) async throws

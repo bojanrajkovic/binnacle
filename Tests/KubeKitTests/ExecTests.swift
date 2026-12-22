@@ -3,9 +3,9 @@ import Testing
 @testable import KubeKit
 
 @Suite struct ExecTests {
-    @Test func decodesOutputFromStdoutAndStderr() {
+    @Test func keepsStdoutAndStderrApart() {
         #expect(ExecFrame(message: Data([1]) + Data("ls\r\n".utf8)) == .output(Data("ls\r\n".utf8)))
-        #expect(ExecFrame(message: Data([2]) + Data("oops".utf8)) == .output(Data("oops".utf8)))
+        #expect(ExecFrame(message: Data([2]) + Data("oops".utf8)) == .errorOutput(Data("oops".utf8)))
     }
 
     @Test func ignoresEmptyMessagesAndChannelsOtherThanOutputAndStatus() {
@@ -46,7 +46,7 @@ import Testing
     }
 
     @Test func requestsATerminalAndAddsOneCommandItemPerArgument() {
-        let query = ExecFrame.query(container: "api", command: ["sh", "-c", "exec bash"])
+        let query = ExecFrame.query(container: "api", command: ["sh", "-c", "exec bash"], terminal: true)
         #expect(query == [
             URLQueryItem(name: "container", value: "api"),
             URLQueryItem(name: "stdin", value: "true"),
@@ -57,6 +57,12 @@ import Testing
             URLQueryItem(name: "command", value: "-c"),
             URLQueryItem(name: "command", value: "exec bash"),
         ])
+    }
+
+    @Test func aCommandWithoutATerminalAsksForStderr() {
+        let query = ExecFrame.query(container: "api", command: ["ls"], terminal: false)
+        #expect(query.contains(URLQueryItem(name: "stderr", value: "true")))
+        #expect(query.contains(URLQueryItem(name: "tty", value: "false")))
     }
 }
 

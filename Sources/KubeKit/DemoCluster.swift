@@ -151,8 +151,8 @@ public struct DemoCluster: ClusterClient {
         throw ClusterError.unsupported("The demo cluster has no pods to forward to.")
     }
 
-    public func exec(pod: PodInfo, container: String, command: [String]) async throws -> any ExecConnection {
-        DemoExecConnection(prompt: "root@\(pod.name):/app# ")
+    public func exec(pod: PodInfo, container: String, command: [String], terminal: Bool) async throws -> any ExecConnection {
+        if terminal { DemoExecConnection(prompt: "root@\(pod.name):/app# ") } else { DemoFileConnection(command: command) }
     }
 
     /// The demo shell echoes keystrokes and prints a new prompt on Return, so it's always idle.
@@ -437,6 +437,89 @@ final class DemoExecConnection: ExecConnection {
 
     func receive() async throws -> ExecFrame? {
         for await data in output { return .output(data) }
+        throw CancellationError()
+    }
+
+    func close() {
+        continuation.finish()
+    }
+}
+
+/// Answers the scripts of ``FileScript`` from an invented file tree. An upload succeeds and changes
+/// nothing. A download of `core.dump` stops partway and waits, so a test or a snapshot can catch
+/// a copy in progress.
+final class DemoFileConnection: ExecConnection {
+    private static let folders: [String: [String]] = [
+        "/": ["app/", "etc/", "tmp/", "var/"],
+        "/app": ["config/", "migrations/", "static/", ".env", "core.dump", "server"],
+        "/app/config": ["secrets/", "features.json", "server.yaml", "settings.toml"],
+        "/etc": ["ssl/", "hostname", "hosts", "resolv.conf"],
+    ]
+    private static let contents = Data("port: 8080\nlog_level: info\n".utf8)
+    private static let dumpSize = 40 * 1024 * 1024
+
+    private let frames: AsyncStream<ExecFrame>
+    private let continuation: AsyncStream<ExecFrame>.Continuation
+    /// The number of input bytes that an upload still expects.
+    private let remaining = Mutex(0)
+
+    init(command: [String]) {
+        (frames, continuation) = AsyncStream.makeStream()
+        let script = command[safe: 2]
+        let path = command[safe: 4] ?? ""
+        switch script {
+        case FileScript.list:
+            let folder = path.isEmpty ? "/app" : path == "/" ? path : path.hasSuffix("/") ? String(path.dropLast()) : path
+            guard let names = Self.folders[folder] else {
+                finish(errors: "sh: cd: can't cd to \(path): No such file or directory", code: 2)
+                return
+            }
+            let fields = [folder] + names.map { $0.hasSuffix("/") ? "d\($0.dropLast())" : "f\($0)" }
+            continuation.yield(.output(Data(fields.map { $0 + "\0" }.joined().utf8)))
+            finish()
+        case FileScript.kind:
+            continuation.yield(.output(Data(Self.kind(of: path).rawValue.utf8)))
+            finish()
+        case FileScript.download where path == "/app/core.dump":
+            continuation.yield(.output(Data("f\(Self.dumpSize)\n".utf8) + Data(count: Self.dumpSize / 3)))
+        case FileScript.download where Self.kind(of: path) == .file:
+            continuation.yield(.output(Data("f\(Self.contents.count)\n".utf8) + Self.contents))
+            finish()
+        case FileScript.reportingExit(FileScript.uploadFile), FileScript.reportingExit(FileScript.uploadFolder):
+            let size = Int(path) ?? 0
+            remaining.withLock { $0 = size }
+            if size == 0 { finish() }
+        default:
+            finish(errors: "The demo cluster can't copy \(path).", code: 1)
+        }
+    }
+
+    private static func kind(of path: String) -> PathKind {
+        if folders[path] != nil { return .folder }
+        let parts = TypedPath(path, workingDirectory: "/")
+        let folder = parts.folder == "/" ? "/" : String(parts.folder.dropLast())
+        return switch folders[folder] {
+        case let names? where names.contains(parts.name): .file
+        case let names? where names.contains(parts.name + "/"): .folder
+        default: .missing
+        }
+    }
+
+    private func finish(errors: String = "", code: Int = 0) {
+        if !errors.isEmpty { continuation.yield(.errorOutput(Data(errors.utf8))) }
+        continuation.yield(.status(.exited(code: code)))
+    }
+
+    func send(_ message: Data) async throws {
+        let done = remaining.withLock { remaining in
+            remaining -= message.count - 1
+            return remaining <= 0
+        }
+        if done { finish() }
+    }
+
+    func receive() async throws -> ExecFrame? {
+        for await frame in frames { return frame }
         throw CancellationError()
     }
 

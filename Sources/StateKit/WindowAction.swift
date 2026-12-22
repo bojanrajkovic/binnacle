@@ -21,6 +21,8 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     case restart
     case scale
     case portForward
+    /// Opens the sheet that copies files to and from the selected pod.
+    case transfer
     case focusCommand
     case focusFilter
     case clearFilter
@@ -44,6 +46,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .restart: "Restart…"
         case .scale: "Scale…"
         case .portForward: "Port-Forward…"
+        case .transfer: "Transfer Files…"
         case .focusCommand: "Go to Resource…"
         case .focusFilter: "Filter"
         case .clearFilter: "Clear Filter"
@@ -69,6 +72,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .restart: "r"
         case .scale: "s"
         case .portForward: "⇧F"
+        case .transfer: "t"
         case .focusCommand: ":"
         case .focusFilter: "/"
         case .clearFilter: "esc"
@@ -90,6 +94,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case "r": .restart
         case "s": type?.isPod == true ? .shell : .scale
         case "F": .portForward
+        case "t": .transfer
         case "J": .jumpToOwner
         case ":": .focusCommand
         case "/": .focusFilter
@@ -104,11 +109,13 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
 public enum WindowSheet: Identifiable, Equatable, Sendable {
     case scale(ObjectRef, current: Int)
     case portForward(ObjectRef)
+    case transfer(ObjectRef)
 
     public var id: String {
         switch self {
         case .scale(let ref, _): "scale \(ref.path)"
         case .portForward(let ref): "forward \(ref.path)"
+        case .transfer(let ref): "transfer \(ref.path)"
         }
     }
 }
@@ -152,6 +159,8 @@ extension WindowModel {
         case .restart: selectedRef.map { refusal(for: .restart($0)) == nil } ?? false
         case .scale: selectedRef.map { refusal(for: .scale($0, replicas: 0)) == nil } ?? false
         case .portForward: selectedRef?.type.canForward ?? false
+        // A read-only context still allows downloads. `TransferModel` refuses the uploads.
+        case .transfer: selectedRef?.type.isPod ?? false
         case .clearFilter: !filterText.isEmpty || !labelChips.isEmpty
         case .focusCommand, .focusFilter, .reload, .moveDown, .moveUp: true
         }
@@ -196,6 +205,9 @@ extension WindowModel {
             } else {
                 notice = "Port-forward works on pods and services."
             }
+        case .transfer:
+            guard let ref = selectedRef else { return }
+            if ref.type.isPod { sheet = .transfer(ref) } else { notice = "Transfer Files works on pods." }
         case .focusCommand: if commandText == nil { commandText = "" }
         case .focusFilter: focusRequest = .filter
         case .clearFilter:
@@ -215,6 +227,13 @@ extension WindowModel {
     private func open(_ tab: DetailTab) {
         guard selectedRef != nil else { return }
         detail = tab
+    }
+
+    /// The model for a sheet that copies files to and from a pod. Nil when no cluster is connected.
+    public func transfer(for ref: ObjectRef) -> TransferModel? {
+        activeCluster.map { cluster in
+            TransferModel(target: ref, cluster: cluster) { [weak self] in self?.readOnlyRefusal }
+        }
     }
 
     /// The ports a pod or service can forward.
