@@ -13,6 +13,7 @@ public enum LoginPath {
 
     static let fallback = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     private static let marker = "__BINNACLE_PATH__"
+    #if os(macOS)
     private static let lookup = Task { await read() ?? fallback }
 
     /// Runs the user's shell with `-i -l`, as Terminal does, so the shell reads both the login files
@@ -42,6 +43,10 @@ public enum LoginPath {
         }
         return data.flatMap { extract(from: String(decoding: $0, as: UTF8.self)) }
     }
+    #else
+    /// Always returns `fallback`, because an iOS app can't run a login shell.
+    private static let lookup = Task { fallback }
+    #endif
 
     /// Returns the text between the first two markers, or nil if it's missing or empty. Startup
     /// files can print banners or terminal escape codes before the command runs, so `read` wraps

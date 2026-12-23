@@ -9,6 +9,7 @@ the Xcode the Makefile selects.
 | Command | Result |
 | --- | --- |
 | `make check` | Compiles. No bundle and no signing. |
+| `make check-ios` | Compiles the shared code (`KubeKit`, `StateKit`, `BinnacleUI`, and `ShellUI`) for iOS. |
 | `make test` | Runs the unit tests against recorded API responses. |
 | `make test-kind` | Creates the kind test cluster if it isn't running, then runs `KindTests` against it. See [testing.md](testing.md). |
 | `make build` | Assembles and signs `build/Binnacle.app` from a debug build. |
@@ -70,8 +71,8 @@ make dist TEAM_ID=<team id>
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs `make check` and `make test` on every pull request and every
-push to `main`.
+`.github/workflows/ci.yml` runs `make check`, `make test`, and `make check-ios` on every pull
+request and every push to `main`.
 
 ## Dependency updates
 

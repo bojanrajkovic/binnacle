@@ -42,6 +42,16 @@ graph TD
 A `*UI` target never imports another feature's `*UI` target. `KubeKit` and `StateKit` import no
 AppKit or SwiftUI, so tests run without a window and an iOS app can reuse them.
 
+`KubeKit`, `StateKit`, `BinnacleUI`, and `ShellUI` also compile for iOS. An iOS app can't start
+another program or read `~/.kube/config`, so these parts of `KubeKit` compile only for macOS:
+
+- Running credential plugins. On iOS, connecting to a context that needs a plugin fails with
+  `ExecPluginError.unsupported`.
+- Reading the login shell's PATH.
+- Copying folders, because Binnacle runs tar to pack and unpack them. On iOS, a folder copy fails with
+  `FileTransferError.foldersNeedMac`.
+- Loading the kubeconfig files that kubectl reads, which `Kubeconfig.load` does.
+
 ## Talking to a cluster
 
 `ClusterClient` is the protocol the models use. It has two implementations.
@@ -525,6 +535,9 @@ example that the context is read-only.
 `AppModel` holds what windows share: the kubeconfig's contexts, `Settings`, `ForwardStore`, and
 one cluster client per context. A client stays open until the app quits, because a port-forward
 started in a window keeps using it after that window closes.
+
+The app passes `AppModel` a `ContextSource`, which is either demo data or a closure that loads a
+kubeconfig. The Mac app's closure calls `Kubeconfig.load`, which compiles only for macOS.
 
 A window starts several loads that can overlap: connecting, showing a destination, the table,
 and the detail page. Each kind has a counter, and a load writes its result only while its number

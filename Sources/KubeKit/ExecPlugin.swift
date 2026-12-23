@@ -50,6 +50,7 @@ public struct ExecPlugin: Sendable, Equatable {
         return result
     }
 
+    #if os(macOS)
     /// Runs the plugin and decodes what it prints. Standard input is empty, because Binnacle has no
     /// terminal to prompt in.
     func run(path: String, base: [String: String], timeout: Duration = .seconds(60)) async throws -> ExecCredential {
@@ -83,8 +84,14 @@ public struct ExecPlugin: Sendable, Equatable {
         }
         return try ExecCredential(json: await stdout.value)
     }
+    #else
+    func run(path: String, base: [String: String]) async throws -> ExecCredential {
+        throw ExecPluginError.unsupported(command)
+    }
+    #endif
 }
 
+#if os(macOS)
 /// Wraps a `Process` so a timeout task can call `terminate()` on it. `Process` isn't `Sendable`,
 /// but `terminate()` is safe to call from any thread.
 final class RunningProcess: @unchecked Sendable {
@@ -103,6 +110,7 @@ final class RunningProcess: @unchecked Sendable {
         return (exits, Task.detached { await errors.fileHandleForReading.readAll() })
     }
 }
+#endif
 
 /// Caches the credential from one exec plugin. `current(now:)` runs the plugin when no credential
 /// is cached or the cached one expires within 30 seconds. Callers that ask while the plugin runs

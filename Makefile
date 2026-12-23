@@ -64,7 +64,7 @@ NOTARY_KEYCHAIN_ARG := $(if $(NOTARY_KEYCHAIN),--keychain "$(NOTARY_KEYCHAIN)",)
 
 PROVISION_PROFILE ?=
 
-.PHONY: all deps build check test release run clean install uninstall register help \
+.PHONY: all deps build check check-ios test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
         checksum verify-release dist github-release print-version kind-up kind-down test-kind
 
@@ -74,6 +74,7 @@ help:
 	@echo "Build:"
 	@echo "  make / build      Build $(CONFIG) into ./$(APP)  (default)"
 	@echo "  check             Compile only (swift build) — no bundle/sign; CI/agent gate"
+	@echo "  check-ios         Compile the shared code for iOS"
 	@echo "  test              Run the SwiftPM test suite"
 	@echo "  release           Build release into ./$(APP)"
 	@echo "  run               Build and launch $(APP_NAME)"
@@ -158,6 +159,13 @@ release: deps $(APP_ICON)
 check: deps
 	swift build -c $(CONFIG)
 	@echo "✓ compiles ($(CONFIG))"
+
+# Compile the shared code for iOS. ShellUI depends on KubeKit, StateKit, and BinnacleUI, so
+# building it compiles all four. `--scratch-path` puts this build in ./build/ios, separate from
+# the Mac build.
+check-ios: deps
+	swift build -c $(CONFIG) --target ShellUI --scratch-path build/ios --triple arm64-apple-ios26.0 --sdk "$$(xcrun --sdk iphoneos --show-sdk-path)"
+	@echo "✓ shared code compiles for iOS ($(CONFIG))"
 
 # Run the test suite.
 test: deps

@@ -57,6 +57,7 @@ public struct Kubeconfig: Sendable {
         return [home.appending(path: ".kube/config")]
     }
 
+    #if os(macOS)
     /// Loads the user's kubeconfig. A listed file that doesn't exist is skipped, as kubectl skips it.
     /// Throws ``KubeconfigError/noFiles(_:)`` when none of them exists.
     public static func load(
@@ -68,6 +69,7 @@ public struct Kubeconfig: Sendable {
         guard !documents.isEmpty else { throw KubeconfigError.noFiles(paths.map(\.path)) }
         return try Kubeconfig(documents: documents)
     }
+    #endif
 
     /// Returns the exec plugin that the context's user names, or nil when the user authenticates
     /// another way.

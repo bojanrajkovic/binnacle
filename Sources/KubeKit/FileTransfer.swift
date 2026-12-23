@@ -506,6 +506,8 @@ public enum FileTransferError: Error, LocalizedError, Equatable {
     case sameName(String, String)
     /// tar on the Mac couldn't pack or unpack a folder.
     case archive(String)
+    /// Binnacle runs tar to copy a folder, and an iOS app can't start another program.
+    case foldersNeedMac
 
     static func failed(_ status: ExecStatus, errors: String) -> FileTransferError {
         let message = errors.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -527,6 +529,7 @@ public enum FileTransferError: Error, LocalizedError, Equatable {
         case .unreadableAnswer: "The container sent an answer that Binnacle can't read."
         case .sameName(let first, let second): "This Mac's disk treats \(first) and \(second) as the same name, so it can't hold both."
         case .archive(let message): "tar on this Mac failed: \(message)"
+        case .foldersNeedMac: "Binnacle can copy a folder only on a Mac."
         }
     }
 }
@@ -558,6 +561,7 @@ enum MacTar {
     }
 
     static func run(_ arguments: [String], output: FileHandle = .nullDevice) async throws {
+        #if os(macOS)
         let running = RunningProcess()
         let process = running.process
         process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
@@ -578,5 +582,8 @@ enum MacTar {
         guard status == 0 else {
             throw FileTransferError.archive(String(decoding: await stderr.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
         }
+        #else
+        throw FileTransferError.foldersNeedMac
+        #endif
     }
 }

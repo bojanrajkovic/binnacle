@@ -71,6 +71,8 @@ public enum ExecPluginError: Error, LocalizedError, Equatable {
     case failed(String, status: Int32, message: String)
     case timedOut(String)
     case badOutput(String)
+    /// The context needs a credential plugin, and an iOS app can't start another program.
+    case unsupported(String)
 
     public var errorDescription: String? {
         switch self {
@@ -82,6 +84,8 @@ public enum ExecPluginError: Error, LocalizedError, Equatable {
             "The credential plugin \(command) didn't finish within a minute."
         case .badOutput(let reason):
             reason
+        case .unsupported(let command):
+            "This context signs in with the credential plugin \(command). Plugins run only on a Mac."
         }
     }
 }
