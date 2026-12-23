@@ -39,6 +39,13 @@ struct MainView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .confirmsChanges(model)
+        .sheet(item: $model.sheet) { sheet in
+            if case .scale(let ref, let current) = sheet {
+                ScaleSheet(target: ref, current: current) { replicas in model.request(.scale(ref, replicas: replicas)) }
+            }
+        }
+        .overlay(alignment: .bottom) { NoticeBanner(model: model) }
         // The keyboard shrinks `screen.size` and grows the bottom inset. Adding the insets keeps an
         // open keyboard from looking like a rotation to landscape.
         .onGeometryChange(for: Bool.self) { screen in

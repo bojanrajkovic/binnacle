@@ -55,18 +55,7 @@ struct MainView: View {
                 model.focusRequest = nil
             }
         }
-        .alert(
-            alertTitle, isPresented: Binding(get: { model.pendingAction != nil }, set: { if !$0 { model.pendingAction = nil } }),
-            presenting: model.pendingAction
-        ) { action in
-            Button(action.verb, role: action.isDestructive ? .destructive : nil) {
-                Task { await model.confirm(action) }
-            }
-            .keyboardShortcut(.defaultAction)
-            Button("Cancel", role: .cancel) {}
-        } message: { action in
-            Text(action.explanation(context: model.context?.name ?? ""))
-        }
+        .confirmsChanges(model)
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .scale(let ref, let current):
@@ -82,10 +71,6 @@ struct MainView: View {
                 if let transfer = model.transfer(for: ref) { TransferSheet(model: transfer) }
             }
         }
-    }
-
-    private var alertTitle: String {
-        model.pendingAction.map { "\($0.verb) \($0.ref.title)?" } ?? ""
     }
 
     @ViewBuilder
@@ -219,23 +204,6 @@ private struct ContextTitle: View {
     }
 }
 
-extension PendingAction {
-    var isDestructive: Bool {
-        if case .delete = self { true } else { false }
-    }
-
-    /// The confirmation's message. It names the namespace and context, because the same object
-    /// name often exists in staging and production.
-    func explanation(context: String) -> String {
-        let place = [ref.namespace.map { "namespace \($0)" }, "context \(context)"].compactMap(\.self).joined(separator: ", ")
-        return switch self {
-        case .delete: "This deletes it from \(place). It can't be undone."
-        case .restart: "This replaces its pods one by one, in \(place)."
-        case .scale(_, let replicas): "This sets it to \(replicas) \(replicas == 1 ? "replica" : "replicas"), in \(place)."
-        }
-    }
-}
-
 /// The strip at the bottom of the window, under both the table and the detail page. It lists the
 /// keys that apply and shows the last notice.
 struct HintBar: View {
@@ -311,42 +279,5 @@ private struct EmptyTableKeys: ViewModifier {
             .focused($focused)
             .windowKeys(model)
             .onAppear { focused = true }
-    }
-}
-
-/// Asks for a replica count.
-struct ScaleSheet: View {
-    let target: ObjectRef
-    let confirm: (Int) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var replicas: Int
-
-    init(target: ObjectRef, current: Int, confirm: @escaping (Int) -> Void) {
-        self.target = target
-        self.confirm = confirm
-        _replicas = State(initialValue: current)
-    }
-
-    var body: some View {
-        Form {
-            Section("Scale \(target.title)") {
-                Stepper(value: $replicas, in: 0...500) {
-                    LabeledContent("Replicas") { Text("\(replicas)").font(Theme.data) }
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 360)
-        .fixedSize(horizontal: false, vertical: true)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Scale…") {
-                    dismiss()
-                    confirm(replicas)
-                }
-            }
-        }
     }
 }

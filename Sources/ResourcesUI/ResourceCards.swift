@@ -130,6 +130,35 @@ public struct ResourceCards: View {
             }
         }
         Button("Copy Name", systemImage: "doc.on.doc") { copyText(row.name) }
+        if let type = model.currentType {
+            Divider()
+            ChangeButtons(type: type) { action in
+                model.selection = row.id
+                model.perform(action)
+            }
+        }
+    }
+}
+
+/// Buttons for the changes that a type allows. A read-only context still shows them, because
+/// `WindowModel` answers with a notice that says why it refuses.
+public struct ChangeButtons: View {
+    let type: ResourceType
+    let perform: (WindowAction) -> Void
+
+    public init(type: ResourceType, perform: @escaping (WindowAction) -> Void) {
+        self.type = type
+        self.perform = perform
+    }
+
+    public var body: some View {
+        if type.canRestart { button(.restart, "arrow.clockwise") }
+        if type.scalable { button(.scale, "slider.horizontal.3") }
+        if type.canDelete { button(.delete, "trash", role: .destructive) }
+    }
+
+    private func button(_ action: WindowAction, _ symbol: String, role: ButtonRole? = nil) -> some View {
+        Button(action.title, systemImage: symbol, role: role) { perform(action) }
     }
 }
 #endif
