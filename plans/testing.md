@@ -15,11 +15,13 @@ The suite calls `LiveCluster` through `ClusterClient`, as the app does:
 | --- | --- | --- |
 | `ReadingTests` | `kind-binnacle-test` | version, discovery, namespaces, and a pod's table row, YAML, and events |
 | `WorkloadTests` | `kind-binnacle-test` | scale, restart, and pod delete each fire `changes()`; exec, port-forward, and logs reach the container |
+| `FileTransferTests` | `kind-binnacle-test` | files and folders are identical after a copy in either direction, a cancelled upload leaves the old file, an upload to a read-only folder fails, and Binnacle recognizes GNU tar's messages about changing files |
 | `PluginCredentialTests` | `oidc-*`, `cert-admin` | each plugin user can list namespaces, the viewer can't delete, and requests keep working after the first credential expires |
 
-`WorkloadTests` and the viewer test change only objects that they create. Each test creates a namespace
-called `binnacle-kt-<random>` with a one-replica busybox Deployment called `web`, and deletes the
-namespace when it finishes.
+`WorkloadTests`, `FileTransferTests`, and the viewer test change only objects that they create. Each
+test creates a namespace called `binnacle-kt-<random>` with a one-replica Deployment called `web`,
+and deletes the namespace when it finishes. The Deployment runs BusyBox. `FileTransferTests` also
+runs it with Debian, because GNU and BusyBox `tar` behave differently.
 
 The `requestsKeepWorkingAfterTheFirstCredentialExpires` tests take about 140 seconds each, because kubelogin returns its cached token until the
 token expires. Swift Testing runs them in parallel with the other tests, so the whole suite takes

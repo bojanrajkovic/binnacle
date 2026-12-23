@@ -332,6 +332,8 @@ public final class WindowModel {
         scopes = []
         detail = nil
         selection = nil
+        // A sheet that stayed open would act on the next cluster.
+        sheet = nil
         connection = .idle
     }
 

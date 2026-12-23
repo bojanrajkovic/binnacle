@@ -438,6 +438,7 @@ import Testing
         #expect(WindowAction.forKey("d") == .describe)
         #expect(WindowAction.forKey("d", control: true) == .delete)
         #expect(WindowAction.forKey("F") == .portForward)
+        #expect(WindowAction.forKey("t") == .transfer)
         #expect(WindowAction.forKey("J") == .jumpToOwner)
         #expect(WindowAction.forKey("f") == nil)
         #expect(WindowAction.forKey("x", control: true) == nil)
@@ -475,6 +476,9 @@ import Testing
         await window.run(command: "deploy")
         window.perform(.scale)
         #expect(window.sheet == .scale(window.selectedRef!, current: 3))
+        // The sheet must not carry over to the next context.
+        await window.disconnect()
+        #expect(window.sheet == nil)
     }
 
     @Test func enabledActionsFollowTheSelectionAndReadOnly() async {
@@ -571,12 +575,4 @@ import Testing
         window.filterText = "-[01]$"
         #expect(window.rows.map(\.name).sorted() == ["webhook-relay-0", "webhook-relay-1"])
     }
-}
-
-/// Waits up to a second for a background task to make the condition true.
-@MainActor private func until(_ condition: () -> Bool) async throws {
-    for _ in 0..<100 where !condition() {
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(condition())
 }

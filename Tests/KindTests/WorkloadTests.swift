@@ -45,14 +45,14 @@ struct WorkloadTests {
     @Test func execRunsACommandAndReportsItsExitCode() async throws {
         try await TestNamespace.with { namespace, cluster in
             let pod = try #require(try await namespace.readyPods(cluster).first)
-            let connection = try await cluster.exec(pod: pod, container: "web", command: ["sh", "-c", "echo hello from exec; exit 3"])
+            let connection = try await cluster.exec(pod: pod, container: "web", command: ["sh", "-c", "echo hello from exec; exit 3"], terminal: true)
             defer { connection.close() }
 
             var output = Data()
             var status: ExecStatus?
             while status == nil, let frame = try await connection.receive() {
                 switch frame {
-                case .output(let data): output.append(data)
+                case .output(let data), .errorOutput(let data): output.append(data)
                 case .status(let ended): status = ended
                 }
             }

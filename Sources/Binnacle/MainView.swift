@@ -4,6 +4,7 @@ import KubeKit
 import ResourcesUI
 import StateKit
 import SwiftUI
+import TransferUI
 
 /// A window: the sidebar of resource types and the table. A row's detail page slides in over the
 /// table, as a pushed page does on iOS.
@@ -77,6 +78,8 @@ struct MainView: View {
                     try await model.startForward(to: ref, remotePort: remote, localPort: local)
                     await model.show(.forwards)
                 }
+            case .transfer(let ref):
+                if let transfer = model.transfer(for: ref) { TransferSheet(model: transfer) }
             }
         }
     }
@@ -252,12 +255,12 @@ struct HintBar: View {
     /// The hints for each width, widest first. Each narrower list keeps the keys that get around
     /// the window: Filter and Go to Resource on the table, Back and the row keys on a page.
     private static let onTable: [[WindowAction]] = [
-        [.open, .up, .jumpToOwner, .describe, .logs, .yaml, .events, .shell, .portForward, .scale, .restart, .delete, .focusFilter, .focusCommand],
+        [.open, .up, .jumpToOwner, .describe, .logs, .yaml, .events, .shell, .portForward, .transfer, .scale, .restart, .delete, .focusFilter, .focusCommand],
         [.open, .up, .describe, .logs, .yaml, .events, .focusFilter, .focusCommand],
         [.open, .up, .focusFilter, .focusCommand],
     ]
     private static let onDetail: [[WindowAction]] = [
-        [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .shell, .portForward, .scale, .restart, .delete],
+        [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .shell, .portForward, .transfer, .scale, .restart, .delete],
         [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs],
         [.back, .moveDown, .moveUp],
     ]

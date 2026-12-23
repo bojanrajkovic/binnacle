@@ -57,6 +57,11 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - Port-forward to a pod or a service. A service forward keeps working after its pods are replaced,
   because each new connection picks a ready pod. If a pod declares no ports, the Port-Forward
   sheet accepts any port you type, as `kubectl port-forward` does. Stopping a forward closes the local port.
+- Transfer Files (`t` on a pod) copies a file or folder to or from a container. The sheet lists the
+  container's folders as you type a path. It shows progress and asks before an upload replaces
+  something. If you cancel or the connection drops before every byte arrives, the destination stays
+  as it was. The image needs `sh` and standard commands such as `cat`, `head`, and `wc`, plus `tar`
+  for folders. Read-only contexts allow downloads and refuse uploads.
 - k9s keys on the table. Every action on an object is also in the menu bar and the row's context
   menu.
 - Demo data (`BINNACLE_DEMO=1`) and window snapshots (`BINNACLE_SNAPSHOT_DIR`).
@@ -77,11 +82,17 @@ The tests started a service forward and a pod forward, watched the traffic count
 replaced a service's pods during a forward, and stopped a forward to check that the local port
 closed.
 
+The Transfer Files sheet has been tested by hand against that cluster: typing a path, Tab and the
+arrow keys, downloading a file, Show in Finder, replacing a file on the Mac, uploading a file and a
+folder, both Replace prompts for uploads, cancelling an upload, a read-only context, and switching
+contexts while the sheet was open. Folder downloads have been run only through `ContainerFiles`.
+
 `.github/workflows/release.yml` built, signed, notarized, and attested the v0.1.0 release. Its
 zip passes `shasum -c`, `gh attestation verify`, and Gatekeeper, and the app's notarization
 ticket is stapled.
 
 ## Not built
 
+- In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
 - YAML editing, Helm, iPadOS and iOS.
   [PLAN.md](PLAN.md#later) lists them.

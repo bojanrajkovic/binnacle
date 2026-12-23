@@ -4,6 +4,7 @@ import KubeKit
 import ScreenCaptureKit
 import StateKit
 import SwiftUI
+import TransferUI
 
 /// Captures the app's screens to PNG files, so you can check layout without driving the app.
 ///
@@ -181,6 +182,19 @@ enum Snapshots {
             try await scene(
                 "port-forward-sheet", size: NSSize(width: 400, height: 260),
                 StartForwardSheet(target: ref) { [ForwardPort(number: 80, name: "http"), ForwardPort(number: 9901, name: "admin")] } start: { _, _ in })
+        }
+        if let ref = model.types.first(where: \.isPod).map({ ObjectRef(type: $0, namespace: "payments", name: DemoCluster.failingPod) }), demo {
+            let size = NSSize(width: 500, height: 400)
+            for (name, path) in [("browse", "/app/"), ("copying", "/app/core.dump"), ("failed", "/nope/file")] {
+                guard let transfer = model.transfer(for: ref) else { continue }
+                try await scene("transfer-\(name)", size: size, TransferSheet(model: transfer)) {
+                    // Wait until the sheet has loaded the working directory.
+                    try? await Task.sleep(for: .milliseconds(300))
+                    transfer.path = path
+                    if name == "browse" { transfer.moveHighlight(by: 1) }
+                    if name != "browse" { transfer.download(to: FileManager.default.temporaryDirectory.appending(path: "binnacle-snapshot")) }
+                }
+            }
         }
         app.settings.setReadOnly(true, context: context.name)
         try await scene("settings", size: NSSize(width: 480, height: 320), SettingsView(app: app))

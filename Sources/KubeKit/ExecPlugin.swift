@@ -59,19 +59,10 @@ public struct ExecPlugin: Sendable, Equatable {
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.environment = environment(base: base, path: path)
-        process.standardInput = FileHandle.nullDevice
         let output = Pipe()
-        let errors = Pipe()
         process.standardOutput = output
-        process.standardError = errors
-        let (exits, exited) = AsyncStream.makeStream(of: Int32.self)
-        process.terminationHandler = { exited.yield($0.terminationStatus); exited.finish() }
-        try process.run()
-
-        // Two tasks read standard output and standard error while the plugin runs, so a plugin that
-        // prints more than a pipe's buffer can keep writing.
+        let (exits, stderr) = try running.start()
         let stdout = Task.detached { output.fileHandleForReading.readDataToEndOfFile() }
-        let stderr = Task.detached { errors.fileHandleForReading.readDataToEndOfFile() }
         let status: Int32? = await withTaskGroup(of: Int32?.self) { group in
             group.addTask { await exits.first { _ in true } }
             group.addTask {
@@ -98,6 +89,19 @@ public struct ExecPlugin: Sendable, Equatable {
 /// but `terminate()` is safe to call from any thread.
 final class RunningProcess: @unchecked Sendable {
     let process = Process()
+
+    /// Starts the process with no input. The returned stream yields the exit status, and the task
+    /// returns what the process printed to stderr. The task reads while the process runs, so a
+    /// process that prints more than a pipe's buffer can keep writing.
+    func start() throws -> (exits: AsyncStream<Int32>, errors: Task<Data, Never>) {
+        let errors = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardError = errors
+        let (exits, exited) = AsyncStream.makeStream(of: Int32.self)
+        process.terminationHandler = { exited.yield($0.terminationStatus); exited.finish() }
+        try process.run()
+        return (exits, Task.detached { errors.fileHandleForReading.readDataToEndOfFile() })
+    }
 }
 
 /// Caches the credential from one exec plugin. `current(now:)` runs the plugin when no credential

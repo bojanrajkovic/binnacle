@@ -41,16 +41,19 @@ enum KindCluster {
 }
 
 /// A namespace that a test creates for itself, with a one-replica Deployment called `web`. Its
-/// container prints `started`, then serves `binnacle` over HTTP on port 8080.
+/// container prints `started`, then serves `binnacle` over HTTP on port 8080. The Debian image has
+/// no HTTP server, so its container prints `started` and then sleeps.
 struct TestNamespace {
     let name: String
     let deployment: ObjectRef
 
     static let port = 8080
+    static let busybox = "busybox:1.37"
+    static let debian = "debian:13-slim"
 
     /// Creates the namespace, waits for `web` to have a ready pod, runs `body`, and deletes the
     /// namespace whether or not `body` throws.
-    static func with(_ body: (TestNamespace, LiveCluster) async throws -> Void) async throws {
+    static func with(image: String = busybox, _ body: (TestNamespace, LiveCluster) async throws -> Void) async throws {
         let kubeconfig = try KindCluster.kubeconfig()
         let transport = try Transport(config: kubeconfig.clientConfig(context: KindCluster.admin))
         let name = "binnacle-kt-\(UUID().uuidString.prefix(8).lowercased())"
@@ -60,7 +63,7 @@ struct TestNamespace {
             "apiVersion": "v1", "kind": "Namespace", "metadata": ["name": name],
         ])
         do {
-            try await transport.post("/apis/apps/v1/namespaces/\(name)/deployments", deployment)
+            try await transport.post("/apis/apps/v1/namespaces/\(name)/deployments", deployment(image: image))
             try await KindCluster.with { cluster in
                 let namespace = TestNamespace(
                     name: name,
@@ -82,8 +85,9 @@ struct TestNamespace {
         try await cluster.pods(for: deployment).filter(\.ready)
     }
 
-    private static var deployment: [String: Any] {
-        [
+    private static func deployment(image: String) -> [String: Any] {
+        let probe: [String: Any] = image == busybox ? ["tcpSocket": ["port": port]] : ["exec": ["command": ["true"]]]
+        return [
             "apiVersion": "apps/v1", "kind": "Deployment",
             "metadata": ["name": "web"],
             "spec": [
@@ -95,10 +99,10 @@ struct TestNamespace {
                         "terminationGracePeriodSeconds": 1,
                         "containers": [[
                             "name": "web",
-                            "image": "busybox:1.37",
-                            "command": ["sh", "-c", "echo binnacle > /tmp/index.html; echo started; exec httpd -f -p \(port) -h /tmp"],
+                            "image": image,
+                            "command": ["sh", "-c", "echo binnacle > /tmp/index.html; echo started; command -v httpd >/dev/null || exec sleep 3600; exec httpd -f -p \(port) -h /tmp"],
                             "ports": [["containerPort": port]],
-                            "readinessProbe": ["tcpSocket": ["port": port], "periodSeconds": 1],
+                            "readinessProbe": probe.merging(["periodSeconds": 1]) { $1 },
                         ]],
                     ],
                 ],

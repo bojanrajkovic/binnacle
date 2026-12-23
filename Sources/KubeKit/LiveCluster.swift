@@ -194,17 +194,17 @@ public final class LiveCluster: ClusterClient {
         return WebSocketForwardConnection(task: task)
     }
 
-    public func exec(pod: PodInfo, container: String, command: [String]) async throws -> any ExecConnection {
+    public func exec(pod: PodInfo, container: String, command: [String], terminal: Bool) async throws -> any ExecConnection {
         let task = try await transport.webSocket(
             path: "/api/v1/namespaces/\(pod.namespace)/pods/\(pod.name)/exec",
-            query: ExecFrame.query(container: container, command: command),
+            query: ExecFrame.query(container: container, command: command, terminal: terminal),
             protocols: ExecFrame.subprotocols)
         log.notice("started \(command.first ?? "", privacy: .public) in \(pod.name, privacy: .public)/\(container, privacy: .public) in \(pod.namespace, privacy: .public)")
         return WebSocketExecConnection(task: task)
     }
 
     public func shellActivity(pod: PodInfo, container: String, marker: String) async -> ShellActivity {
-        guard let probe = try? await exec(pod: pod, container: container, command: ExecFrame.foregroundProbe(marker: marker)) else {
+        guard let probe = try? await exec(pod: pod, container: container, command: ExecFrame.foregroundProbe(marker: marker), terminal: true) else {
             return .unknown
         }
         let activity = await ShellActivity(reading: probe)

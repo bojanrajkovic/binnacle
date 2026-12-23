@@ -38,8 +38,8 @@ public protocol ClusterClient: Sendable {
     func logs(pod: PodInfo, options: LogOptions) async throws -> AsyncThrowingStream<String, Error>
     /// Opens a tunnel to a pod port.
     func forward(pod: PodInfo, port: Int) async throws -> any ForwardConnection
-    /// Runs a command in a container with a terminal attached.
-    func exec(pod: PodInfo, container: String, command: [String]) async throws -> any ExecConnection
+    /// Runs a command in a container, with or without a terminal attached.
+    func exec(pod: PodInfo, container: String, command: [String], terminal: Bool) async throws -> any ExecConnection
     /// Checks whether the shell that ``ExecFrame/shell(marker:)`` started is waiting at its prompt.
     func shellActivity(pod: PodInfo, container: String, marker: String) async -> ShellActivity
 
