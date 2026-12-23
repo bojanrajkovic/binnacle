@@ -64,6 +64,7 @@ let package = Package(
 
         .testTarget(name: "KubeKitTests", dependencies: ["KubeKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StateKitTests", dependencies: ["StateKit", "KubeKit"]),
+        .testTarget(name: "ResourcesUITests", dependencies: ["ResourcesUI", "KubeKit"]),
         // Runs against the local kind cluster. Every test is skipped unless BINNACLE_KIND_KUBECONFIG is set.
         .testTarget(name: "KindTests", dependencies: ["KubeKit"]),
     ]

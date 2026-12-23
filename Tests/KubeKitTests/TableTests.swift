@@ -14,6 +14,16 @@ func fixture(_ name: String) throws -> Data {
         table = try ResourceTable(json: try fixture("pods-table"))
     }
 
+    @Test func numbersRepeatedColumnNames() throws {
+        let json = Data("""
+            {"columnDefinitions":[{"name":"Name"},{"name":"Status"},{"name":"status","priority":1},{"name":"Status","priority":1}],
+             "rows":[{"cells":["checkout-tls","True","Issued","Valid until June"]}]}
+            """.utf8)
+        let table = try ResourceTable(json: json)
+        #expect(table.columns.map(\.name) == ["Name", "Status", "status (2)", "Status (3)"])
+        #expect(table.index(ofColumn: "Status (3)") == 3)
+    }
+
     @Test func decodesColumnsWithPriority() {
         #expect(table.columns.map(\.name) == ["Name", "Ready", "Status", "Restarts", "Age", "IP", "Node"])
         #expect(table.columns.filter { $0.priority == 0 }.count == 5)

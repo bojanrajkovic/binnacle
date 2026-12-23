@@ -27,6 +27,8 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     case focusFilter
     case clearFilter
     case reload
+    /// Shows or hides the table's wide columns, such as a pod's IP and node.
+    case toggleWide
     case moveDown
     case moveUp
 
@@ -51,6 +53,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .focusFilter: "Filter"
         case .clearFilter: "Clear Filter"
         case .reload: "Reload"
+        case .toggleWide: "Wide Columns"
         case .moveDown: "Next Row"
         case .moveUp: "Previous Row"
         }
@@ -78,6 +81,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .clearFilter: "esc"
         case .moveDown: "j"
         case .moveUp: "k"
+        case .toggleWide: "⌃W"
         case .reload: nil
         }
     }
@@ -85,7 +89,13 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     /// The action a key press means while the table has focus, following k9s. Typing in a text
     /// field never reaches this. As in k9s, `s` opens a shell on pods and scales other types.
     public static func forKey(_ character: Character, control: Bool = false, type: ResourceType? = nil) -> WindowAction? {
-        if control { return character == "d" ? .delete : nil }
+        if control {
+            return switch character {
+            case "d": .delete
+            case "w": .toggleWide
+            default: nil
+            }
+        }
         return switch character {
         case "d": .describe
         case "y": .yaml
@@ -162,6 +172,7 @@ extension WindowModel {
         // A read-only context still allows downloads. `TransferModel` refuses the uploads.
         case .transfer: selectedRef?.type.isPod ?? false
         case .clearFilter: !filterText.isEmpty || !labelChips.isEmpty
+        case .toggleWide: detail == nil && table.columns.contains(where: \.isWide)
         case .focusCommand, .focusFilter, .reload, .moveDown, .moveUp: true
         }
     }
@@ -218,6 +229,14 @@ extension WindowModel {
             }
             focusRequest = .table
         case .reload: Task { await reload() }
+        case .toggleWide:
+            // Until the table loads, it has no columns, so this can't tell whether the type has wide ones.
+            guard detail == nil, let type = currentType, !table.columns.isEmpty else { return }
+            if isEnabled(.toggleWide) {
+                app.settings.wideTypes.formSymmetricDifference([type.id])
+            } else {
+                notice = "The \(type.title) table has no wide columns."
+            }
         case .moveDown: moveSelection(by: 1)
         case .moveUp: moveSelection(by: -1)
         }

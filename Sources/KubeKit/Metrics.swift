@@ -145,6 +145,10 @@ extension ResourceTable {
     /// Nodes it adds CPU and MEM, and each as a percentage of the node's allocatable resources. A
     /// usage cell is empty when the row has no metrics yet. A percentage cell is also empty when
     /// there's no request, limit, or allocatable value to divide by.
+    ///
+    /// `%CPU/R` and `%MEM/R` are wide columns, which start hidden, so the Pods table fits a window
+    /// about 1,000 points across. `%CPU/L` and `%MEM/L` show by default, because Kubernetes
+    /// throttles a pod at its CPU limit and kills it at its memory limit.
     public func adding(usage: [String: ComputeAmounts], for kind: MeteredKind) -> ResourceTable {
         let names = switch kind {
         case .pod: ["CPU", "MEM", "%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L"]
@@ -153,7 +157,7 @@ extension ResourceTable {
         let position = index(ofColumn: "Age") ?? columns.count
 
         var merged = self
-        merged.columns.insert(contentsOf: names.map { Column(name: $0) }, at: position)
+        merged.columns.insert(contentsOf: names.map { Column(name: $0, priority: $0.hasSuffix("/R") ? 1 : 0) }, at: position)
         merged.rows = rows.map { row in
             var cells = row.cells
             cells.insert(contentsOf: Self.usageCells(usage[row.metricsKey], allotment: row.allotment, kind: kind), at: position)

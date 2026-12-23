@@ -42,6 +42,7 @@ The table and the detail page handle k9s keys. Every action on an object is also
 | `s` on other types | Scale |
 | `r` | Restart |
 | `⌃D` | Delete |
+| `⌃W` | Show or hide the wide columns, such as a pod's IP and node |
 | `/` | Filter the table |
 | `:` or `⌘K` | Go to a resource type, namespace, or context |
 

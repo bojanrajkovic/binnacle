@@ -88,6 +88,9 @@ enum Snapshots {
         model.selection = (demo ? model.rows.first { $0.name == DemoCluster.failingPod } : troubled)?.id ?? model.rows.first?.id
 
         try await scene("pods", MainView(model: model))
+        model.perform(.toggleWide)
+        try await scene("pods-wide", MainView(model: model))
+        model.perform(.toggleWide)
         for tab in DetailTab.allCases {
             try await scene("pods-\(tab.rawValue.lowercased())", settle: .seconds(tab == .logs ? 4 : 2), MainView(model: model)) {
                 model.detail = tab

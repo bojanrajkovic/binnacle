@@ -7,9 +7,12 @@ import Foundation
 public struct ResourceTable: Sendable, Equatable {
     public struct Column: Sendable, Equatable, Identifiable {
         public let name: String
-        /// 0 for a column `kubectl get` shows by default. Higher numbers are the `-o wide` columns.
+        /// 0 for a column that shows by default. The server sets a higher number on the columns that
+        /// `kubectl get -o wide` adds, and `adding(usage:for:)` sets 1 on `%CPU/R` and `%MEM/R`.
         public let priority: Int
         public var id: String { name }
+        /// Whether the column starts hidden and shows in wide mode.
+        public var isWide: Bool { priority > 0 }
 
         public init(name: String, priority: Int = 0) {
             self.name = name
@@ -85,7 +88,14 @@ public struct ResourceTable: Sendable, Equatable {
     /// Decodes a `meta.k8s.io/v1` Table. Throws `DecodingError` when the body is some other object.
     public init(json: Data) throws {
         let wire = try JSONDecoder().decode(Wire.self, from: json)
-        columns = wire.columnDefinitions.map { Column(name: $0.name, priority: $0.priority ?? 0) }
+        // A CRD can declare two columns with the same name, but the table finds columns by name,
+        // ignoring case. This numbers the repeats, so the second "Status" becomes "Status (2)".
+        var uses: [String: Int] = [:]
+        columns = wire.columnDefinitions.map { definition in
+            let count = uses[definition.name.lowercased(), default: 0] + 1
+            uses[definition.name.lowercased()] = count
+            return Column(name: count == 1 ? definition.name : "\(definition.name) (\(count))", priority: definition.priority ?? 0)
+        }
         rows = wire.rows.map { row in
             let metadata = row.object?.metadata
             let name = metadata?.name ?? row.cells.first?.text ?? ""

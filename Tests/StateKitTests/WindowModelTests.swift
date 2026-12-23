@@ -374,21 +374,50 @@ import Testing
     }
 
     @Test func podsShowUsageFromTheMetricsAPI() throws {
-        #expect(window.columns.map(\.name) == ["Name", "Ready", "Status", "Restarts", "Node", "CPU", "MEM", "%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L", "Age"])
+        #expect(window.table.columns.map(\.name) == ["Name", "Ready", "Status", "Restarts", "IP", "Node", "CPU", "MEM", "%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L", "Age"])
         let ledger = try #require(window.rows.first { $0.name == "ledger-0" })
-        #expect(ledger.cells[5...10].map(\.text) == ["1210m", "2048Mi", "121%", "", "100%", ""])
+        #expect(ledger.cells[6...11].map(\.text) == ["1210m", "2048Mi", "121%", "", "100%", ""])
     }
 
     @Test func usageSurvivesATableReload() async {
         await window.reload()
-        #expect(window.columns.contains { $0.name == "CPU" })
+        #expect(window.table.columns.contains { $0.name == "CPU" })
     }
 
     @Test func onlyPodsAndNodesShowUsage() async {
         await window.run(command: "nodes")
-        #expect(window.columns.map(\.name).contains("%CPU"))
+        #expect(window.table.columns.map(\.name).contains("%CPU"))
         await window.run(command: "deploy")
-        #expect(!window.columns.contains { $0.name == "CPU" })
+        #expect(!window.table.columns.contains { $0.name == "CPU" })
+    }
+
+    @Test func wideModeAppliesToOneTypeAndItsScopedTables() async {
+        window.perform(.toggleWide)
+        #expect(window.isWide)
+        await window.run(command: "services")
+        #expect(!window.isWide)
+        await window.run(command: "deploy")
+        await window.openChildren()
+        #expect(window.currentType?.isPod == true)
+        #expect(window.isWide)
+        window.perform(.toggleWide)
+        #expect(settings.wideTypes.isEmpty)
+    }
+
+    @Test func wideModeNeedsAWideColumn() async {
+        await window.run(command: "configmaps")
+        #expect(!window.isEnabled(.toggleWide))
+        window.perform(.toggleWide)
+        #expect(settings.wideTypes.isEmpty)
+        #expect(window.notice == "The Config Maps table has no wide columns.")
+    }
+
+    @Test func wideModeChangesOnlyFromTheTable() {
+        window.detail = .describe
+        #expect(!window.isEnabled(.toggleWide))
+        window.perform(.toggleWide)
+        #expect(settings.wideTypes.isEmpty)
+        #expect(window.notice == nil)
     }
 
     @Test func settingsPersist() throws {
@@ -398,9 +427,11 @@ import Testing
         first.setReadOnly(true, context: "prod")
         first.togglePin("nodes")
         first.togglePin("pods")
+        first.wideTypes = ["pods"]
         let second = Settings(defaults: defaults)
         #expect(second.isReadOnly("prod"))
         #expect(second.pinnedTypes == ["deployments.apps", "services", "events", "nodes"])
+        #expect(second.wideTypes == ["pods"])
         defaults.removePersistentDomain(forName: suite)
     }
 
@@ -441,6 +472,8 @@ import Testing
         #expect(WindowAction.forKey("t") == .transfer)
         #expect(WindowAction.forKey("J") == .jumpToOwner)
         #expect(WindowAction.forKey("f") == nil)
+        #expect(WindowAction.forKey("w", control: true) == .toggleWide)
+        #expect(WindowAction.forKey("w") == nil)
         #expect(WindowAction.forKey("x", control: true) == nil)
     }
 
