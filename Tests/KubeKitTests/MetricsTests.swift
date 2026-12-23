@@ -87,6 +87,7 @@ import Testing
         let merged = table.adding(usage: try Metrics.usage(json: try fixture("pod-metrics")), for: .pod)
 
         #expect(merged.columns.map(\.name) == ["Name", "Ready", "Status", "Restarts", "CPU", "MEM", "%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L", "Age", "IP"])
+        #expect(merged.columns.filter { $0.isWide }.map(\.name) == ["%CPU/R", "%MEM/R", "IP"])
         #expect(merged.rows[0].cells.map(\.text) == ["checkout-api-7d9f8b6c4-m8wzn", "2/2", "Running", "0", "250m", "311Mi", "71%", "21%", "69%", "27%", "6d", "10.244.1.14"])
         // No limits: the limit percentages are empty.
         #expect(merged.rows[1].cells[4...9].map(\.text) == ["1210m", "2048Mi", "121%", "", "100%", ""])

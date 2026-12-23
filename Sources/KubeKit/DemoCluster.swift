@@ -166,7 +166,9 @@ public struct DemoCluster: ClusterClient {
 
     /// Columns that `kubectl get` shows only with `-o wide`, by resource. The certificates entry
     /// matches the column priorities in cert-manager's Certificate CRD.
-    static let wideColumns: [String: Set<String>] = ["certificates": ["Issuer", "Status"], "services": ["Selector"]]
+    static let wideColumns: [String: Set<String>] = [
+        "certificates": ["Issuer", "Status"], "pods": ["IP", "Node"], "services": ["Selector"],
+    ]
 
     /// Requests and limits in millicores and MiB, for pods whose name starts with the prefix.
     static let podResources: [(prefix: String, requests: (cpu: Int?, memory: Int?), limits: (cpu: Int?, memory: Int?))] = [
@@ -250,21 +252,22 @@ public struct DemoCluster: ClusterClient {
     }
 
     static let tables: [String: (columns: [String], rows: [[String]])] = [
-        "pods": (["Name", "Ready", "Status", "Restarts", "Node", "Age"], [
-            ["checkout-api-7d9f8b6c4-m8wzn", "2/2", "Running", "0", "ip-10-0-1-42", "6d"],
-            ["checkout-api-7d9f8b6c4-q4tjr", "1/2", "CrashLoopBackOff", "17", "ip-10-0-2-8", "41m"],
-            ["checkout-api-7d9f8b6c4-x2kqp", "2/2", "Running", "0", "ip-10-0-3-17", "6d"],
-            ["checkout-worker-5c6d7f9b8-hn2vd", "1/1", "Running", "1", "ip-10-0-1-42", "6d"],
-            ["checkout-worker-5c6d7f9b8-zk7pl", "1/1", "Running", "0", "ip-10-0-3-17", "6d"],
-            ["checkout-settlement-reconciler-backfill-28891440-lp9sx", "0/1", "Completed", "0", "ip-10-0-2-8", "2h"],
-            ["checkout-cache-0", "1/1", "Running", "0", "ip-10-0-1-42", "19d"],
-            ["checkout-cache-1", "1/1", "Running", "0", "ip-10-0-2-8", "19d"],
-            ["ledger-0", "1/1", "Running", "0", "ip-10-0-1-42", "33d"],
-            ["ledger-1", "1/1", "Running", "0", "ip-10-0-3-17", "33d"],
-            ["webhook-relay-0", "1/1", "Running", "0", "ip-10-0-1-42", "12d"],
-            ["webhook-relay-1", "1/1", "Running", "0", "ip-10-0-2-8", "12d"],
-            ["webhook-relay-2", "0/1", "ImagePullBackOff", "0", "ip-10-0-3-17", "9m"],
-            ["webhook-relay-3", "0/1", "Pending", "0", "", "3m"],
+        // The server puts IP and Node after Age, but the demo reads each row's age from its last cell.
+        "pods": (["Name", "Ready", "Status", "Restarts", "IP", "Node", "Age"], [
+            ["checkout-api-7d9f8b6c4-m8wzn", "2/2", "Running", "0", "10.244.1.14", "ip-10-0-1-42", "6d"],
+            ["checkout-api-7d9f8b6c4-q4tjr", "1/2", "CrashLoopBackOff", "17", "10.244.2.15", "ip-10-0-2-8", "41m"],
+            ["checkout-api-7d9f8b6c4-x2kqp", "2/2", "Running", "0", "10.244.3.16", "ip-10-0-3-17", "6d"],
+            ["checkout-worker-5c6d7f9b8-hn2vd", "1/1", "Running", "1", "10.244.1.17", "ip-10-0-1-42", "6d"],
+            ["checkout-worker-5c6d7f9b8-zk7pl", "1/1", "Running", "0", "10.244.3.18", "ip-10-0-3-17", "6d"],
+            ["checkout-settlement-reconciler-backfill-28891440-lp9sx", "0/1", "Completed", "0", "10.244.2.19", "ip-10-0-2-8", "2h"],
+            ["checkout-cache-0", "1/1", "Running", "0", "10.244.1.20", "ip-10-0-1-42", "19d"],
+            ["checkout-cache-1", "1/1", "Running", "0", "10.244.2.21", "ip-10-0-2-8", "19d"],
+            ["ledger-0", "1/1", "Running", "0", "10.244.1.22", "ip-10-0-1-42", "33d"],
+            ["ledger-1", "1/1", "Running", "0", "10.244.3.23", "ip-10-0-3-17", "33d"],
+            ["webhook-relay-0", "1/1", "Running", "0", "10.244.1.24", "ip-10-0-1-42", "12d"],
+            ["webhook-relay-1", "1/1", "Running", "0", "10.244.2.25", "ip-10-0-2-8", "12d"],
+            ["webhook-relay-2", "0/1", "ImagePullBackOff", "0", "10.244.3.26", "ip-10-0-3-17", "9m"],
+            ["webhook-relay-3", "0/1", "Pending", "0", "<none>", "", "3m"],
         ]),
         "deployments": (["Name", "Ready", "Up-to-date", "Available", "Age"], [
             ["checkout-api", "2/3", "3", "2", "48d"],

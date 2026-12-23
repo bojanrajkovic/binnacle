@@ -194,9 +194,10 @@ public final class WindowModel {
         await reload()
     }
 
-    /// The columns to show: the server's default ones, plus Namespace when the table spans namespaces.
-    public var columns: [ResourceTable.Column] {
-        table.columns.filter { $0.priority == 0 }
+    /// Whether wide mode is on for the type on screen. Each type has its own setting, so a table of
+    /// one Deployment's pods uses the Pods setting.
+    public var isWide: Bool {
+        currentType.map { app.settings.wideTypes.contains($0.id) } ?? false
     }
 
     public var showsNamespaceColumn: Bool {

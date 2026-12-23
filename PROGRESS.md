@@ -28,7 +28,12 @@ This file lists what works, what is built but unverified, what isn't built, and 
   pattern then filters the rows that come back. Sort by any column.
 - Hide and show columns from the table header's context menu. Drag a header to move or resize its
   column. Binnacle saves a separate column layout for each resource type and restores it at
-  launch. `%CPU/R` and `%MEM/R` start hidden.
+  launch.
+- Wide mode (`⌃W` or View > Wide Columns) shows the columns that `kubectl get -o wide` adds, such
+  as a pod's IP and node, plus `%CPU/R` and `%MEM/R`. Binnacle saves the setting for each resource
+  type. The header's context menu always lists the wide columns, so you can show just one. Binnacle
+  remembers a column that you show or hide there in both modes, unless you set it back to the
+  current mode's default.
 - The command palette opens over the table or a detail page with `:`, `⌘K`, or the Go to
   Resource toolbar button. It runs resource names and short names, `ns <name>`, `ctx <name>`,
   and `pf`, and shows completions.

@@ -11,6 +11,11 @@ struct AppCommands: Commands {
             item(.focusCommand, key: "k")
             item(.focusFilter, key: "f")
             item(.reload, key: "r")
+            // No shortcut: a ⌃W menu shortcut would fire in the Shell tab, where ⌃W deletes a word.
+            Toggle(WindowAction.toggleWide.title, isOn: Binding(
+                get: { model?.isWide ?? false },
+                set: { _ in model?.perform(.toggleWide) }))
+                .disabled(model.map { !$0.isEnabled(.toggleWide) } ?? true)
         }
 
         CommandMenu("Resource") {

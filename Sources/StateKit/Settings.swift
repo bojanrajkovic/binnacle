@@ -29,6 +29,11 @@ public final class Settings {
         didSet { defaults.set(columnLayouts, forKey: Key.columnLayouts) }
     }
 
+    /// The IDs of the resource types that have wide mode on.
+    public var wideTypes: Set<String> {
+        didSet { defaults.set(wideTypes.sorted(), forKey: Key.wideTypes) }
+    }
+
     public static let defaultPins = ["pods", "deployments.apps", "services", "events"]
 
     public init(defaults: UserDefaults = .standard) {
@@ -37,6 +42,7 @@ public final class Settings {
         pinnedTypes = defaults.stringArray(forKey: Key.pinned) ?? Self.defaultPins
         lastContext = defaults.string(forKey: Key.lastContext)
         columnLayouts = defaults.dictionary(forKey: Key.columnLayouts) as? [String: Data] ?? [:]
+        wideTypes = Set(defaults.stringArray(forKey: Key.wideTypes) ?? [])
     }
 
     public func isReadOnly(_ context: String) -> Bool {
@@ -60,5 +66,6 @@ public final class Settings {
         static let pinned = "pinnedTypes"
         static let lastContext = "lastContext"
         static let columnLayouts = "columnLayouts"
+        static let wideTypes = "wideTypes"
     }
 }

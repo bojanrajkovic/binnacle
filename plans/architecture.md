@@ -192,10 +192,36 @@ A watch reload replaces only the server's table, and a metrics poll replaces onl
 `WindowModel` fetches usage when the table opens and every 15 seconds after that. A failed fetch
 hides the columns until the next one succeeds.
 
-`%CPU/R` and `%MEM/R` start hidden, so the Pods table fits a window about 1,000 points wide. The
-table stores its column layout as a SwiftUI `TableColumnCustomization` and saves one layout per
+### Column layout and wide mode
+
+The table stores its column layout as a SwiftUI `TableColumnCustomization` and saves one layout per
 resource type in `Settings.columnLayouts`. The table view encodes the layout to JSON because
 StateKit doesn't import SwiftUI.
+
+A column with a priority above 0 is a wide column. The server sets the priority on the columns that
+`kubectl get -o wide` adds, and `ResourceTable.adding(usage:for:)` sets it on `%CPU/R` and
+`%MEM/R`, so the Pods table fits a window about 1,000 points across. `⌃W` turns wide mode on or off
+for the type on screen, and `Settings.wideTypes` lists the types that have it on. In wide mode, no
+column shrinks below the width of its longest value, so the table scrolls sideways instead of
+cutting text short.
+
+The table always contains every column. Wide mode changes only whether a wide column shows by
+default, so `⌃W` doesn't rebuild the table or reset its scroll position and focus. The header's
+context menu lists every column, so you can also show one wide column on its own. Whether a column
+shows depends on the mode and on the saved choice:
+
+| Saved choice | Wide mode off | Wide mode on |
+| --- | --- | --- |
+| None, ordinary column | shown | shown |
+| None, wide column | hidden | shown |
+| Shown | shown | shown |
+| Hidden | hidden | hidden |
+
+SwiftUI saves every click in that menu as a choice. When a click sets a column back to the current
+mode's default, `forgettingDefaults(since:columns:wide:)` removes the choice from the layout,
+so the column follows the mode again.
+
+The filter matches hidden columns too, so typing a pod's IP finds the pod in either mode.
 
 ### Logs
 
@@ -526,5 +552,6 @@ Tests never contact a cluster. `KubeKitTests` decodes recorded API responses fro
 `Tests/KubeKitTests/Fixtures` and covers table decoding, sorting, filtering, health, the resource
 catalog, command parsing, log parsing, quantity parsing, usage columns, port-forward framing, and
 file transfer. The file transfer tests run the container scripts in the Mac's own `sh`.
+`ResourcesUITests` covers which column choices Binnacle saves.
 `StateKitTests` drives a `WindowModel` and a `TransferModel` against `DemoCluster`. A delete in
 `DemoCluster` removes the object from later tables.

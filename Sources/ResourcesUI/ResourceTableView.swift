@@ -24,25 +24,26 @@ public struct ResourceTableView: View {
                 .width(min: 80, ideal: Self.namespaceWidth(in: table), max: Self.namespaceWidth(in: table) * 1.25)
                 .customizationID("Namespace")
             }
-            TableColumnForEach(model.columns) { column in
+            TableColumnForEach(table.columns) { column in
                 let index = table.index(ofColumn: column.name) ?? 0
+                let ideal = Self.idealWidth(of: column, index: index, in: table)
                 TableColumn(column.name, sortUsing: ColumnComparator(column: column.name)) { row in
                     cell(row, column: column, index: index, isStatus: statusColumns.contains(index), table: table)
                 }
                 // Every column has a maximum. Without one, the table gives each column an equal
                 // share, which cuts names short while a two-digit count sits in a wide column.
-                .width(
-                    min: index == 0 ? 160 : 50, ideal: Self.idealWidth(of: column, index: index, in: table),
-                    max: Self.idealWidth(of: column, index: index, in: table) * (index == 0 ? 1.6 : 1.25))
+                // In wide mode, the minimum is the ideal width, so ⌃W makes the table scroll sideways
+                // instead of shrinking the columns until their text is cut short.
+                .width(min: model.isWide ? ideal : index == 0 ? 160 : 50, ideal: ideal, max: ideal * (index == 0 ? 1.6 : 1.25))
                 .customizationID(column.name)
-                .defaultVisibility(Self.hiddenByDefault.contains(column.name) ? .hidden : .automatic)
+                .defaultVisibility(column.defaultVisibility(wide: model.isWide))
             }
         }
         .alternatingRowBackgrounds(.disabled)
         // TableColumnForEach crashes when its column list shrinks. The list shrinks when you
         // switch from Pods to Deployments, and when the usage columns go away. A new identity for
         // each set of columns makes SwiftUI build a new table instead of removing columns.
-        .id(model.columns.map(\.id))
+        .id(table.columns.map(\.id))
         .focused($focused)
         .contextMenu(forSelectionType: ResourceTable.Row.ID.self) { ids in
             if let id = ids.first {
@@ -54,7 +55,7 @@ public struct ResourceTableView: View {
         .windowKeys(model)
         // The table that replaces the old one starts unfocused, so this focuses it if the old
         // table had focus.
-        .onChange(of: model.columns.map(\.id)) { _, _ in
+        .onChange(of: table.columns.map(\.id)) { _, _ in
             if focused { Task { await takeFocus() } }
         }
         .onChange(of: model.focusRequest) { _, request in
@@ -65,12 +66,6 @@ public struct ResourceTableView: View {
         }
         .task { await takeFocus() }
     }
-
-    /// Usage columns that start hidden, so the Pods table fits a window about 1,000 points wide.
-    /// Right-click a header to show them. `%CPU/L` and `%MEM/L` stay visible, because Kubernetes
-    /// throttles a pod at its CPU limit and kills it at its memory limit. Those columns turn orange
-    /// at 90%.
-    private static let hiddenByDefault: Set<String> = ["%CPU/R", "%MEM/R"]
 
     /// The header's sort, read from and written to the model. The model owns it, so a new table
     /// starts unsorted and a table restored by leaving a scope shows its earlier sort.
@@ -86,9 +81,15 @@ public struct ResourceTableView: View {
     private var columnLayout: Binding<TableColumnCustomization<ResourceTable.Row>> {
         let typeID = model.currentType?.id ?? ""
         let settings = model.app.settings
+        func saved() -> TableColumnCustomization<ResourceTable.Row> {
+            settings.columnLayouts[typeID].flatMap { try? JSONDecoder().decode(TableColumnCustomization.self, from: $0) } ?? .init()
+        }
         return Binding(
-            get: { settings.columnLayouts[typeID].flatMap { try? JSONDecoder().decode(TableColumnCustomization.self, from: $0) } ?? .init() },
-            set: { settings.columnLayouts[typeID] = try? JSONEncoder().encode($0) })
+            get: saved,
+            set: { new in
+                let layout = new.forgettingDefaults(since: saved(), columns: model.table.columns, wide: model.isWide)
+                settings.columnLayouts[typeID] = try? JSONEncoder().encode(layout)
+            })
     }
 
     /// Focuses the table once it can take focus. A table that is still appearing, or is under a
