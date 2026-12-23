@@ -49,7 +49,7 @@ struct Sidebar: View {
         return Label {
             Text(type.title).lineLimit(1).truncationMode(.tail)
         } icon: {
-            Image(systemName: Self.symbol(for: type))
+            Image(systemName: type.symbol)
         }
         .badge(Self.badge(count))
         .tag(Destination.resource(type))
@@ -66,24 +66,5 @@ struct Sidebar: View {
         guard let count, count.rows > 0 else { return nil }
         let text = Text(count.rows, format: .number)
         return count.needsAttention ? text.foregroundStyle(.orange) : text
-    }
-
-    private static func symbol(for type: ResourceType) -> String {
-        switch type.kind {
-        case "Pod": "cube"
-        case "Deployment", "ReplicaSet": "square.stack.3d.up"
-        case "StatefulSet": "square.stack.3d.down.right"
-        case "DaemonSet": "square.grid.3x3"
-        case "Job", "CronJob": "clock.arrow.2.circlepath"
-        case "Service": "point.3.connected.trianglepath.dotted"
-        case "Ingress": "arrow.down.right.and.arrow.up.left"
-        case "ConfigMap": "doc.text"
-        case "Secret": "key"
-        case "Node": "server.rack"
-        case "Namespace": "square.dashed"
-        case "Event": "bell"
-        case "PersistentVolume", "PersistentVolumeClaim": "externaldrive"
-        default: type.group.contains(".") && !type.group.hasSuffix(".k8s.io") ? "puzzlepiece.extension" : "shippingbox"
-        }
     }
 }

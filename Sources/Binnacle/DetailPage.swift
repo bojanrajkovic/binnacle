@@ -1,8 +1,6 @@
 import BinnacleUI
 import KubeKit
-import LogsUI
 import ResourcesUI
-import ShellUI
 import StateKit
 import SwiftUI
 
@@ -18,19 +16,8 @@ struct DetailPage: View {
                 VStack(spacing: 0) {
                     header(ref, row)
                     Divider()
-                    ZStack {
-                        // The shell stays in place under the other tabs, so it keeps running and
-                        // keeps its screen. It closes with the page.
-                        if model.shell.target != nil {
-                            ShellView(model: model.shell, isVisible: tab == .shell)
-                                .opacity(tab == .shell ? 1 : 0)
-                                .allowsHitTesting(tab == .shell)
-                        }
-                        if tab != .shell || model.detailProblem != nil {
-                            content(tab)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    DetailTabContent(model: model, tab: tab)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
                 ContentUnavailableView("Nothing selected", systemImage: "list.bullet.rectangle", description: Text("The filter hides the object."))
@@ -86,26 +73,5 @@ struct DetailPage: View {
             .fixedSize()
         }
         .padding(Theme.pagePadding)
-    }
-
-    @ViewBuilder
-    private func content(_ tab: DetailTab) -> some View {
-        if let problem = model.detailProblem {
-            ContentUnavailableView("Can't show this", systemImage: "exclamationmark.triangle", description: Text(problem))
-        } else {
-            switch tab {
-            case .describe:
-                if let description = model.description { DescribeView(description: description) } else { ProgressView() }
-            case .yaml:
-                if let yaml = model.yaml { CodeText(yaml) } else { ProgressView() }
-            case .events:
-                if let events = model.events { EventsView(events: events) } else { ProgressView() }
-            case .logs:
-                LogView(model: model.logs)
-            case .shell:
-                // ShellView sits under the tabs in the ZStack above.
-                EmptyView()
-            }
-        }
     }
 }

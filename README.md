@@ -51,8 +51,8 @@ The command palette accepts k9s-style commands: `pods`, `deploy kube-system`, `n
 
 ## Build
 
-Binnacle is a Swift package. It needs macOS 26 and the Xcode version in `.xcode-version`, but
-there is no Xcode project.
+Binnacle is a Swift package. It needs macOS 26 and the Xcode version in `.xcode-version`. The Mac
+app has no Xcode project.
 
 ```bash
 make run

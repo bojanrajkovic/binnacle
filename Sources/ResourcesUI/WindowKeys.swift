@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import StateKit
 import SwiftUI
@@ -46,3 +47,4 @@ extension View {
         }
     }
 }
+#endif

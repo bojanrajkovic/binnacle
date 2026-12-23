@@ -1,3 +1,4 @@
+#if os(macOS)
 import BinnacleUI
 import KubeKit
 import StateKit
@@ -179,8 +180,7 @@ public struct ResourceTableView: View {
         Divider()
         Button("Copy Name") {
             if let name = model.table.rows.first(where: { $0.id == id })?.name {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(name, forType: .string)
+                copyText(name)
             }
         }
     }
@@ -226,3 +226,4 @@ struct ColumnComparator: SortComparator, Hashable {
         .orderedSame
     }
 }
+#endif

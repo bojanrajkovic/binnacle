@@ -69,6 +69,10 @@ This file lists what works, what is built but unverified, what isn't built, and 
   for folders. Read-only contexts allow downloads and refuse uploads.
 - k9s keys on the table. Every action on an object is also in the menu bar and the row's context
   menu.
+- An iPhone and iPad app that shows the demo data. It lists the resource types, shows a card for
+  each object, and opens an object in the five detail tabs. The cards page has namespace, sort, and
+  filter controls. A narrow screen shows one page at a time, and a wide screen shows two. A shell
+  keeps running when an iPhone Duo folds or unfolds.
 - Demo data (`BINNACLE_DEMO=1`) and window snapshots (`BINNACLE_SNAPSHOT_DIR`).
 
 Reading has been run against a k3s v1.37 cluster with both credential kinds: tables, discovery of
@@ -99,5 +103,7 @@ ticket is stapled.
 ## Not built
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
-- YAML editing, Helm, iPadOS and iOS.
-  [PLAN.md](PLAN.md#later) lists them.
+- YAML editing and Helm.
+- On iPhone and iPad: connecting to a cluster, and deleting, restarting, and scaling objects.
+
+[PLAN.md](PLAN.md#later) lists the planned work.

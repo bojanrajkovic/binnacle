@@ -1,7 +1,8 @@
 # Working in this repository
 
-Binnacle is a macOS app for browsing and operating Kubernetes clusters. It is a Swift package:
-Swift 6 language mode, macOS 26 or newer, no Xcode project.
+Binnacle is a macOS, iPhone, and iPad app for browsing and operating Kubernetes clusters. It is a
+Swift package that uses Swift 6 language mode and needs macOS 26 or iOS 26. The Mac app has no Xcode
+project. `make ios` generates a project for the iPhone and iPad app, and git ignores that project.
 
 Read [PLAN.md](PLAN.md) and [PROGRESS.md](PROGRESS.md) first. Read
 [plans/architecture.md](plans/architecture.md) before changing code.
@@ -33,13 +34,17 @@ Read [PLAN.md](PLAN.md) and [PROGRESS.md](PROGRESS.md) first. Read
 * Each feature's views go in its own `*UI` target. A `*UI` target never imports another
   feature's `*UI` target. `BinnacleUI` is the exception: any `*UI` target may import it.
 
-* The `Binnacle` executable target is the only place features meet.
+* Only the two apps, the `Binnacle` executable target and `Mobile/App`, combine features. Both
+  compile the views in `Sources/Binnacle/Shared`.
 
 * Models are `@Observable @MainActor` classes. There is no `ObservableObject`.
 
 ## Build and test
 
 * `make check` compiles. `make test` runs the tests. Run both after every change.
+
+* `make ios` builds the iPhone and iPad app for the simulator. Run it after you change code that the
+  iPhone and iPad app uses.
 
 * `make build` assembles and signs `build/Binnacle.app`. `make run` builds the optimized app and
   opens it.

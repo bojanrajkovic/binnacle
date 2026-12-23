@@ -1,5 +1,8 @@
-# Tools for the kind test cluster (`make kind-up` and `make test-kind`). `mise install` installs them.
+# `mise install` installs these tools.
 [tools]
+# Writes the Xcode project for the iPhone and iPad app (`make ios`).
+xcodegen = "2.49.1"
+# Run the kind test cluster (`make kind-up` and `make test-kind`).
 kind = "0.33.0"
 kubectl = "1.38.0"
 kubelogin = "1.36.5"

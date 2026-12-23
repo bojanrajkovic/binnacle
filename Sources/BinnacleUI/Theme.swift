@@ -1,5 +1,10 @@
 import KubeKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Fonts, metrics, and colors every screen shares. Chrome uses the system's styles; only cluster
 /// data (table cells, logs, YAML) is monospaced.
@@ -46,6 +51,39 @@ extension Health {
         case .unknown: "Unknown"
         }
     }
+}
+
+extension ResourceType {
+    /// The SF Symbol that lists of resource types show beside this type.
+    public var symbol: String {
+        switch kind {
+        case "Pod": "cube"
+        case "Deployment", "ReplicaSet": "square.stack.3d.up"
+        case "StatefulSet": "square.stack.3d.down.right"
+        case "DaemonSet": "square.grid.3x3"
+        case "Job", "CronJob": "clock.arrow.2.circlepath"
+        case "Service": "point.3.connected.trianglepath.dotted"
+        case "Ingress": "arrow.down.right.and.arrow.up.left"
+        case "ConfigMap": "doc.text"
+        case "Secret": "key"
+        case "Node": "server.rack"
+        case "Namespace": "square.dashed"
+        case "Event": "bell"
+        case "PersistentVolume", "PersistentVolumeClaim": "externaldrive"
+        default: group.contains(".") && !group.hasSuffix(".k8s.io") ? "puzzlepiece.extension" : "shippingbox"
+        }
+    }
+}
+
+/// Replaces the clipboard's contents with text.
+@MainActor
+public func copyText(_ text: String) {
+    #if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+    #else
+    UIPasteboard.general.string = text
+    #endif
 }
 
 extension LogLevel {

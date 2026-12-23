@@ -8,9 +8,9 @@
 #   make install   # copy to /Applications/ and register with LaunchServices
 #   make help      # full target list
 #
-# Build is driven by `swift build` + ./build.sh — NO Xcode IDE, NO
-# xcodebuild, NO XcodeGen. Xcode is only a toolchain provider (swift /
-# codesign / notarytool / stapler). `make dist` produces a
+# `swift build` and ./build.sh build the Mac app without an Xcode project. Xcode
+# supplies only the toolchain (swift / codesign / notarytool / stapler). `make ios` builds
+# the iPhone and iPad app with XcodeGen and xcodebuild. `make dist` produces a
 # signed-and-stapled release zip once signing identities are configured.
 
 CONFIG       := debug
@@ -30,6 +30,8 @@ endif
 
 APP_NAME      := Binnacle
 ENTITLEMENTS  := Binnacle/Binnacle.entitlements
+IOS_PROJECT   := Mobile/BinnacleMobile.xcodeproj
+IOS_APP       := build/ios/Build/Products/Debug-iphonesimulator/Binnacle.app
 
 # ---------------------------------------------------------------------------
 # Release variables
@@ -64,7 +66,7 @@ NOTARY_KEYCHAIN_ARG := $(if $(NOTARY_KEYCHAIN),--keychain "$(NOTARY_KEYCHAIN)",)
 
 PROVISION_PROFILE ?=
 
-.PHONY: all deps build check check-ios test release run clean install uninstall register help \
+.PHONY: all deps build check ios ios-project test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
         checksum verify-release dist github-release print-version kind-up kind-down test-kind
 
@@ -74,7 +76,8 @@ help:
 	@echo "Build:"
 	@echo "  make / build      Build $(CONFIG) into ./$(APP)  (default)"
 	@echo "  check             Compile only (swift build) — no bundle/sign; CI/agent gate"
-	@echo "  check-ios         Compile the shared code for iOS"
+	@echo "  ios               Build the iPhone and iPad app for the simulator"
+	@echo "  ios-project       Write $(IOS_PROJECT), which you can open in Xcode"
 	@echo "  test              Run the SwiftPM test suite"
 	@echo "  release           Build release into ./$(APP)"
 	@echo "  run               Build and launch $(APP_NAME)"
@@ -138,6 +141,7 @@ deps:
 
 ICON_SCRIPT := scripts/make-icon.swift
 APP_ICON    := build/AppIcon.icns
+IOS_ICON    := Mobile/App/Assets.xcassets/AppIcon.appiconset/icon.png
 
 # App icon: regenerated when the script changes. The script renders the icon
 # at every macOS size and iconutil packages them.
@@ -147,7 +151,12 @@ $(APP_ICON): $(ICON_SCRIPT)
 	@iconutil -c icns build/AppIcon.iconset -o $(APP_ICON)
 	@echo "✓ $(APP_ICON)"
 
-icon: $(APP_ICON)
+# The $(APP_ICON) recipe also writes this file, so this recipe runs the script only when the file is
+# missing.
+$(IOS_ICON): $(APP_ICON)
+	@[ -f $@ ] || swift $(ICON_SCRIPT)
+
+icon: $(APP_ICON) $(IOS_ICON)
 
 build: deps $(APP_ICON)
 	SIGN_IDENTITY="$(DEV_IDENTITY)" PROVISION_PROFILE="$(PROVISION_PROFILE)" VERSION="$(VERSION)" ./build.sh $(CONFIG)
@@ -160,12 +169,20 @@ check: deps
 	swift build -c $(CONFIG)
 	@echo "✓ compiles ($(CONFIG))"
 
-# Compile the shared code for iOS. ShellUI depends on KubeKit, StateKit, and BinnacleUI, so
-# building it compiles all four. `--scratch-path` puts this build in ./build/ios, separate from
-# the Mac build.
-check-ios: deps
-	swift build -c $(CONFIG) --target ShellUI --scratch-path build/ios --triple arm64-apple-ios26.0 --sdk "$$(xcrun --sdk iphoneos --show-sdk-path)"
-	@echo "✓ shared code compiles for iOS ($(CONFIG))"
+# Write the Xcode project for the iPhone and iPad app from Mobile/project.yml. Xcode reads package
+# versions from inside the project, so this target copies in Package.resolved, which lists the
+# versions that the Mac app uses.
+ios-project: deps $(IOS_ICON)
+	VERSION="$(VERSION)" mise exec -- xcodegen generate --quiet --spec Mobile/project.yml
+	@mkdir -p $(IOS_PROJECT)/project.xcworkspace/xcshareddata/swiftpm
+	@cp Package.resolved $(IOS_PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+	@echo "✓ $(IOS_PROJECT)"
+
+# Compile the iPhone and iPad app for the simulator without signing it.
+ios: ios-project
+	xcodebuild build -quiet -project $(IOS_PROJECT) -scheme BinnacleMobile -destination 'generic/platform=iOS Simulator' \
+	  -derivedDataPath build/ios -disableAutomaticPackageResolution ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+	@echo "✓ $(IOS_APP)"
 
 # Run the test suite.
 test: deps
