@@ -109,6 +109,13 @@ func fixture(_ name: String) throws -> Data {
         table = try ResourceTable(json: try fixture("pods-table"))
     }
 
+    @Test func ignoresALeadingSlash() {
+        #expect(RowFilter(text: "/ledger") == RowFilter(text: "ledger"))
+        #expect(RowFilter(text: "/!ledger") == RowFilter(text: "!ledger"))
+        #expect(RowFilter(text: "/").pattern == nil)
+        #expect(RowFilter.labelSelector(in: "/-l app=ledger") == "app=ledger")
+    }
+
     @Test func parsesTheTypedText() {
         #expect(RowFilter(text: "").pattern == nil)
         #expect(RowFilter(text: "  relay ").pattern == .init(text: "relay", inverted: false))

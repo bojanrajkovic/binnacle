@@ -85,6 +85,7 @@ import Testing
 
     @Test func contextNamespaceAndForwards() {
         #expect(Command.parse("ctx staging", types: types) == .context("staging"))
+        #expect(Command.parse("ctx my cluster", types: types) == .context("my cluster"))
         #expect(Command.parse("ns payments", types: types) == .namespace(.named("payments")))
         #expect(Command.parse("ns -A", types: types) == .namespace(.all))
         #expect(Command.parse("pf", types: types) == .forwards)
@@ -124,6 +125,19 @@ import Testing
         #expect(names("owner WORKER") == ["checkout-worker"])
         #expect(names("owner statefulset/") == ["ledger"])
         #expect(names("owner nothing").isEmpty)
+    }
+
+    @Test func nsAndCtxListMatchingNamespacesAndContexts() {
+        func lines(_ text: String) -> [String] {
+            Command.completions(for: text, types: types, owners: [], namespaces: ["my-prod", "prod-eu", "prod"], contexts: ["Lab", "staging"])
+                .map { $0.line(replacing: text) }
+        }
+        #expect(lines("ns prod") == ["ns prod", "ns prod-eu", "ns my-prod"])
+        #expect(lines("ns ").first == "ns all")
+        #expect(Command.completions(for: "ns a", types: types, owners: [], namespaces: ["a"]) == [.namespace(.named("a"))])
+        #expect(lines("ctx") == ["ctx Lab", "ctx staging"])
+        #expect(lines("ctx la") == ["ctx Lab"])
+        #expect(!lines("ns").contains("ns prod"))
     }
 
     @Test func aTypeCompletionKeepsTheNamespaceAndAnOwnerCompletionNamesTheOwner() throws {

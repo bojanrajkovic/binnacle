@@ -23,7 +23,9 @@ public enum Command: Sendable, Equatable {
 
         switch head {
         case "ctx", "context", "contexts":
-            return argument.map(Command.context) ?? .unknown("Name a context: ctx <name>.")
+            // A context's name can contain spaces.
+            let name = words.dropFirst().joined(separator: " ")
+            return name.isEmpty ? .unknown("Name a context: ctx <name>.") : .context(name)
         case "pf", "portforward", "port-forward", "portforwards":
             return .forwards
         case "owner":
@@ -36,11 +38,19 @@ public enum Command: Sendable, Equatable {
         }
     }
 
-    /// Returns the completions to show while the user types. After `owner`, these are the owners
-    /// whose `Kind/name` contains the rest of the text, controller first. Otherwise they're the
-    /// types, best match first: exact names and short names, then names that start with the text,
-    /// then names that contain it.
-    public static func completions(for text: String, types: [ResourceType], owners: [OwnerReference]) -> [Completion] {
+    /// Returns the completions to show while the user types. The first word determines
+    /// which completions it returns:
+    ///
+    /// - `owner`: the owners whose `Kind/name` contains the rest of the text, controller first.
+    /// - `ns` and a space: the namespaces whose names contain the rest of the text.
+    /// - `ctx`: the contexts whose names contain the rest of the text.
+    /// - Anything else: the types that match the word.
+    ///
+    /// Types, namespaces, and contexts are sorted by how well they match. Exact names and short
+    /// names come first, then names that start with the text, then names that contain it.
+    public static func completions(
+        for text: String, types: [ResourceType], owners: [OwnerReference], namespaces: [String] = [], contexts: [String] = []
+    ) -> [Completion] {
         let words = text.split(separator: " ")
         let query = words.first.map { $0.lowercased() } ?? ""
         guard !query.isEmpty else { return [] }
@@ -50,6 +60,19 @@ public enum Command: Sendable, Equatable {
             let matches = owners.filter { name.isEmpty || $0.commandName.lowercased().contains(name) }
             return (matches.filter(\.controller) + matches.filter { !$0.controller }).map(Completion.owner)
         }
+
+        let argument = words.dropFirst().joined(separator: " ").lowercased()
+        func matches(_ names: [String]) -> [String] {
+            func rank(_ name: String) -> Int {
+                name.lowercased() == argument ? 0 : name.lowercased().hasPrefix(argument) ? 1 : 2
+            }
+            return names.filter { argument.isEmpty || $0.lowercased().contains(argument) }.sorted { (rank($0), $0) < (rank($1), $1) }
+        }
+        if ["ns", "namespace"].contains(query), text.contains(" ") {
+            let all = "all".hasPrefix(argument) && !namespaces.contains(argument) ? [Completion.namespace(.all)] : []
+            return all + matches(namespaces).map { .namespace(.named($0)) }
+        }
+        if ["ctx", "context", "contexts"].contains(query) { return matches(contexts).map(Completion.context) }
 
         func rank(_ type: ResourceType) -> Int? {
             let names = [type.resource, type.kind.lowercased()] + type.shortNames
@@ -70,11 +93,15 @@ public enum Command: Sendable, Equatable {
 public enum Completion: Sendable, Hashable, Identifiable {
     case type(ResourceType)
     case owner(OwnerReference)
+    case namespace(NamespaceChoice)
+    case context(String)
 
     public var id: String {
         switch self {
         case .type(let type): "type:\(type.id)"
         case .owner(let owner): "owner:\(owner.uid)"
+        case .namespace(let choice): "ns:\(choice.name ?? "")"
+        case .context(let name): "ctx:\(name)"
         }
     }
 
@@ -87,6 +114,10 @@ public enum Completion: Sendable, Hashable, Identifiable {
             return [type.id, rest].filter { !$0.isEmpty }.joined(separator: " ")
         case .owner(let owner):
             return "owner \(owner.commandName)"
+        case .namespace(let choice):
+            return "ns \(choice.name ?? "all")"
+        case .context(let name):
+            return "ctx \(name)"
         }
     }
 }

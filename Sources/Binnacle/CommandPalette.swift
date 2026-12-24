@@ -73,17 +73,7 @@ struct CommandPalette: View {
     }
 
     private func submit() {
-        var line = text
-        // Return runs the highlighted owner. For a type, Return replaces the first word with the
-        // highlighted completion, unless that word already names a type.
-        switch completions[safe: highlighted] {
-        case .owner(let owner):
-            line = Completion.owner(owner).line(replacing: text)
-        case .type(let type) where ResourceType.named(text.split(separator: " ").first.map(String.init) ?? "", in: model.types) == nil:
-            line = Completion.type(type).line(replacing: text)
-        default:
-            break
-        }
+        let line = model.commandLine(for: text, highlighted: highlighted)
         Task { await model.submitCommand(line) }
     }
 }
@@ -144,6 +134,14 @@ struct CompletionList: View {
                             if owner.controller {
                                 Text("controller").font(.caption).foregroundStyle(.secondary)
                             }
+                        case .namespace(let choice):
+                            Text(choice.title).font(Theme.data)
+                            Spacer()
+                            Text("namespace").font(.caption).foregroundStyle(.secondary)
+                        case .context(let name):
+                            Text(name).font(Theme.data)
+                            Spacer()
+                            Text("context").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.horizontal, 10)

@@ -6,6 +6,8 @@ import Foundation
 /// - `!checkout` keeps rows where no cell matches.
 /// - `-l app=checkout` becomes a label chip when you press Return. The window sends the chips to
 ///   the server as one label selector, and the typed pattern then filters what comes back.
+///
+/// The filter ignores a leading slash, because k9s users type `/` to start a filter.
 public struct RowFilter: Sendable, Equatable {
     public struct Pattern: Sendable, Equatable {
         public let text: String
@@ -27,7 +29,7 @@ public struct RowFilter: Sendable, Equatable {
     public init(text: String, labels: [String] = []) {
         labelSelector = labels.isEmpty ? nil : labels.joined(separator: ",")
 
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let trimmed = Self.trimmed(text)
         if trimmed.isEmpty || trimmed.hasPrefix("-l") {
             pattern = nil
         } else if trimmed.hasPrefix("!") {
@@ -41,10 +43,15 @@ public struct RowFilter: Sendable, Equatable {
     /// Returns the selector from `-l <selector>` text, or nil when the text doesn't start with
     /// `-l` or has nothing after it.
     public static func labelSelector(in text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let trimmed = trimmed(text)
         guard trimmed.hasPrefix("-l") else { return nil }
         let selector = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
         return selector.isEmpty ? nil : selector
+    }
+
+    private static func trimmed(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("/") ? String(trimmed.dropFirst()) : trimmed
     }
 
     /// Returns the rows the pattern keeps. A pattern that isn't a valid regular expression is

@@ -706,8 +706,12 @@ public final class WindowModel {
                 notice = nil
             }
         case .forwards:
+            #if os(macOS)
             await show(.forwards)
             notice = nil
+            #else
+            notice = "Port forwarding works only in the Mac app."
+            #endif
         case .owner(let name):
             let owners = selectedOwners
             // A bare `owner` jumps to the row's owner only when the row has exactly one.
@@ -726,7 +730,49 @@ public final class WindowModel {
     }
 
     public func completions(for text: String) -> [Completion] {
-        Array(Command.completions(for: text, types: types, owners: selectedOwners).prefix(8))
+        let contexts = app.contexts.map(\.name)
+        return Array(Command.completions(for: text, types: types, owners: selectedOwners, namespaces: namespaces, contexts: contexts).prefix(8))
+    }
+
+    /// Returns the line to run when the user presses Return while `text` is in the command field.
+    /// If the user moved to a completion with the arrow keys, the method returns that
+    /// completion's line. Otherwise, it returns the first completion's line in these cases:
+    ///
+    /// - The completion is an owner.
+    /// - The text is `ns` or `ctx` followed by all or part of a name.
+    /// - The first word doesn't name a type.
+    ///
+    /// In every other case, it returns `text`.
+    public func commandLine(for text: String, highlighted: Int = 0) -> String {
+        guard let completion = completions(for: text)[safe: highlighted] else { return text }
+        let words = text.split(separator: " ")
+        let completes = switch completion {
+        case _ where highlighted > 0: true
+        case .owner: true
+        case .namespace, .context: words.count > 1
+        case .type: ResourceType.named(words.first.map(String.init) ?? "", in: types) == nil
+        }
+        return completes ? completion.line(replacing: text) : text
+    }
+
+    /// The text in the iPhone and iPad app's search field. If the new text starts with a
+    /// colon, the setter stores the rest in `commandText`. Otherwise, it stores the text in `filterText`.
+    public var searchText: String {
+        get { commandText.map { ":\($0)" } ?? filterText }
+        set {
+            if newValue.hasPrefix(":") {
+                commandText = String(newValue.dropFirst())
+                filterText = ""
+            } else {
+                commandText = nil
+                filterText = newValue
+            }
+        }
+    }
+
+    /// Runs the command in the search field, or turns typed `-l` text into a chip.
+    public func submitSearch() async {
+        if let commandText { await submitCommand(commandLine(for: commandText)) } else { await commitFilter() }
     }
 
     // MARK: - Detail page

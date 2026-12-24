@@ -1,3 +1,4 @@
+import BinnacleUI
 import KubeKit
 import ResourcesUI
 import StateKit
@@ -11,6 +12,7 @@ struct CardsPage: View {
     var picked: () -> Void = {}
     /// Opens the list of contexts.
     var manageContexts: () -> Void = {}
+    @State private var isSearching = false
 
     var body: some View {
         content
@@ -20,17 +22,23 @@ struct CardsPage: View {
             .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
-                text: $model.filterText,
+                text: $model.searchText,
                 tokens: Binding(get: { model.labelChips }, set: { chips in Task { await model.setLabelChips(chips) } }),
-                prompt: "Filter"
+                isPresented: $isSearching,
+                prompt: "Filter, or : for commands"
             ) { chip in
                 Text(chip.selector)
             }
+            .searchSuggestions { commandSuggestions }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .onSubmit(of: .search) { Task { await model.commitFilter() } }
+            .onSubmit(of: .search) {
+                // Close the search field after a command, because the command changes which cards are
+                // shown. After a filter, leave it open so the filter text stays visible.
+                if model.commandText != nil { isSearching = false }
+                Task { await model.submitSearch() }
+            }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { namespaceMenu }
                 ToolbarItem(placement: .topBarTrailing) { sortMenu }
             }
     }
@@ -42,16 +50,62 @@ struct CardsPage: View {
         return "\(type.namespaced ? namespace.title : "Cluster") · \(count)"
     }
 
+    /// Shows the current namespace above the cards and opens the list of namespaces.
     private var namespaceMenu: some View {
-        Menu("Namespace", systemImage: "square.dashed") {
+        Menu {
             Picker("Namespace", selection: Binding(get: { model.namespace }, set: { choice in
                 Task { await model.setNamespace(choice) }
             })) {
                 Text("All namespaces").tag(NamespaceChoice.all)
                 ForEach(model.namespaces, id: \.self) { name in Text(name).tag(NamespaceChoice.named(name)) }
             }
+        } label: {
+            HStack(spacing: 6) {
+                Text("Namespace").foregroundStyle(.secondary)
+                Text(model.namespace.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                Spacer(minLength: 0)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, Theme.pagePadding * 2)
+            .padding(.vertical, 10)
+            .contentShape(.rect)
         }
-        .disabled(model.currentType?.namespaced != true)
+    }
+
+    @ViewBuilder
+    private var commandSuggestions: some View {
+        if let text = model.commandText {
+            if text.isEmpty {
+                suggestion(":pods", "Show a resource type") { model.commandText = "pods" }
+                suggestion(":ns", "Change the namespace") { model.commandText = "ns " }
+                suggestion(":ctx", "Change the context") { model.commandText = "ctx " }
+            }
+            ForEach(model.completions(for: text)) { completion in
+                let (name, detail) = label(completion)
+                suggestion(name, detail) {
+                    isSearching = false
+                    Task { await model.submitCommand(completion.line(replacing: text)) }
+                }
+            }
+        }
+    }
+
+    /// Builds a search suggestion as a single `Text`, because a wide screen shows only a suggestion's first view.
+    private func suggestion(_ name: String, _ detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text("\(Text(name).font(Theme.data))  \(Text(detail).font(.footnote).foregroundStyle(.secondary))")
+        }
+        .foregroundStyle(.primary)
+    }
+
+    private func label(_ completion: Completion) -> (name: String, detail: String) {
+        switch completion {
+        case .type(let type): (type.resource, (type.shortNames.prefix(1) + [type.group.isEmpty ? "core" : type.group]).joined(separator: " · "))
+        case .owner(let owner): (owner.name, owner.kind)
+        case .namespace(let choice): (choice.title, "namespace")
+        case .context(let name): (name, "context")
+        }
     }
 
     private var sortMenu: some View {
@@ -112,6 +166,9 @@ struct CardsPage: View {
                     if !model.scopes.isEmpty {
                         ScopeBar(model: model)
                         Divider()
+                    } else if type.namespaced {
+                        // Inside a scope, the menu is hidden because the list ignores the chosen namespace.
+                        namespaceMenu
                     }
                     cards(type).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
