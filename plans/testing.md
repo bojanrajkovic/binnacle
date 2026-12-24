@@ -17,7 +17,7 @@ The suite calls `LiveCluster` through `ClusterClient`, as the app does:
 | `WorkloadTests` | `kind-binnacle-test` | scale, restart, and pod delete each fire `changes()`; exec, port-forward, and logs reach the container |
 | `FileTransferTests` | `kind-binnacle-test` | files and folders are identical after a copy in either direction, a cancelled upload leaves the old file, an upload to a read-only folder fails, and Binnacle recognizes GNU tar's messages about changing files |
 | `PluginCredentialTests` | `oidc-*`, `cert-admin` | each plugin user can list namespaces, the viewer can't delete, and requests keep working after the first credential expires |
-| `SignInTests` | `oidc-service` | Binnacle signs in to Dex without kubelogin, keeps working after the first token expires, and reports a wrong secret or an untrusted certificate |
+| `SignInTests` | `oidc-service`, `oidc-admin` | Binnacle signs in to Dex without kubelogin, both through the sign-in form and with client credentials. It keeps working after the first token expires, asks for a new sign-in after Dex rejects a refresh token, and reports a wrong secret or an untrusted certificate |
 
 `WorkloadTests`, `FileTransferTests`, and the viewer test change only objects that they create. Each
 test creates a namespace called `binnacle-kt-<random>` with a one-replica Deployment called `web`,
@@ -77,9 +77,16 @@ grant doesn't include an `email` claim, so its username is `oidc:<client ID>`.
 
 For the two users, kubelogin uses the password grant, so no browser opens. Both passwords are
 `binnacle`. `oidc-service` uses the client credentials grant. Dex
-issues ID tokens that expire after two minutes, so a test can watch a token expire. Dex keeps its
-signing keys in memory. After the Dex pod restarts, the API server rejects tokens that the old pod
-signed, so `up.sh` deletes kubelogin's token cache in `build/kind/cache` on every run.
+issues ID tokens that expire after two minutes, so a test can watch a token expire. Dex
+stores its signing keys, sign-ins, and refresh tokens as Kubernetes objects in the `dex` namespace.
+To make the app ask for a new sign-in, delete the refresh tokens and wait two minutes:
+
+```sh
+KUBECONFIG=build/kind/kubeconfig kubectl --context cert-admin -n dex delete refreshtokens.dex.coreos.com --all
+```
+
+A new cluster has new signing keys, so `up.sh` deletes kubelogin's token cache in
+`build/kind/cache` on every run.
 
 Use `cert-admin` to test exec plugins that print a client certificate instead of a token, as `tsh`
 does. `up.sh` copies the cluster's CA out of the kind node into `build/kind/cluster-ca`. Each time

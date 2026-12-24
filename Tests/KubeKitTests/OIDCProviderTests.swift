@@ -25,14 +25,14 @@ import Testing
 
     @Test func theIDTokenIsUsedUntilItExpires() throws {
         let response = try response(["id_token": idToken as NSString, "access_token": "access" as NSString, "expires_in": 60 as NSNumber])
-        #expect(try OIDCProvider.credential(from: response, usesAccessToken: false) == Credential(secret: .token(idToken), expiry: expiry))
+        #expect(try OIDCProvider.signIn(from: response, usesAccessToken: false) == SignIn(token: idToken, expiry: expiry, refreshToken: nil))
     }
 
     @Test func theAccessTokenIsUsedWhenTheFlagIsSet() throws {
         let response = try response(["id_token": idToken as NSString, "access_token": "access" as NSString, "expires_in": 60 as NSNumber])
-        let credential = try OIDCProvider.credential(from: response, usesAccessToken: true)
-        #expect(credential.secret == .token("access"))
-        let left = try #require(credential.expiry).timeIntervalSinceNow
+        let signIn = try OIDCProvider.signIn(from: response, usesAccessToken: true)
+        #expect(signIn.token == "access")
+        let left = try #require(signIn.expiry).timeIntervalSinceNow
         #expect((50...60).contains(left))
     }
 
@@ -54,6 +54,6 @@ import Testing
 
     @Test func aMissingIDTokenIsAnError() throws {
         let response = try response(["access_token": "access" as NSString])
-        #expect(throws: OIDCError.missingToken("ID token")) { try OIDCProvider.credential(from: response, usesAccessToken: false) }
+        #expect(throws: OIDCError.missingToken("ID token")) { try OIDCProvider.signIn(from: response, usesAccessToken: false) }
     }
 }

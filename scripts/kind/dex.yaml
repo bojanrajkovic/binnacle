@@ -14,8 +14,12 @@ metadata:
 data:
   config.yaml: |
     issuer: https://localhost:32000/dex
+    # Dex 2.46 looks up the user while it updates a refresh token. With memory or SQLite storage, that
+    # lookup waits for the update to finish, so the first refresh hangs Dex.
     storage:
-      type: memory
+      type: kubernetes
+      config:
+        inCluster: true
     web:
       https: 0.0.0.0:32000
       tlsCert: /etc/dex/tls/tls.crt
@@ -50,6 +54,38 @@ data:
         userID: 5f1d8a3e-0000-4000-8000-000000000002
         hash: "$2y$10$MUYnC2UOYRMXxU90C9lUHesXI1..tJLYvtebCssQHtALeXMTCR5Ci"
 ---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dex
+  namespace: dex
+---
+# Dex creates its own resource types and stores its data in them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dex
+rules:
+  - apiGroups: [dex.coreos.com]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dex
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dex
+subjects:
+  - kind: ServiceAccount
+    name: dex
+    namespace: dex
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -69,6 +105,7 @@ spec:
       labels:
         app: dex
     spec:
+      serviceAccountName: dex
       hostNetwork: true
       nodeSelector:
         node-role.kubernetes.io/control-plane: ""
@@ -79,6 +116,12 @@ spec:
         - name: dex
           image: ghcr.io/dexidp/dex:v2.46.1
           args: [dex, serve, /etc/dex/config/config.yaml]
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /dex/healthz
+              port: 32000
+            periodSeconds: 1
           volumeMounts:
             - name: config
               mountPath: /etc/dex/config

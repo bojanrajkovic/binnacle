@@ -80,10 +80,10 @@ public struct Kubeconfig: Sendable {
     /// Returns the ``Credentials`` for a user with an exec plugin, or nil for a user without a plugin.
     /// On a Mac, ``Credentials`` runs the plugin. An iPhone or iPad can't run plugins, so if the
     /// plugin is kubelogin, ``Credentials`` signs in to the OIDC provider directly.
-    func credentials(context: String) throws -> Credentials? {
+    func credentials(context: String, signIns: SignInStore) throws -> Credentials? {
         guard let plugin = plugin(context: context) else { return nil }
         #if !os(macOS)
-        if let settings = try OIDCSettings(arguments: plugin.arguments) { return Credentials(provider: OIDCProvider(settings: settings)) }
+        if let settings = try oidcSettings(context: context) { return Credentials(provider: OIDCProvider(settings: settings), signIns: signIns) }
         #endif
         return Credentials(plugin: plugin)
     }

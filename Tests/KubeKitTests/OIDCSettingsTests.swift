@@ -15,6 +15,7 @@ import Testing
     @Test func readsTheProviderAndClient() throws {
         let settings = try #require(try settings(Self.required))
         #expect(settings.issuer.absoluteString == "https://id.example/dex")
+        #expect(settings.grant == .clientCredentials)
         #expect(settings.clientID == "lab")
         #expect(settings.clientSecret == "invented")
         #expect(settings.scopes == ["openid"])
@@ -31,6 +32,21 @@ import Testing
         #expect(settings.clientID == "lab")
         #expect(settings.clientSecret == nil)
         #expect(settings.usesAccessToken)
+    }
+
+    @Test(arguments: [
+        ([], ["http://localhost:8000", "http://localhost:18000"]),
+        (["--listen-address=127.0.0.1:9000,0.0.0.0:9001"], ["http://localhost:9000", "http://localhost:9001"]),
+        (["--oidc-redirect-url=http://127.0.0.1:9000/callback", "--listen-address=127.0.0.1:8000"], ["http://127.0.0.1:9000/callback"]),
+    ])
+    func aBrowserSignInRedirectsToThisDevice(extra: [String], redirects: [String]) throws {
+        let settings = try #require(try settings(Self.required + ["--grant-type=auto"] + extra))
+        #expect(settings.grant == .browser(redirects: redirects.compactMap(URL.init(string:)), usesPKCE: true))
+    }
+
+    @Test func kubeloginsFlagTurnsPKCEOff() throws {
+        let settings = try #require(try settings(Self.required + ["--grant-type=authcode", "--oidc-pkce-method=no"]))
+        guard case .browser(_, usesPKCE: false) = settings.grant else { Issue.record("got \(settings.grant)"); return }
     }
 
     @Test func aBooleanFlagCanBeTurnedOff() throws {
@@ -73,7 +89,11 @@ import Testing
         (["--grant-type=password"], ImportProblem.grant("password")),
         (["--grant-type=device-code"], .grant("device-code")),
         (["--grant-type=auto", "--username=alice"], .grant("password")),
-        (["--grant-type=auto"], .grant("authcode")),
+        (["--grant-type=authcode-keyboard"], .grant("authcode-keyboard")),
+        (["--grant-type=authcode", "--oidc-redirect-url=https://login.example/callback"], .invalidSettings),
+        (["--grant-type=authcode", "--listen-address=127.0.0.1"], .invalidSettings),
+        (["--grant-type=authcode", "--listen-address=127.0.0.1:0"], .invalidSettings),
+        (["--grant-type=authcode", "--oidc-redirect-url=http://localhost:99999"], .invalidSettings),
         (["--certificate-authority=/certs/ca.pem"], .file("/certs/ca.pem")),
         (["--oidc-client-id="], .invalidSettings),
         (["--oidc-issuer-url=not a url"], .invalidSettings),

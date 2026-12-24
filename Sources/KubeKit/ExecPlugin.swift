@@ -116,22 +116,25 @@ final class RunningProcess: @unchecked Sendable {
 /// no credential is cached or the cached one expires within 30 seconds. Callers that ask during a
 /// fetch wait for its result.
 public actor Credentials {
-    private let fetch: @Sendable () async throws -> Credential
+    private let fetch: @Sendable (_ rejected: Credential.Secret?) async throws -> Credential
+    private var rejected: Credential.Secret?
     private var cached: Credential?
     private var running: Task<Credential, Error>?
 
-    init(fetch: @escaping @Sendable () async throws -> Credential) {
+    /// Calls `fetch` with the last credential that the API server rejected, so `fetch` can avoid
+    /// returning that credential again.
+    init(fetch: @escaping @Sendable (_ rejected: Credential.Secret?) async throws -> Credential) {
         self.fetch = fetch
     }
 
     public init(plugin: ExecPlugin, path: @escaping @Sendable () async -> String = { await LoginPath.current }) {
-        self.init { try await plugin.run(path: await path(), base: ProcessInfo.processInfo.environment) }
+        self.init { _ in try await plugin.run(path: await path(), base: ProcessInfo.processInfo.environment) }
     }
 
     public func current(now: Date = .now) async throws -> Credential {
         if let cached, !cached.needsRefresh(now: now) { return cached }
         if let running { return try await running.value }
-        let task = Task { [fetch] in try await fetch() }
+        let task = Task { [fetch, rejected] in try await fetch(rejected) }
         running = task
         defer { running = nil }
         let credential = try await task.value
@@ -142,7 +145,9 @@ public actor Credentials {
     /// Clears the cached credential if it matches `secret`, so the next call to `current(now:)`
     /// fetches a new one. If another request already replaced the cached credential, `reject` keeps the new one.
     public func reject(_ secret: Credential.Secret) {
-        if cached?.secret == secret { cached = nil }
+        guard cached?.secret == secret else { return }
+        cached = nil
+        rejected = secret
     }
 }
 

@@ -8,6 +8,15 @@ import Security
 ///
 /// `SecCertificate` isn't marked `Sendable`, but it's immutable, so threads can share it.
 struct OIDCSettings: @unchecked Sendable {
+    enum Grant: Equatable {
+        /// The client signs in with its own secret.
+        case clientCredentials
+        /// The user signs in on the provider's page, which then redirects to the first of these URLs
+        /// that Binnacle can listen on.
+        case browser(redirects: [URL], usesPKCE: Bool)
+    }
+
+    let grant: Grant
     let issuer: URL
     let clientID: String
     let clientSecret: String?
@@ -28,11 +37,15 @@ struct OIDCSettings: @unchecked Sendable {
     init?(arguments: [String]) throws(ImportProblem) {
         guard let flags = KubeloginFlags(arguments) else { return nil }
         let username = flags["username"] ?? ""
-        let grant = switch flags["grant-type"] ?? "auto" {
-        case "auto": username.isEmpty ? "authcode" : "password"
-        case let name: name
+        switch flags["grant-type"] ?? "auto" {
+        case "client-credentials":
+            grant = .clientCredentials
+        case "auto" where username.isEmpty, "authcode":
+            guard let redirects = Self.redirects(flags) else { throw ImportProblem.invalidSettings }
+            grant = .browser(redirects: redirects, usesPKCE: flags["oidc-pkce-method"] != "no" || flags.isOn("oidc-use-pkce"))
+        case let name:
+            throw ImportProblem.grant(name == "auto" ? "password" : name)
         }
-        guard grant == "client-credentials" else { throw ImportProblem.grant(grant) }
         guard let issuer = flags["oidc-issuer-url"].flatMap({ URL(string: $0, encodingInvalidCharacters: false) }), issuer.host() != nil,
             let clientID = flags["oidc-client-id"], !clientID.isEmpty
         else { throw ImportProblem.invalidSettings }
@@ -53,6 +66,22 @@ struct OIDCSettings: @unchecked Sendable {
         guard !decoded.contains(where: { $0 == nil }) else { throw ImportProblem.invalidSettings }
         certificateAuthorities = decoded.isEmpty ? nil : decoded.compactMap(\.self).flatMap(\.self)
         skipsVerification = flags.isOn("insecure-skip-tls-verify")
+    }
+
+    /// Returns the URLs that the provider can redirect to, in the order to try them. Returns nil when a
+    /// port is invalid or the redirect URL isn't an `http` URL on this device, because Binnacle
+    /// couldn't receive the redirect.
+    private static func redirects(_ flags: KubeloginFlags) -> [URL]? {
+        if let text = flags["oidc-redirect-url"], !text.isEmpty {
+            guard let url = URL(string: text), url.scheme == "http", ["localhost", "127.0.0.1"].contains(url.host()),
+                (1...65535).contains(url.port ?? 80)
+            else { return nil }
+            return [url]
+        }
+        let addresses = flags.all("listen-address").flatMap { $0.split(separator: ",").map(String.init) }
+        let ports = addresses.compactMap { $0.split(separator: ":").last.flatMap { UInt16($0) } }
+        guard ports.count == addresses.count, !ports.contains(0) else { return nil }
+        return (ports.isEmpty ? [8000, 18000] : ports).compactMap { URL(string: "http://localhost:\($0)") }
     }
 
     /// Returns the arguments with the contents of each certificate file in place of its path. If `read`

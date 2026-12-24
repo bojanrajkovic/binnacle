@@ -207,11 +207,11 @@ from there. It
 recognizes kubelogin by the arguments `get-token` and `--oidc-issuer-url`, because Azure has a
 different plugin with the same name.
 
-`OIDCProvider` supports the client credentials grant, in which the client signs in with its own
-secret instead of through a sign-in page. The provider doesn't issue a refresh token for this grant,
-so Binnacle sends the same request again when the token expires. Like kubelogin, Binnacle sends the
-API server the ID token, or the access token when
-the arguments include `--oidc-use-access-token`.
+`OIDCProvider` supports two grants. With the client credentials grant, the client signs in with its
+own secret instead of through a sign-in page. The provider doesn't issue a refresh token for this
+grant, so Binnacle sends the same request again when the token expires. With the browser grant, the
+user signs in on the provider's page. Like kubelogin, Binnacle sends the API server the ID token, or
+the access token when the arguments include `--oidc-use-access-token`.
 
 [AppAuth](https://github.com/openid/AppAuth-iOS) reads the provider's discovery document, sends the
 token request, and checks the ID token's issuer, audience, and expiry. `OIDCProvider` also compares
@@ -219,9 +219,57 @@ the discovery document's issuer with the configured issuer, because AppAuth skip
 every request through one URLSession, so `ProviderSession` looks up each provider's certificate
 authorities by the server's address.
 
-`Credentials` caches these tokens the same way it caches a plugin's credentials.
-`Kubeconfig.credentials(context:)` chooses whether to run the plugin or use `OIDCProvider`. On the
-Mac, it always runs the plugin.
+#### The browser grant
+
+Providers allow kubelogin's clients to redirect only to `http://localhost`, and iOS can't close the
+sign-in page when it reaches that address. `RedirectListener` is a small web server that runs in the
+app. It receives the provider's redirect and responds with a second redirect, to a
+`binnacle-sign-in` URL. iOS then closes the page and passes the URL to Binnacle.
+
+`RedirectListener` starts listening again each time Binnacle returns to the foreground, because iOS
+closes a suspended app's sockets.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant App as Binnacle
+    participant Page as Sign-in page
+    participant Listener as RedirectListener
+    participant Provider as OIDC provider
+    User->>App: Sign In…
+    App->>Listener: listen on localhost:8000, or 18000
+    App->>Page: open the provider's URL
+    User->>Provider: sign in
+    Provider-->>Page: redirect to localhost with a code
+    Page->>Listener: GET /?code=…&state=…
+    Listener-->>Page: redirect to binnacle-sign-in://done?code=…
+    Page-->>App: close, and return the URL
+    App->>Provider: exchange the code for tokens
+    App->>App: save the tokens in the Keychain, and connect
+```
+
+Binnacle checks that the returned `state` matches the request, and AppAuth checks the ID token's
+nonce. The code exchange uses PKCE, so another app that intercepts the code can't exchange it for
+tokens. The kubeconfig can turn PKCE off. iOS loads the sign-in page, so the page trusts only the
+certificate authorities that the device trusts. It ignores the ones in the kubeconfig.
+
+Binnacle asks for the `offline_access` scope when the provider supports it, because many providers
+return a refresh token only for that scope. `SignInStore` saves the tokens in this device's Keychain
+and never syncs them. Providers such as Dex replace a refresh token each time it's used, so two
+devices with the same refresh token would sign each other out. Contexts with the same provider,
+client, and scopes share a sign-in. `SignInQueue` runs one refresh at a time for each sign-in,
+because many providers accept a refresh token only once. `AppModel` removes a sign-in when no
+context uses it.
+
+`SignIn.nextStep` decides whether to use the saved token, refresh it, or ask the user to sign in. When
+the user has to sign in, `Credentials` throws `SignInRequired`, and `WindowModel` changes its
+connection to `needsSignIn`. The page opens only after the user taps **Sign In…**.
+
+#### Choosing the credentials
+
+`Credentials` caches the tokens from `OIDCProvider` the same way it caches a plugin's credentials.
+`Kubeconfig.credentials(context:signIns:)` chooses whether to run the plugin or use `OIDCProvider`.
+On the Mac, it always runs the plugin.
 
 `DemoCluster` serves invented data for one namespace, `payments`. Docs, screenshots, and the
 model tests use it. `BINNACLE_DEMO=1` runs the whole app on it.

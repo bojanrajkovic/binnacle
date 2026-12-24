@@ -1,4 +1,5 @@
 import BinnacleUI
+import ContextsUI
 import KubeKit
 import ResourcesUI
 import StateKit
@@ -150,6 +151,8 @@ struct CardsPage: View {
             Color.clear
         case .connecting:
             ProgressView("Connecting to \(model.context?.name ?? "")…")
+        case .needsSignIn(let reason):
+            SignInView(model: model, reason: reason)
         case .failed(let problem):
             ContentUnavailableView {
                 Label("Can't connect to \(model.context?.name ?? "the cluster")", systemImage: "bolt.horizontal.circle")
