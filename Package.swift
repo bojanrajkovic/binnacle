@@ -18,7 +18,7 @@ let package = Package(
     ],
     dependencies: [
         // Parses kubeconfigs, which are YAML.
-        .package(url: "https://github.com/jpsim/Yams.git", from: "5.4.0"),
+        .package(url: "https://github.com/jpsim/Yams.git", from: "6.4.1"),
         // Requests tokens from OIDC providers and checks the ID tokens. Only the iPhone and iPad app signs
         // in this way, because the Mac app runs kubelogin.
         .package(url: "https://github.com/openid/AppAuth-iOS.git", from: "3.1.0"),
