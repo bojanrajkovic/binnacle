@@ -8,6 +8,8 @@ struct TypeList: View {
     let model: WindowModel
     /// Runs when the user picks a type. The parent view uses it to show that type's cards.
     let picked: () -> Void
+    /// Opens the list of contexts.
+    let manageContexts: () -> Void
 
     var body: some View {
         List {
@@ -27,6 +29,8 @@ struct TypeList: View {
             })) {
                 ForEach(model.app.contexts) { context in Text(context.name).tag(ContextInfo?.some(context)) }
             }
+            Divider()
+            Button("Manage Contexts…", systemImage: "key.horizontal", action: manageContexts)
         }
     }
 

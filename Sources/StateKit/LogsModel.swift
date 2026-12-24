@@ -79,6 +79,12 @@ public final class LogsModel {
         isStreaming = false
     }
 
+    /// Reads the logs again after the app was in the background, where iOS closes its connections. A
+    /// log that isn't being followed was read in full, so it stays as it is.
+    public func resume() {
+        if follow, target != nil { restart() }
+    }
+
     /// Stops reading and clears `target`, so the next `open` starts a new stream, even for the
     /// same object.
     public func close() {

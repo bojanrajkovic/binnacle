@@ -27,8 +27,13 @@ import Testing
     }
 
     @Test func columnsWithNoValuesAreLeftOut() {
-        let services = table(["Name", "External-IP", "Ports"], [["a", "", "80/TCP"], ["b", "", "443/TCP"]])
-        #expect(CardLayout(services, limit: 4).fields.map(\.name) == ["Ports"])
+        let services = table(
+            ["Name", "Selector", "External-IP", "Ports", "Zone"],
+            [["a", "", "<none>", "80/TCP", "<none>"], ["b", "", "<none>", "443/TCP", "b1"]])
+        let fields = CardLayout(services, limit: 4).fields
+        #expect(fields.map(\.name) == ["Ports", "Zone"])
+        // One row does show `<none>`, so the field needs room for it.
+        #expect(fields.last?.longest == "<none>")
     }
 
     /// An Events table has no Name column, and its first column is Last Seen.

@@ -1,3 +1,4 @@
+import ContextsUI
 import KubeKit
 import StateKit
 import SwiftUI
@@ -10,10 +11,17 @@ import SwiftUI
 /// between the columns to the fold when an iPhone Duo is half open.
 struct MainView: View {
     @Bindable var model: WindowModel
+    /// Where the app keeps its contexts. Nil while it shows the demo data.
+    let store: ContextStore?
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.scenePhase) private var phase
+    @State private var wasInBackground = false
     @State private var column = NavigationSplitViewColumn.detail
     @State private var columns = NavigationSplitViewVisibility.automatic
     @State private var isPortrait = false
+    @State private var showsContexts = false
+    /// A kubeconfig that another app opened in Binnacle.
+    @State private var openedFile: URL?
 
     var body: some View {
         // The app uses the same split view at every width, so an open shell keeps running when the
@@ -25,11 +33,13 @@ struct MainView: View {
                 TypeList(model: model) {
                     column = .detail
                     closeDrawer()
+                } manageContexts: {
+                    showsContexts = true
                 }
             }
         } detail: {
             NavigationStack {
-                CardsPage(model: model, isWide: width == .regular)
+                CardsPage(model: model, isWide: width == .regular, manageContexts: { showsContexts = true })
                     .navigationDestination(isPresented: Binding(
                         get: { model.detail != nil },
                         set: { if !$0, model.detail != nil { model.perform(.back) } })
@@ -39,6 +49,30 @@ struct MainView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .confirmsChanges(model)
+        .sheet(item: $model.sheet) { sheet in
+            if case .scale(let ref, let current) = sheet {
+                ScaleSheet(target: ref, current: current) { replicas in model.request(.scale(ref, replicas: replicas)) }
+            }
+        }
+        .sheet(isPresented: $showsContexts) {
+            ContextsView(app: model.app, store: store, openedFile: $openedFile) { await model.contextsChanged($0) }
+        }
+        .onChange(of: phase) {
+            if phase == .background { wasInBackground = true }
+            // The phase also becomes active when the user closes Control Center. The app keeps running
+            // while Control Center is open, so it doesn't need to resume.
+            if phase == .active, wasInBackground {
+                wasInBackground = false
+                Task { await model.resume() }
+            }
+        }
+        .onOpenURL { url in
+            guard store != nil else { return }
+            openedFile = url
+            showsContexts = true
+        }
+        .overlay(alignment: .bottom) { NoticeBanner(model: model) }
         // The keyboard shrinks `screen.size` and grows the bottom inset. Adding the insets keeps an
         // open keyboard from looking like a rotation to landscape.
         .onGeometryChange(for: Bool.self) { screen in

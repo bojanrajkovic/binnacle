@@ -69,10 +69,18 @@ This file lists what works, what is built but unverified, what isn't built, and 
   for folders. Read-only contexts allow downloads and refuse uploads.
 - k9s keys on the table. Every action on an object is also in the menu bar and the row's context
   menu.
-- An iPhone and iPad app that shows the demo data. It lists the resource types, shows a card for
-  each object, and opens an object in the five detail tabs. The cards page has namespace, sort, and
-  filter controls. A narrow screen shows one page at a time, and a wide screen shows two. A shell
-  keeps running when an iPhone Duo folds or unfolds.
+- An iPhone and iPad app. It lists the resource types, shows a card for each object, and opens an
+  object in the five detail tabs. The cards page has namespace, sort, and filter controls. A narrow
+  screen shows one page at a time, and a wide screen shows two. A shell keeps running when an iPhone
+  Duo folds or unfolds.
+- On iPhone and iPad, contexts come from a kubeconfig that you import from Files, or open in Binnacle
+  from another app. The import lists the contexts that the device can't use, with the reason, and
+  asks before it replaces a context. On the Contexts screen, you can mark a
+  context read-only or remove it.
+- Delete, restart, and scale on iPhone and iPad, from a card's context menu or the object page's
+  menu, with the Mac's confirmations.
+- After the iPhone or iPad app returns from the background, it reloads the table and reads followed
+  logs again. A shell that lost its connection keeps its last screen and shows Reconnect.
 - Demo data (`BINNACLE_DEMO=1`) and window snapshots (`BINNACLE_SNAPSHOT_DIR`).
 
 Reading has been run against a k3s v1.37 cluster with both credential kinds: tables, discovery of
@@ -91,6 +99,11 @@ The tests started a service forward and a pod forward, watched the traffic count
 replaced a service's pods during a forward, and stopped a forward to check that the local port
 closed.
 
+The iPhone app has been run in the iPhone Duo simulator against that cluster: importing, replacing,
+and removing a context, connecting again after a relaunch, opening a shell, and reading a pod's logs
+before and after the app went to the background. The simulator doesn't suspend apps as a device does, so a connection
+that iOS closes in the background is untested.
+
 The Transfer Files sheet has been tested by hand against that cluster: typing a path, Tab and the
 arrow keys, downloading a file, Show in Finder, replacing a file on the Mac, uploading a file and a
 folder, both Replace prompts for uploads, cancelling an upload, a read-only context, and switching
@@ -104,6 +117,7 @@ ticket is stapled.
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
 - YAML editing and Helm.
-- On iPhone and iPad: connecting to a cluster, and deleting, restarting, and scaling objects.
+- On iPhone and iPad: contexts from the Mac app, contexts that use a credential plugin,
+  port-forwards, and Transfer Files.
 
 [PLAN.md](PLAN.md#later) lists the planned work.

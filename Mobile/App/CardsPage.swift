@@ -9,6 +9,8 @@ struct CardsPage: View {
     let isWide: Bool
     /// Runs when the user opens a card or goes to another type's cards.
     var picked: () -> Void = {}
+    /// Opens the list of contexts.
+    var manageContexts: () -> Void = {}
 
     var body: some View {
         content
@@ -49,7 +51,7 @@ struct CardsPage: View {
                 ForEach(model.namespaces, id: \.self) { name in Text(name).tag(NamespaceChoice.named(name)) }
             }
         }
-        .disabled(model.currentType?.namespaced == false)
+        .disabled(model.currentType?.namespaced != true)
     }
 
     private var sortMenu: some View {
@@ -67,13 +69,31 @@ struct CardsPage: View {
                 }
             }
         }
+        .disabled(model.currentType == nil)
     }
 
     @ViewBuilder
     private var content: some View {
         switch model.connection {
+        case .idle where model.app.kubeconfigProblem != nil:
+            ContentUnavailableView {
+                Label("Can't read the contexts", systemImage: "key.slash")
+            } description: {
+                Text(model.app.kubeconfigProblem ?? "")
+            } actions: {
+                Button("Try Again") { Task { await model.contextsChanged([]) } }
+            }
+        case .idle where model.app.contexts.isEmpty:
+            ContentUnavailableView {
+                Label("No contexts", systemImage: "helm")
+            } description: {
+                Text("Import a kubeconfig from Files, or open one in Binnacle from another app.")
+            } actions: {
+                Button("Import Kubeconfig…", action: manageContexts)
+            }
         case .idle:
-            ContentUnavailableView("Choose a context", systemImage: "helm")
+            // The app is about to connect.
+            Color.clear
         case .connecting:
             ProgressView("Connecting to \(model.context?.name ?? "")…")
         case .failed(let problem):

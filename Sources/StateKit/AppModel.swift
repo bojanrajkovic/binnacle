@@ -6,8 +6,11 @@ import Observation
 public enum ContextSource {
     /// `AppModel` uses the invented contexts and clusters from `DemoCluster`.
     case demo
-    /// A closure that loads a kubeconfig. `AppModel` calls it at launch and on every reload.
-    case kubeconfig(@MainActor () throws -> Kubeconfig)
+    /// A closure that loads one or more kubeconfigs. `AppModel` calls it at launch and on every
+    /// reload. It keeps the kubeconfigs separate, so two of them can use the same user or cluster
+    /// name. If several kubeconfigs define the same context name, `AppModel`
+    /// uses the first.
+    case kubeconfigs(@MainActor () throws -> [Kubeconfig])
 }
 
 /// State every window shares: the kubeconfig's contexts, the preferences, and the port-forwards.
@@ -20,7 +23,7 @@ public final class AppModel {
     public let settings: Settings
     public let forwards = ForwardStore()
 
-    private var kubeconfig: Kubeconfig?
+    private var kubeconfigs: [Kubeconfig] = []
     /// One client per context, shared by every window on it and by its port-forwards. A client
     /// stays open until the app quits, so closing a window can't cut a forward off.
     private var clusters: [String: any ClusterClient] = [:]
@@ -33,19 +36,22 @@ public final class AppModel {
     }
 
     public func reloadKubeconfig() {
-        guard case .kubeconfig(let load) = source else {
+        guard case .kubeconfigs(let load) = source else {
             contexts = DemoCluster.contexts
             currentContext = contexts.first?.name
             return
         }
         do {
-            let loaded = try load()
-            kubeconfig = loaded
-            contexts = loaded.contexts
-            currentContext = loaded.current
-            kubeconfigProblem = contexts.isEmpty ? "The kubeconfig defines no contexts." : nil
+            kubeconfigs = try load()
+            var seen = Set<String>()
+            contexts = kubeconfigs.flatMap(\.contexts).filter { seen.insert($0.name).inserted }
+            currentContext = kubeconfigs.lazy.compactMap(\.current).first
+            kubeconfigProblem = contexts.isEmpty && !kubeconfigs.isEmpty ? "The kubeconfig defines no contexts." : nil
         } catch {
+            // Without this, `connect` could still use the credentials from the last load.
+            kubeconfigs = []
             contexts = []
+            currentContext = nil
             kubeconfigProblem = error.localizedDescription
         }
     }
@@ -64,7 +70,11 @@ public final class AppModel {
         if case .demo = source {
             opened = DemoCluster(context: context)
         } else {
-            guard let kubeconfig else { throw KubeconfigError.unusableContext(context.name) }
+            // Compares names instead of whole contexts, because a reload can change a context's
+            // namespace while a window still has the old value.
+            guard let kubeconfig = kubeconfigs.first(where: { $0.contexts.contains { $0.name == context.name } }) else {
+                throw KubeconfigError.unusableContext(context.name)
+            }
             opened = try await LiveCluster(kubeconfig: kubeconfig, context: context)
         }
         // Another window opened the same context while this one waited.
@@ -74,6 +84,12 @@ public final class AppModel {
         }
         clusters[context.name] = opened
         return opened
+    }
+
+    /// Closes the client for a context, so the next `connect` uses the credentials from the last
+    /// reload. Disconnect every window that uses the context first.
+    public func closeClient(for context: String) async {
+        await clusters.removeValue(forKey: context)?.shutdown()
     }
 
     /// Stops every port-forward and closes every client. Call once, when the app quits.

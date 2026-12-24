@@ -1,4 +1,5 @@
 import BinnacleUI
+import ResourcesUI
 import StateKit
 import SwiftUI
 
@@ -28,6 +29,13 @@ struct ObjectPage: View {
             if model.selectedChildKind != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Show \(model.openTitle(for: model.selectedRow))", systemImage: "square.stack") { model.perform(.open) }
+                }
+            }
+            if let type = model.currentType, model.selectedRow != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Actions", systemImage: "ellipsis") {
+                        ChangeButtons(type: type) { model.perform($0) }
+                    }
                 }
             }
         }

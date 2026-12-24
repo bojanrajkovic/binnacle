@@ -24,6 +24,15 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
         UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: Binnacle connects to Kubernetes clusters on your network.
+        # iOS uses these types to list Binnacle when the user opens or shares a kubeconfig in
+        # another app.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Kubeconfig
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.yaml, public.plain-text]
+        LSSupportsOpeningDocumentsInPlace: true
         UISupportedInterfaceOrientations:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad:
