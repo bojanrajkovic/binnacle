@@ -131,7 +131,7 @@ struct MainView: View {
                         ContentUnavailableView("Can't list \(type.title)", systemImage: "exclamationmark.triangle", description: Text(problem))
                             .modifier(EmptyTableKeys(model: model))
                     } else if model.table.rows.isEmpty, !model.isLoading {
-                        ContentUnavailableView("No \(type.title)", systemImage: "tray", description: Text(emptyReason(type)))
+                        ContentUnavailableView("No \(type.title)", systemImage: "tray", description: Text(model.emptyReason(type)))
                             .modifier(EmptyTableKeys(model: model))
                     } else {
                         ResourceTableView(model: model)
@@ -141,17 +141,6 @@ struct MainView: View {
                 Color.clear
             }
         }
-    }
-
-    private func emptyReason(_ type: ResourceType) -> String {
-        if !model.labelChips.isEmpty { return "No object has the labels in the filter." }
-        if let scope = model.scopes.last {
-            switch scope.entry {
-            case .children: return "\(scope.origin.title) has no \(type.title.lowercased())."
-            case .owner(let owner): return "\(owner.kind.lowercased())/\(owner.name) no longer exists."
-            }
-        }
-        return type.namespaced && model.namespace != .all ? "Nothing in \(model.namespace.title)." : "The cluster has none."
     }
 
     @ToolbarContentBuilder
@@ -306,38 +295,6 @@ struct HintBar: View {
                 }
             }
         }
-    }
-}
-
-/// The path from the type the user started from to the table on screen, such as
-/// `Deployments › checkout-api › Pods`. Clicking a type in the path returns to that type's table.
-struct ScopeBar: View {
-    let model: WindowModel
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(model.scopes.enumerated()), id: \.offset) { depth, scope in
-                Button(scope.parentType.title) { Task { await model.leaveScopes(keeping: depth) } }
-                    .buttonStyle(.link)
-                separator
-                Text(scope.origin.name)
-                    .strikethrough(scope.originDeleted)
-                    .foregroundStyle(scope.originDeleted ? .secondary : .primary)
-                    .help(scope.originDeleted ? "\(scope.origin.title) was deleted." : scope.origin.title)
-                separator
-            }
-            Text(model.currentType?.title ?? "").fontWeight(.semibold)
-            Spacer()
-        }
-        .font(.callout)
-        .lineLimit(1)
-        .truncationMode(.middle)
-        .padding(.horizontal, Theme.pagePadding)
-        .padding(.vertical, Theme.rowSpacing)
-    }
-
-    private var separator: some View {
-        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
     }
 }
 

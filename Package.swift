@@ -1,7 +1,8 @@
 // swift-tools-version:6.2
 import PackageDescription
 
-// Binnacle: a Kubernetes client for macOS.
+// This package builds Binnacle, a Kubernetes client for macOS, and the library that its iPhone and
+// iPad app links.
 //
 // Logic lives in library targets with no UI (the `*Kit` targets), so it is testable without a
 // window. Each feature's views live in their own `*UI` target. The `Binnacle` executable is the
@@ -11,6 +12,10 @@ let swift6: [SwiftSetting] = [.swiftLanguageMode(.v6)]
 let package = Package(
     name: "Binnacle",
     platforms: [.macOS(.v26), .iOS(.v26)],
+    products: [
+        // Everything the iPhone and iPad app in Mobile/ links.
+        .library(name: "BinnacleShared", targets: ["KubeKit", "StateKit", "BinnacleUI", "ResourcesUI", "LogsUI", "ShellUI"]),
+    ],
     dependencies: [
         // Kubeconfig loading, exec credential plugins, API discovery, and watches.
         .package(url: "https://github.com/swiftkube/client.git", from: "0.26.0"),

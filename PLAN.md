@@ -1,21 +1,24 @@
 # Plan
 
-Binnacle is a macOS app for browsing and operating Kubernetes clusters, built to be as quick as
-k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) says what works today.
+Binnacle is a macOS, iPhone, and iPad app for browsing and operating Kubernetes clusters, built to
+be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) says what works today.
 
 ## Documents
 
 - [plans/architecture.md](plans/architecture.md): the targets, how a window gets its data, and
   how the app talks to a cluster.
-- [plans/build-system.md](plans/build-system.md): the Makefile, the app bundle, signing, and the
+- [plans/build-system.md](plans/build-system.md): the Makefile, the app bundles, signing, and the
   environment switches for demo data and snapshots.
 - [plans/testing.md](plans/testing.md): the unit tests and the kind test cluster with its OIDC
   users.
 
 ## Decisions
 
-- **macOS first.** iPadOS and iOS come later. Logic lives in `KubeKit` and `StateKit`, which
-  import no AppKit, so a second platform adds views and reuses the rest.
+- **One package, two apps.** Logic lives in `KubeKit` and `StateKit`, which import no AppKit or
+  UIKit. The iPhone and iPad app adds its own navigation and reuses the models and detail views.
+- **Cards on iPhone and iPad.** The Pods table needs about 1,000 points of width, and an open iPhone
+  Duo is at most 951 points wide. A card fits a narrower screen because it puts the object's name
+  above the server's other columns.
 - **A native client, not `kubectl`.** The app speaks to the API server itself. A sandboxed iOS
   build can't run a subprocess, and parsing `kubectl` output is fragile.
 - **Server-side tables.** Every table asks the API server for the columns it would give
@@ -34,7 +37,7 @@ k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) says what works
 
 - Editing YAML and applying it.
 - Helm releases.
-- iPadOS and iOS.
+- On iPhone and iPad: connecting to a cluster, and deleting, restarting, and scaling objects.
 - Rethink filter chips. Only `-l` label selectors become chips, while patterns and `!` patterns
   stay as typed text, so the field mixes two kinds of filter in a way that's hard to predict. One
   option is to make every filter a chip on Return, so several patterns can combine. Another is to

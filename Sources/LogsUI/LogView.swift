@@ -1,9 +1,11 @@
-import AppKit
 import BinnacleUI
 import KubeKit
 import StateKit
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 
 /// A container's output, following new lines as they arrive.
 public struct LogView: View {
@@ -61,7 +63,7 @@ public struct LogView: View {
                 ForEach(model.pods) { pod in Text(pod.name).tag(PodInfo.ID?.some(pod.id)) }
             }
             .labelsHidden()
-            .frame(maxWidth: 180)
+            .frame(maxWidth: 180, alignment: .leading)
         }
         if model.containers.count > 1 {
             Picker("Container", selection: $model.container) {
@@ -69,7 +71,7 @@ public struct LogView: View {
                 ForEach(model.containers.dropFirst(), id: \.self) { name in Text(name).tag(String?.some(name)) }
             }
             .labelsHidden()
-            .frame(maxWidth: 120)
+            .frame(maxWidth: 120, alignment: .leading)
         }
     }
 
@@ -90,16 +92,21 @@ public struct LogView: View {
         Toggle("Wrap", isOn: $model.wrap)
         Toggle("Timestamps", isOn: $model.showTimestamps)
         Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(model.text(), forType: .string)
+            copyText(model.text())
         } label: {
             Image(systemName: "doc.on.doc").accessibilityLabel("Copy")
         }
         .help("Copy the lines shown")
+        #if os(macOS)
         Button { save() } label: {
             Image(systemName: "square.and.arrow.down").accessibilityLabel("Save")
         }
         .help("Save the lines shown to a file")
+        #else
+        ShareLink(item: LogFile(model: model), preview: SharePreview("Logs")) {
+            Image(systemName: "square.and.arrow.up").accessibilityLabel("Share")
+        }
+        #endif
     }
 
     private var lines: some View {
@@ -143,6 +150,7 @@ public struct LogView: View {
         .textSelection(.enabled)
     }
 
+    #if os(macOS)
     private func save() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
@@ -154,4 +162,20 @@ public struct LogView: View {
             NSAlert(error: error).runModal()
         }
     }
+    #endif
 }
+
+#if os(iOS)
+/// Exports the log lines on screen as a text file for the share sheet. It builds the text only
+/// after the user picks a destination, because a log can be long.
+private struct LogFile: Transferable {
+    let model: LogsModel
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .plainText) { file in
+            Data(await file.model.text().utf8)
+        }
+        .suggestedFileName("logs.txt")
+    }
+}
+#endif

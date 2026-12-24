@@ -1,7 +1,8 @@
 # Build system
 
-`swift build` compiles the package, `build.sh` assembles and signs the app bundle, and the
-`Makefile` drives both. Xcode supplies only the toolchain. `.xcode-version` names
+`swift build` compiles the package, `build.sh` assembles and signs the Mac app's bundle, and the
+`Makefile` drives both. For the Mac app, Xcode supplies only the toolchain. XcodeGen and
+`xcodebuild` build the iPhone and iPad app. `.xcode-version` names
 the Xcode the Makefile selects.
 
 ## Targets
@@ -9,13 +10,14 @@ the Xcode the Makefile selects.
 | Command | Result |
 | --- | --- |
 | `make check` | Compiles. No bundle and no signing. |
-| `make check-ios` | Compiles the shared code (`KubeKit`, `StateKit`, `BinnacleUI`, and `ShellUI`) for iOS. |
+| `make ios` | Builds the iPhone and iPad app for the simulator in `build/ios`, without signing it. |
+| `make ios-project` | Writes `Mobile/BinnacleMobile.xcodeproj`, which you can open in Xcode. |
 | `make test` | Runs the unit tests against recorded API responses. |
 | `make test-kind` | Creates the kind test cluster if it isn't running, then runs `KindTests` against it. See [testing.md](testing.md). |
 | `make build` | Assembles and signs `build/Binnacle.app` from a debug build. |
 | `make run` | Builds the optimized app and opens it. |
 | `make install` | Copies the app to `/Applications`. |
-| `make icon` | Draws `build/AppIcon.icns` with `scripts/make-icon.swift`. |
+| `make icon` | Draws both apps' icons with `scripts/make-icon.swift`. |
 | `make dist` | Signs with Developer ID, notarizes, staples, and zips into `dist/`. |
 
 `make help` lists the rest.
@@ -28,6 +30,16 @@ entitlements in `Binnacle/Binnacle.entitlements`. The app is not sandboxed, beca
 `~/.kube/config` and runs the credential plugins that file names.
 
 A local build is signed ad hoc unless `DEV_IDENTITY` names a certificate.
+
+## The iPhone and iPad app
+
+`Mobile/project.yml` describes the app, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) writes
+the Xcode project from it. Change settings in `project.yml`, because the next `make ios` overwrites
+the project. Git ignores the project. `mise install` installs XcodeGen.
+
+Xcode reads package versions from inside the project and ignores the repository's
+`Package.resolved`. `make ios-project` copies that file into the project, and `make ios` stops
+`xcodebuild` from resolving newer versions. Both apps then use the same package versions.
 
 ## Releasing
 
@@ -71,7 +83,7 @@ make dist TEAM_ID=<team id>
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs `make check`, `make test`, and `make check-ios` on every pull
+`.github/workflows/ci.yml` runs `make check`, `make test`, and `make ios` on every pull
 request and every push to `main`.
 
 ## Dependency updates
@@ -83,7 +95,7 @@ once their checks pass. Major updates, and minor updates to 0.x versions, wait f
 
 | Dependency | File | Merges on its own |
 | --- | --- | --- |
-| kubectl, kubelogin | `mise.toml` | Minor and patch |
+| kubectl, kubelogin, XcodeGen | `mise.toml` | Minor and patch |
 | kind | `mise.toml` | Patch, because kind is still 0.x |
 | Actions | `.github/workflows/` | Minor, patch, and digest |
 | Swift packages | `Package.swift` | No |
@@ -110,6 +122,10 @@ Set these when running the built executable, `build/Binnacle.app/Contents/MacOS/
 | `BINNACLE_DEMO=1` | Shows invented data and contacts no cluster. |
 | `BINNACLE_SNAPSHOT_DIR=<directory>` | Writes a PNG of every screen, light and dark, into the directory and exits. |
 | `BINNACLE_SNAPSHOT_SCENES=<prefixes>` | With `BINNACLE_SNAPSHOT_DIR`, renders only the scenes whose names start with one of these comma-separated prefixes. |
+
+Set `BINNACLE_SCREEN` to choose the page that the iPhone and iPad app opens at launch, so a script
+can take a screenshot of that page. The value is `types` or a detail tab's name, such as `Logs`. To
+pass the variable through `simctl`, set `SIMCTL_CHILD_BINNACLE_SCREEN`.
 
 Snapshots without `BINNACLE_DEMO` render the kubeconfig's current context and only read from it.
 Use `BINNACLE_DEMO=1` for anything that goes in a document.

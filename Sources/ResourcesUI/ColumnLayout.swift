@@ -1,3 +1,4 @@
+#if os(macOS)
 import KubeKit
 import SwiftUI
 
@@ -27,3 +28,4 @@ extension TableColumnCustomization<ResourceTable.Row> {
         return layout
     }
 }
+#endif

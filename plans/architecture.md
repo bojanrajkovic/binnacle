@@ -1,10 +1,14 @@
 # Architecture
 
-Binnacle is one Swift package. Logic sits in two targets with no UI, each feature's views sit in
-their own target, and the executable is the only place they meet.
+Binnacle is one Swift package and two apps. Logic is in two targets with no UI, each feature's views
+are in their own target, and only the apps combine features.
 
 ```mermaid
 graph TD
+    Mobile[Mobile/App for iPhone and iPad] --> ResourcesUI
+    Mobile --> LogsUI
+    Mobile --> ShellUI
+    Mobile --> StateKit
     Binnacle[Binnacle executable] --> ResourcesUI
     Binnacle --> LogsUI
     Binnacle --> ForwardsUI
@@ -32,17 +36,21 @@ graph TD
 | `KubeKit` | Everything about Kubernetes: kubeconfig, resource types, tables, logs, port-forward, exec, file transfer, the cluster client. |
 | `StateKit` | The `@Observable @MainActor` models: one per window, plus the app-wide settings and port-forwards. |
 | `BinnacleUI` | Fonts, metrics, colors, and small shared views. |
-| `ResourcesUI` | The resource table and the Describe and Events views. |
+| `ResourcesUI` | The Mac's resource table, the cards for iPhone and iPad, and the Describe and Events views. |
 | `LogsUI` | The log view. |
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
 | `TransferUI` | The sheet that copies files to and from a container. |
 | `ShellUI` | The Shell tab: a terminal from libghostty-spm attached to a shell in a container. |
-| `Binnacle` | The app: windows, sidebar, detail page, command palette, menus, settings, snapshots. |
+| `Binnacle` | The Mac app: windows, sidebar, detail page, command palette, menus, settings, snapshots. |
+| `Mobile/App` | The iPhone and iPad app: type list, cards page, object page. `xcodebuild` builds it from a project that XcodeGen writes. |
+
+Both apps compile the views in `Sources/Binnacle/Shared`. Those views combine several features, so
+they can't live in one feature's target.
 
 A `*UI` target never imports another feature's `*UI` target. `KubeKit` and `StateKit` import no
-AppKit or SwiftUI, so tests run without a window and an iOS app can reuse them.
+AppKit or SwiftUI, so tests run without a window and both apps can use the two targets.
 
-`KubeKit`, `StateKit`, `BinnacleUI`, and `ShellUI` also compile for iOS. An iOS app can't start
+An iOS app can't start
 another program or read `~/.kube/config`, so these parts of `KubeKit` compile only for macOS:
 
 - Running credential plugins. On iOS, connecting to a context that needs a plugin fails with
@@ -51,6 +59,25 @@ another program or read `~/.kube/config`, so these parts of `KubeKit` compile on
 - Copying folders, because Binnacle runs tar to pack and unpack them. On iOS, a folder copy fails with
   `FileTransferError.foldersNeedMac`.
 - Loading the kubeconfig files that kubectl reads, which `Kubeconfig.load` does.
+
+## The iPhone and iPad screens
+
+The app has three pages: types, cards, and the object. One `NavigationSplitView` shows them at every
+width. The app keeps that view when an iPhone Duo folds, because replacing it would end an open
+shell.
+
+| Screen | Left | Right |
+| --- | --- | --- |
+| Narrow | | The current page |
+| Wide, no object open | Types | Cards |
+| Wide, object open | Cards | The object |
+
+The app doesn't set the column widths. SwiftUI moves the edge between the columns to the fold when an
+iPhone Duo is half open. When a wide screen is in portrait, the left column is a drawer over the
+right one. `MainView` closes the drawer after the user picks a type or a card.
+
+`CardLayout` picks a card's fields from the server's columns. Every card reserves room for the
+longest value in each column, so the fields line up from card to card.
 
 ## Talking to a cluster
 

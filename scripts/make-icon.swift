@@ -1,6 +1,6 @@
 #!/usr/bin/env swift
 //
-// make-icon.swift — render the app icon at every macOS size.
+// make-icon.swift — render the app icon at every macOS size, and at the one size iOS needs.
 //
 // Draws a compass card, the instrument a ship's binnacle holds: a ring, eight points, and a
 // north point in orange. Pure CoreGraphics drawing, no assets. The Makefile runs
@@ -20,10 +20,12 @@ let variants: [(String, Int)] = [
     ("icon_512x512.png", 512), ("icon_512x512@2x.png", 1024),
 ]
 
-func draw(into ctx: CGContext, size s: CGFloat) {
-    let inset = s * 0.06
+/// Draws the icon into `ctx`. For macOS, it draws a rounded tile with space around it. iOS rounds
+/// the corners itself, so pass `fillsSquare` to fill the whole square.
+func draw(into ctx: CGContext, size s: CGFloat, fillsSquare: Bool) {
+    let inset = fillsSquare ? 0 : s * 0.06
     let tile = CGRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
-    let corner = s * 0.22
+    let corner = fillsSquare ? 0 : s * 0.22
     let gradient = CGGradient(
         colorsSpace: CGColorSpaceCreateDeviceRGB(),
         colors: [CGColor(red: 0.13, green: 0.36, blue: 0.52, alpha: 1), CGColor(red: 0.05, green: 0.13, blue: 0.24, alpha: 1)] as CFArray,
@@ -60,22 +62,27 @@ func draw(into ctx: CGContext, size s: CGFloat) {
     }
 }
 
-for (name, pixels) in variants {
+let files = variants.map { (path: "\(iconsetDir)/\($0.0)", pixels: $0.1, fillsSquare: false) }
+    + [(path: "Mobile/App/Assets.xcassets/AppIcon.appiconset/icon.png", pixels: 1024, fillsSquare: true)]
+
+for (path, pixels, fillsSquare) in files {
     let size = CGFloat(pixels)
     guard let ctx = CGContext(
         data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-        let _ = Optional(draw(into: ctx, size: size)),
+        space: CGColorSpaceCreateDeviceRGB(),
+        // The App Store rejects an iOS icon that has an alpha channel.
+        bitmapInfo: (fillsSquare ? CGImageAlphaInfo.noneSkipLast : .premultipliedLast).rawValue),
+        let _ = Optional(draw(into: ctx, size: size, fillsSquare: fillsSquare)),
         let image = ctx.makeImage(),
         let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     else {
-        FileHandle.standardError.write(Data("could not render \(name)\n".utf8))
+        FileHandle.standardError.write(Data("could not render \(path)\n".utf8))
         exit(1)
     }
     do {
-        try png.write(to: URL(fileURLWithPath: "\(iconsetDir)/\(name)"))
+        try png.write(to: URL(fileURLWithPath: path))
     } catch {
-        FileHandle.standardError.write(Data("could not write \(name): \(error)\n".utf8))
+        FileHandle.standardError.write(Data("could not write \(path): \(error)\n".utf8))
         exit(1)
     }
 }
