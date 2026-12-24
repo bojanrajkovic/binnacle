@@ -33,7 +33,7 @@ public enum LoginPath {
         let data: Data? = await withCheckedContinuation { continuation in
             let result = Mutex<CheckedContinuation<Data?, Never>?>(continuation)
             let finish: @Sendable (Data?) -> Void = { data in result.withLock { $0.take() }?.resume(returning: data) }
-            Task.detached { finish(output.fileHandleForReading.readDataToEndOfFile()) }
+            Task.detached { finish(await output.fileHandleForReading.readAll()) }
             Task.detached {
                 try? await Task.sleep(for: .seconds(5))
                 running.process.terminate()
