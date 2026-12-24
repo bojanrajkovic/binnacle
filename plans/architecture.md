@@ -141,9 +141,11 @@ group, and sends those requests at the same time. If a group's request fails, Bi
 error and leaves out that group's types. Connecting fails if the connection drops, the server
 rejects the credential (HTTP 401), or the server has too many requests (HTTP 429).
 
-`Transport` takes its credentials from the same kubeconfig. A client certificate becomes a
-PKCS#12 identity in memory, and a custom CA becomes the trust anchor for the server's
-certificate.
+`Transport` takes its credentials from the same kubeconfig. KubeKit reads certificates and keys with
+Apple's Security framework and CryptoKit. It combines a client certificate and its key into a
+`SecIdentity` in memory, and uses a custom CA as the trust anchor for the server's certificate. The
+key can be an RSA key, or an EC key on the P-256, P-384, or P-521 curve. Binnacle rejects
+post-quantum ML-DSA keys with a separate error message, because Apple's TLS doesn't support them.
 
 Binnacle checks the server's certificate unless the kubeconfig contains `insecure-skip-tls-verify:
 true`. swiftkube skips the check when `insecure-skip-tls-verify` is missing, so

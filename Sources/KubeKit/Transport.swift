@@ -28,7 +28,7 @@ public final class Transport: NSObject, Sendable {
         authentication = config.authentication
         self.credentials = credentials
         if case .x509(let certificate, let key) = config.authentication {
-            identity = Mutex(CurrentIdentity(identity: try Identity(certificate: certificate, key: key), secret: nil))
+            identity = Mutex(CurrentIdentity(identity: try Identity(swiftkube: certificate, key: key), secret: nil))
         } else {
             identity = Mutex(CurrentIdentity(identity: nil, secret: nil))
         }
@@ -183,7 +183,7 @@ public final class Transport: NSObject, Sendable {
     private func install(certificate: String, key: String) async throws {
         let secret = Credential.Secret.certificate(certificate: certificate, key: key)
         guard identity.withLock({ $0.secret != secret }) else { return }
-        let new = try Identity(pem: certificate, key: key)
+        let new = try Identity(certificate: Data(certificate.utf8), key: Data(key.utf8))
         let replaced = identity.withLock { current -> Bool in
             // Another request installed this certificate while this one built its identity.
             guard current.secret != secret else { return false }
@@ -235,39 +235,13 @@ private struct StatusBody: Decodable {
     let message: String?
 }
 
-/// A client certificate and key as a `SecIdentity`, which is what URLSession needs.
-struct Identity: @unchecked Sendable {
-    let credential: URLCredential
-
-    /// Builds an identity from the PEM text that an exec plugin prints.
-    init(pem certificate: String, key: String) throws {
-        do {
-            try self.init(
-                certificate: NIOSSLCertificate(bytes: Array(certificate.utf8), format: .pem),
-                key: NIOSSLPrivateKey(bytes: Array(key.utf8), format: .pem))
-        } catch let error as TransportError {
-            throw error
-        } catch {
-            throw TransportError.identity("the plugin's certificate or key isn't valid PEM")
+extension Identity {
+    /// Builds an identity from the types that swiftkube reads a kubeconfig's certificate and key into.
+    init(swiftkube certificate: NIOSSLCertificate, key: NIOSSLPrivateKey) throws {
+        func pem(_ label: String, _ der: [UInt8]) -> Data {
+            Data("-----BEGIN \(label)-----\n\(Data(der).base64EncodedString())\n-----END \(label)-----\n".utf8)
         }
-    }
-
-    init(certificate: NIOSSLCertificate, key: NIOSSLPrivateKey) throws {
-        // Security.framework only builds an identity from PKCS#12, so the pair is packed into one
-        // in memory. The passphrase protects nothing: the bytes never leave this function.
-        let passphrase = UUID().uuidString
-        let bundle = try NIOSSLPKCS12Bundle(certificateChain: [certificate], privateKey: key).serialize(passphrase: passphrase.utf8)
-        let options: [CFString: Any] = [kSecImportExportPassphrase: passphrase, kSecImportToMemoryOnly: true]
-        var items: CFArray?
-        let status = SecPKCS12Import(Data(bundle) as CFData, options as CFDictionary, &items)
-        guard status == errSecSuccess,
-              let first = (items as? [[CFString: Any]])?.first,
-              let value = first[kSecImportItemIdentity]
-        else {
-            throw TransportError.identity(SecCopyErrorMessageString(status, nil) as String? ?? "status \(status)")
-        }
-        // The dictionary's value is always a SecIdentity; CoreFoundation types can't be cast conditionally.
-        credential = URLCredential(identity: value as! SecIdentity, certificates: nil, persistence: .forSession)
+        try self.init(certificate: pem("CERTIFICATE", certificate.toDERBytes()), key: pem("PRIVATE KEY", key.derBytes))
     }
 }
 
