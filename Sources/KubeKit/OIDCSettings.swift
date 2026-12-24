@@ -61,7 +61,7 @@ struct OIDCSettings: @unchecked Sendable {
         headers = flags.pairs("oidc-request-header")
         // Like kubelogin, this accepts base64 text with line breaks.
         let decoded = flags.all("certificate-authority-data").map { text in
-            Data(base64Encoded: text.filter { !$0.isNewline }).flatMap(ServerTrust.anchors(pem:))
+            Data(base64Encoded: text.filter { !$0.isNewline }).flatMap(PEM.certificates(in:))
         }
         guard !decoded.contains(where: { $0 == nil }) else { throw ImportProblem.invalidSettings }
         certificateAuthorities = decoded.isEmpty ? nil : decoded.compactMap(\.self).flatMap(\.self)
