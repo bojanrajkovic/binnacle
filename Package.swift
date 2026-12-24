@@ -14,7 +14,7 @@ let package = Package(
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         // Everything the iPhone and iPad app in Mobile/ links.
-        .library(name: "BinnacleShared", targets: ["KubeKit", "StateKit", "BinnacleUI", "ResourcesUI", "LogsUI", "ShellUI"]),
+        .library(name: "BinnacleShared", targets: ["KubeKit", "StateKit", "BinnacleUI", "ResourcesUI", "LogsUI", "ShellUI", "ContextsUI"]),
     ],
     dependencies: [
         // Kubeconfig loading, exec credential plugins, API discovery, and watches.
@@ -60,6 +60,9 @@ let package = Package(
             dependencies: ["BinnacleUI", "KubeKit", "StateKit", .product(name: "GhosttyTerminal", package: "libghostty-spm")],
             swiftSettings: swift6
         ),
+
+        // The iPhone app's list of contexts and its kubeconfig import.
+        .target(name: "ContextsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
 
         .executableTarget(
             name: "Binnacle",

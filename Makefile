@@ -178,10 +178,11 @@ ios-project: deps $(IOS_ICON)
 	@cp Package.resolved $(IOS_PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 	@echo "✓ $(IOS_PROJECT)"
 
-# Compile the iPhone and iPad app for the simulator without signing it.
+# Compile the iPhone and iPad app for the simulator. The app needs an ad hoc signature, because an
+# unsigned app can't use the Keychain.
 ios: ios-project
 	xcodebuild build -quiet -project $(IOS_PROJECT) -scheme BinnacleMobile -destination 'generic/platform=iOS Simulator' \
-	  -derivedDataPath build/ios -disableAutomaticPackageResolution ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+	  -derivedDataPath build/ios -disableAutomaticPackageResolution ARCHS=arm64 CODE_SIGN_IDENTITY=-
 	@echo "✓ $(IOS_APP)"
 
 # Run the test suite.

@@ -30,6 +30,10 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
 - **Not sandboxed.** The app reads `~/.kube/config` and runs the credential plugins it names
   (`aws`, `gcloud`, `tsh`), which the sandbox forbids. It ships with a Developer ID signature
   and notarization instead of through the App Store.
+- **Credentials stay on the iPhone or iPad.** The app stores each imported context in the Keychain,
+  readable only while the device is unlocked and never copied to another device. It can't run
+  credential plugins, so it doesn't import a context that needs a plugin. The import lists those
+  contexts with the reason.
 - **System chrome.** The sidebar, toolbar, and navigation stack are system controls and follow
   light and dark mode. Only cluster data (table cells, logs, YAML) is monospaced.
 
@@ -37,7 +41,8 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
 
 - Editing YAML and applying it.
 - Helm releases.
-- On iPhone and iPad: connecting to a cluster, and deleting, restarting, and scaling objects.
+- On iPhone and iPad: contexts from the Mac app through iCloud Keychain, and sign-in for contexts
+  that use a credential plugin on the Mac.
 - Rethink filter chips. Only `-l` label selectors become chips, while patterns and `!` patterns
   stay as typed text, so the field mixes two kinds of filter in a way that's hard to predict. One
   option is to make every filter a chip on Return, so several patterns can combine. Another is to

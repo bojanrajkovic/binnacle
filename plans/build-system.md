@@ -10,7 +10,7 @@ the Xcode the Makefile selects.
 | Command | Result |
 | --- | --- |
 | `make check` | Compiles. No bundle and no signing. |
-| `make ios` | Builds the iPhone and iPad app for the simulator in `build/ios`, without signing it. |
+| `make ios` | Builds the iPhone and iPad app for the simulator in `build/ios`, with an ad hoc signature. |
 | `make ios-project` | Writes `Mobile/BinnacleMobile.xcodeproj`, which you can open in Xcode. |
 | `make test` | Runs the unit tests against recorded API responses. |
 | `make test-kind` | Creates the kind test cluster if it isn't running, then runs `KindTests` against it. See [testing.md](testing.md). |
@@ -119,7 +119,7 @@ Set these when running the built executable, `build/Binnacle.app/Contents/MacOS/
 
 | Variable | Effect |
 | --- | --- |
-| `BINNACLE_DEMO=1` | Shows invented data and contacts no cluster. |
+| `BINNACLE_DEMO=1` | Shows invented data and contacts no cluster. The iPhone and iPad app reads it too. |
 | `BINNACLE_SNAPSHOT_DIR=<directory>` | Writes a PNG of every screen, light and dark, into the directory and exits. |
 | `BINNACLE_SNAPSHOT_SCENES=<prefixes>` | With `BINNACLE_SNAPSHOT_DIR`, renders only the scenes whose names start with one of these comma-separated prefixes. |
 

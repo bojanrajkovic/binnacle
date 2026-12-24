@@ -8,6 +8,9 @@ graph TD
     Mobile[Mobile/App for iPhone and iPad] --> ResourcesUI
     Mobile --> LogsUI
     Mobile --> ShellUI
+    Mobile --> ContextsUI
+    ContextsUI --> BinnacleUI
+    ContextsUI --> StateKit
     Mobile --> StateKit
     Binnacle[Binnacle executable] --> ResourcesUI
     Binnacle --> LogsUI
@@ -41,6 +44,7 @@ graph TD
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
 | `TransferUI` | The sheet that copies files to and from a container. |
 | `ShellUI` | The Shell tab: a terminal from libghostty-spm attached to a shell in a container. |
+| `ContextsUI` | The iPhone and iPad app's list of contexts and its kubeconfig import. |
 | `Binnacle` | The Mac app: windows, sidebar, detail page, command palette, menus, settings, snapshots. |
 | `Mobile/App` | The iPhone and iPad app: type list, cards page, object page. `xcodebuild` builds it from a project that XcodeGen writes. |
 
@@ -75,6 +79,22 @@ shell.
 The app doesn't set the column widths. SwiftUI moves the edge between the columns to the fold when an
 iPhone Duo is half open. When a wide screen is in portrait, the left column is a drawer over the
 right one. `MainView` closes the drawer after the user picks a type or a card.
+
+Contexts come from a kubeconfig that the user imports. `Kubeconfig.importCandidates` splits it into
+one small kubeconfig per context, and `ContextStore` saves each one as a Keychain item. The contexts
+load as separate kubeconfigs instead of one merged file, because different clusters often use the
+same user name. kubeadm names every cluster's admin `kubernetes-admin`, for example.
+
+```mermaid
+flowchart LR
+    File["Kubeconfig file"] --> Split["importCandidates"]
+    Split -->|supported| Store["ContextStore (Keychain)"]
+    Split -->|"plugin, or a certificate in another file"| Reason["Listed with the reason"]
+    Store -->|"one kubeconfig per context"| AppModel
+```
+
+iOS closes a suspended app's connections. When the app returns from the background,
+`WindowModel.resume` reloads the table and reads followed logs again.
 
 `CardLayout` picks a card's fields from the server's columns. Every card reserves room for the
 longest value in each column, so the fields line up from card to card.

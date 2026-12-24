@@ -132,16 +132,13 @@ public struct ResourceCards: View {
         Button("Copy Name", systemImage: "doc.on.doc") { copyText(row.name) }
         if let type = model.currentType {
             Divider()
-            ChangeButtons(type: type) { action in
-                model.selection = row.id
-                model.perform(action)
-            }
+            ChangeButtons(type: type) { model.requestChange($0, to: row) }
         }
     }
 }
 
-/// Buttons for the changes that a type allows. A read-only context still shows them, because
-/// `WindowModel` answers with a notice that says why it refuses.
+/// Buttons for the changes that a type allows. The buttons also appear in a read-only
+/// context, where `WindowModel` shows a notice instead of making the change.
 public struct ChangeButtons: View {
     let type: ResourceType
     let perform: (WindowAction) -> Void

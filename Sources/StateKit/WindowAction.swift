@@ -197,18 +197,8 @@ extension WindowModel {
             detail = nil
             // Popping the page doesn't run the table's onAppear again, which is where it takes focus.
             focusRequest = .table
-        case .delete:
-            if let ref = selectedRef { request(.delete(ref)) }
-        case .restart:
-            if let ref = selectedRef { request(.restart(ref)) }
-        case .scale:
-            guard let ref = selectedRef else { return }
-            // Asking with zero replicas checks only whether scaling is allowed at all.
-            if let refusal = refusal(for: .scale(ref, replicas: 0)) {
-                notice = refusal
-            } else {
-                sheet = .scale(ref, current: selectedReplicas ?? 1)
-            }
+        case .delete, .restart, .scale:
+            if let row = selectedRow { requestChange(action, to: row) }
         case .portForward:
             guard let ref = selectedRef else { return }
             if ref.type.canForward {
@@ -239,6 +229,26 @@ extension WindowModel {
             }
         case .moveDown: moveSelection(by: 1)
         case .moveUp: moveSelection(by: -1)
+        }
+    }
+
+    /// Asks the user to confirm before deleting or restarting a row's object, or asks how many
+    /// replicas to scale the object to. This leaves the selection unchanged, so an open detail page
+    /// still shows the same object.
+    public func requestChange(_ action: WindowAction, to row: ResourceTable.Row) {
+        guard let type = currentType else { return }
+        let ref = ObjectRef(type: type, namespace: row.namespace, name: row.name)
+        switch action {
+        case .delete: request(.delete(ref))
+        case .restart: request(.restart(ref))
+        case .scale:
+            // `refusal(for:)` ignores the replica count, so this passes zero.
+            if let refusal = refusal(for: .scale(ref, replicas: 0)) {
+                notice = refusal
+            } else {
+                sheet = .scale(ref, current: replicas(of: row) ?? 1)
+            }
+        default: break
         }
     }
 

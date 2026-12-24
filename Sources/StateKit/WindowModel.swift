@@ -338,6 +338,36 @@ public final class WindowModel {
         connection = .idle
     }
 
+    /// Reloads the contexts after the app added, replaced, or removed some. If this window uses one of
+    /// them, or has no connection, it connects again.
+    public func contextsChanged(_ names: Set<String>) async {
+        let isAffected = context.map { names.contains($0.name) } ?? false
+        if isAffected {
+            await disconnect()
+            context = nil
+        }
+        for name in names { await app.closeClient(for: name) }
+        app.reloadKubeconfig()
+        guard connection == .idle else { return }
+        if let next = app.initialContext { await connect(to: next) }
+    }
+
+    /// Reloads the table and reads followed logs again after the app returns from the background.
+    /// iOS closes the app's connections while the app is in the background. The table's watch waits
+    /// before it reconnects, so reloading updates the table sooner. If the window's connection had
+    /// failed, this connects to the context again instead. A shell can't resume. The Shell tab shows
+    /// why the shell ended and has a Reconnect button.
+    public func resume() async {
+        switch connection {
+        case .idle, .connecting: return
+        case .failed:
+            if let context { await connect(to: context) }
+        case .connected:
+            await reload()
+            logs.resume()
+        }
+    }
+
     // MARK: - Navigating
 
     /// Shows a type's full table, or the port-forwards, and leaves any scope.
@@ -853,9 +883,10 @@ public final class WindowModel {
         }
     }
 
-    /// The replica count to pre-fill when scaling the selection, read from its Ready cell ("2/3").
-    public var selectedReplicas: Int? {
-        guard let row = selectedRow, let index = table.index(ofColumn: "Ready"), let text = row.cells[safe: index]?.text else { return nil }
+    /// Returns the desired replica count from a row's Ready cell, such as 3 for "2/3". The scale sheet
+    /// starts with this count.
+    func replicas(of row: ResourceTable.Row) -> Int? {
+        guard let index = table.index(ofColumn: "Ready"), let text = row.cells[safe: index]?.text else { return nil }
         return text.split(separator: "/").last.flatMap { Int($0) }
     }
 }

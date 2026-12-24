@@ -21,7 +21,8 @@ struct CardLayout: Equatable {
     /// the columns that `kubectl get -o wide` adds last.
     let fields: [Field]
 
-    /// Leaves out columns that are empty in every row.
+    /// Leaves out columns that have no value in any row. The API server sends `<none>` for some of
+    /// them, such as a pod's Nominated Node.
     init(_ table: ResourceTable, limit: Int) {
         status = table.index(ofColumn: "Status") ?? table.index(ofColumn: "Phase")
         age = table.index(ofColumn: "Age")
@@ -29,11 +30,12 @@ struct CardLayout: Equatable {
         fields = Array(
             table.columns.indices.lazy
                 .filter { !used.contains($0) }
-                .map { index in
-                    let longest = table.rows.lazy.map { $0.cells[safe: index]?.text ?? "" }.max { $0.count < $1.count } ?? ""
+                .compactMap { index in
+                    let values = Set(table.rows.map { $0.cells[safe: index]?.text ?? "" })
+                    guard !values.isSubset(of: ["", "<none>"]) else { return nil }
+                    let longest = values.max { ($0.count, $0) < ($1.count, $1) } ?? ""
                     return Field(column: index, name: table.columns[index].name, longest: longest)
                 }
-                .filter { !$0.longest.isEmpty }
                 .prefix(limit))
     }
 }

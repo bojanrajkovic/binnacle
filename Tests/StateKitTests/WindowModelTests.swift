@@ -28,6 +28,41 @@ import Testing
         #expect(settings.lastContext == "prod-us-east")
     }
 
+    @Test func resumingReloadsTheTableAndReadsFollowedLogsAgain() async throws {
+        window.detail = .logs
+        await window.refreshDetail()
+        try await until { !window.logs.isStreaming && !window.logs.lines.isEmpty }
+        let lines = window.logs.lines.count
+        let other = try #require(window.rows.last)
+        let type = try #require(window.currentType)
+        try await #require(window.activeCluster).delete(ObjectRef(type: type, namespace: other.namespace, name: other.name))
+
+        await window.resume()
+        #expect(window.rows.count == 13)
+        #expect(window.logs.isStreaming)
+        try await until { !window.logs.isStreaming }
+        #expect(window.logs.lines.count == lines)
+    }
+
+    @Test func resumingRestartsOnlyFollowedLogs() async throws {
+        window.detail = .logs
+        await window.refreshDetail()
+        window.logs.follow = false
+        try await until { !window.logs.isStreaming }
+        await window.resume()
+        #expect(!window.logs.isStreaming)
+    }
+
+    @Test func replacingTheConnectedContextConnectsAgain() async throws {
+        let type = try #require(window.types.first { $0.id == "services" })
+        await window.show(.resource(type))
+        await window.contextsChanged(["staging"])
+        #expect(window.currentType?.id == "services")
+        await window.contextsChanged(["prod-us-east"])
+        #expect(window.connection == .connected(version: "v1.33.2"))
+        #expect(window.currentType?.id == "pods")
+    }
+
     @Test func pinnedTypesFollowSettingsAndSkipTypesTheClusterLacks() {
         settings.pinnedTypes = ["nodes", "widgets.example.dev", "pods"]
         #expect(window.pinnedTypes.map(\.id) == ["nodes", "pods"])
@@ -156,6 +191,16 @@ import Testing
         #expect(window.selectedRef == nil)
     }
 
+    @Test func requestingAChangeToAnotherRowLeavesTheDetailPageOpen() async throws {
+        let open = window.selection
+        window.detail = .shell
+        await window.refreshDetail()
+        window.requestChange(.delete, to: try #require(window.rows.last))
+        #expect(window.pendingAction?.ref.name == window.rows.last?.name)
+        #expect(window.selection == open)
+        #expect(window.shell.connection != nil)
+    }
+
     @Test func readOnlyContextsRefuseChanges() async throws {
         let ref = try #require(window.selectedRef)
         settings.setReadOnly(true, context: "prod-us-east")
@@ -179,7 +224,7 @@ import Testing
         await window.run(command: "deploy")
         let deployment = try #require(window.selectedRef)
         #expect(window.refusal(for: .scale(deployment, replicas: 2)) == nil)
-        #expect(window.selectedReplicas == 3)
+        #expect(window.replicas(of: try #require(window.selectedRow)) == 3)
     }
 
     @Test func theDetailPageLoadsItsTab() async throws {
