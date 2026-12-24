@@ -23,8 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let app = ProcessInfo.processInfo.environment["BINNACLE_DEMO"] == "1"
         ? AppModel(source: .demo) : AppModel(source: .kubeconfigs { [try Kubeconfig.load()] }, syncStore: SyncedContextStore())
 
-    /// Quitting waits for the clients to close, because swiftkube's client must be shut down
-    /// before it is released.
+    /// Stops the port-forwards and closes the connections before the app quits.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {
             await app.shutdown()

@@ -9,9 +9,11 @@ This file lists what works, what is built but unverified, what isn't built, and 
   exec-plugin credentials. Binnacle runs an exec plugin itself and runs it again 30 seconds before
   its credential expires. Each window connects to one context. Click the window title to switch contexts.
   The subtitle under the title shows the type, namespace, and row count.
-- A sidebar of every resource type the cluster serves, grouped by API group. Pinned types appear at
-  the top instead of in their API group. Pin and unpin from a row's context menu. Pinned types show their row count, which refreshes
-  every minute. The count turns orange when a row is failing or is a Warning event.
+- A sidebar of every resource type the cluster serves, grouped by API group. If an extension's API
+  group is down, Binnacle still connects, but it leaves out that group's types. Pinned types appear
+  at the top instead of in their API group. Pin and unpin from a row's context menu. Pinned types
+  show their row count, which refreshes every minute. The count turns orange when a row is failing
+  or is a Warning event.
 - Tables with the API server's own columns for every type, custom resources included. Rows are
   colored by health. A watch keeps the table current. The Name column is wide enough for 63
   characters, the longest a pod name can be. Longer names are truncated in the middle, and
