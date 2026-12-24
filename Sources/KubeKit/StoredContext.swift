@@ -1,9 +1,9 @@
 import Foundation
 import SwiftkubeClient
 
-/// One context as the iPhone app stores it: a kubeconfig that holds only that context, its cluster,
-/// and its user. The document contains credentials.
-public struct StoredContext: Sendable, Equatable {
+/// A context that the app stores in the Keychain. Its document is a kubeconfig that contains only
+/// that context, its cluster, and its user. The document includes credentials.
+public struct StoredContext: Codable, Sendable, Equatable {
     public let name: String
     public let document: Data
 
@@ -55,6 +55,26 @@ extension Kubeconfig {
     /// different users. kubeadm names every cluster's admin `kubernetes-admin`, for example.
     public func importCandidates() throws -> [ImportCandidate] {
         try contexts.map { ImportCandidate(context: $0, result: try split($0)) }
+    }
+
+    /// Returns a copy that includes the contents of the kubeconfig's certificate and key files, so
+    /// another device can use it. If a file can't be read, the copy contains only the file's path.
+    /// The copy also contains only the path of a token file, because another program usually
+    /// replaces the token in it.
+    public func inliningCertificates(read: (String) -> Data? = FileManager.default.contents(atPath:)) -> Kubeconfig {
+        var copy = self
+        copy.merged.clusters = merged.clusters?.map { entry in
+            var entry = entry
+            entry.cluster.certificateAuthorityData = entry.cluster.certificateAuthorityData ?? entry.cluster.certificateAuthority.flatMap(read)
+            return entry
+        }
+        copy.merged.users = merged.users?.map { entry in
+            var entry = entry
+            entry.authInfo.clientCertificateData = entry.authInfo.clientCertificateData ?? entry.authInfo.clientCertificate.flatMap(read)
+            entry.authInfo.clientKeyData = entry.authInfo.clientKeyData ?? entry.authInfo.clientKey.flatMap(read)
+            return entry
+        }
+        return copy
     }
 
     private func split(_ context: ContextInfo) throws -> Result<StoredContext, ImportProblem> {

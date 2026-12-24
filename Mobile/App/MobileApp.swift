@@ -12,7 +12,9 @@ struct MobileApp: App {
     init() {
         let store = ProcessInfo.processInfo.environment["BINNACLE_DEMO"] == "1" ? nil : ContextStore()
         self.store = store
-        let source = store.map { store in ContextSource.kubeconfigs { try store.contexts().map(Kubeconfig.init) } }
+        let source = store.map { store in
+            ContextSource.device { DeviceContexts(imported: try store.contexts(), synced: try SyncedContextStore().contexts()) }
+        }
         _model = State(initialValue: WindowModel(app: AppModel(source: source ?? .demo)))
     }
 

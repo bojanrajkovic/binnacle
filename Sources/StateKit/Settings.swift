@@ -11,6 +11,15 @@ public final class Settings {
         didSet { defaults.set(readOnlyContexts.sorted(), forKey: Key.readOnly) }
     }
 
+    /// The synced contexts that the user marked read-only on a Mac. `AppModel` sets this on every
+    /// reload, so it isn't saved.
+    public internal(set) var readOnlyOnMac: Set<String> = []
+
+    /// Whether this Mac syncs its contexts to the user's iPhone and iPad.
+    public internal(set) var syncsContexts: Bool {
+        didSet { defaults.set(syncsContexts, forKey: Key.syncsContexts) }
+    }
+
     /// Resource type IDs shown at the top of the sidebar, in order.
     public var pinnedTypes: [String] {
         didSet { defaults.set(pinnedTypes, forKey: Key.pinned) }
@@ -43,10 +52,11 @@ public final class Settings {
         lastContext = defaults.string(forKey: Key.lastContext)
         columnLayouts = defaults.dictionary(forKey: Key.columnLayouts) as? [String: Data] ?? [:]
         wideTypes = Set(defaults.stringArray(forKey: Key.wideTypes) ?? [])
+        syncsContexts = defaults.bool(forKey: Key.syncsContexts)
     }
 
     public func isReadOnly(_ context: String) -> Bool {
-        readOnlyContexts.contains(context)
+        readOnlyContexts.contains(context) || readOnlyOnMac.contains(context)
     }
 
     public func setReadOnly(_ readOnly: Bool, context: String) {
@@ -67,5 +77,6 @@ public final class Settings {
         static let lastContext = "lastContext"
         static let columnLayouts = "columnLayouts"
         static let wideTypes = "wideTypes"
+        static let syncsContexts = "syncsContexts"
     }
 }

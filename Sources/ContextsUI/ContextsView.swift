@@ -45,7 +45,7 @@ public struct ContextsView: View {
                     Section {
                         Button("Import Kubeconfig…", systemImage: "square.and.arrow.down") { choosesFile = true }
                     } footer: {
-                        Text("Binnacle keeps the credentials in this device's Keychain.")
+                        Text("Binnacle keeps the credentials in this device's Keychain. To sync contexts from a Mac instead, turn on sync in Binnacle's Settings on the Mac.")
                     }
                 }
             }
@@ -66,7 +66,7 @@ public struct ContextsView: View {
             open(url)
         }
         .sheet(item: $opened) { kubeconfig in
-            ImportView(candidates: kubeconfig.candidates, existing: Set(app.contexts.map(\.name))) { save($0) }
+            ImportView(candidates: kubeconfig.candidates, existing: Set(app.contexts.map(\.name).filter { !app.isSynced($0) })) { save($0) }
         }
         .alert("Remove \(removing?.name ?? "")?", isPresented: isPresented($removing), presenting: removing) { context in
             Button("Remove", role: .destructive) { remove(context) }
@@ -82,15 +82,18 @@ public struct ContextsView: View {
     }
 
     private func row(_ context: ContextInfo) -> some View {
-        Toggle(isOn: Binding(
+        let isSynced = app.isSynced(context.name)
+        return Toggle(isOn: Binding(
             get: { app.settings.isReadOnly(context.name) },
             set: { app.settings.setReadOnly($0, context: context.name) })
         ) {
             Text(context.name)
             Text("\(context.user) on \(context.cluster)").foregroundStyle(.secondary)
+            if isSynced { Text("Synced from your Mac").foregroundStyle(.secondary) }
         }
+        .disabled(app.settings.readOnlyOnMac.contains(context.name))
         .swipeActions {
-            if store != nil {
+            if store != nil, !isSynced {
                 Button("Remove", systemImage: "trash") { removing = context }.tint(.red)
             }
         }

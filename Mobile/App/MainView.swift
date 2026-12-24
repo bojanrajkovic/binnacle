@@ -64,7 +64,12 @@ struct MainView: View {
             // while Control Center is open, so it doesn't need to resume.
             if phase == .active, wasInBackground {
                 wasInBackground = false
-                Task { await model.resume() }
+                Task {
+                    // A Mac could have changed the synced contexts while the app was in the
+                    // background.
+                    if let changed = model.app.changedContexts() { await model.contextsChanged(changed) }
+                    await model.resume()
+                }
             }
         }
         .onOpenURL { url in

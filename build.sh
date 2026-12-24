@@ -11,7 +11,7 @@
 # Environment:
 #   SIGN_IDENTITY      codesign identity. Defaults to ad-hoc ("-"), which is
 #                      all you need for `make run` on your own machine.
-#   PROVISION_PROFILE  optional .provisionprofile to embed (release/dist).
+#   PROVISION_PROFILE  optional .provisionprofile to embed. iCloud Keychain sync needs it.
 #   VERSION            CFBundleShortVersionString to stamp (default 0.0.0).
 #
 set -euo pipefail
@@ -78,9 +78,23 @@ else
 	echo "  (no $BUILD_DIR/AppIcon.icns — run 'make icon'; bundling without one)"
 fi
 
-# Embed a provisioning profile if one was supplied.
-if [ -n "$PROVISION_PROFILE" ] && [ -f "$PROVISION_PROFILE" ]; then
+# The entitlements to sign with. `make sign` also reads this file.
+SIGN_ENTITLEMENTS="$BUILD_DIR/$APP_NAME.entitlements"
+cp "$ENTITLEMENTS" "$SIGN_ENTITLEMENTS"
+
+# Embed a provisioning profile if one was supplied, and add the entitlements that it allows. Context
+# sync needs them to use the iPhone app's Keychain group. macOS won't open an app that has these
+# entitlements but no profile, so builds without a profile omit them.
+if [ -n "$PROVISION_PROFILE" ]; then
 	cp "$PROVISION_PROFILE" "$APP/Contents/embedded.provisionprofile"
+	team="$(security cms -D -i "$PROVISION_PROFILE" | plutil -extract TeamIdentifier.0 raw -)"
+	app_id="$team.$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")"
+	/usr/libexec/PlistBuddy \
+		-c "Add :com.apple.application-identifier string $app_id" \
+		-c "Add :com.apple.developer.team-identifier string $team" \
+		-c "Add :keychain-access-groups array" \
+		-c "Add :keychain-access-groups:0 string $app_id" \
+		"$SIGN_ENTITLEMENTS"
 	echo "  embedded provisioning profile"
 fi
 
@@ -89,9 +103,7 @@ fi
 # always works on a fresh machine without certs.
 # ---------------------------------------------------------------------------
 sign_args=(--force --sign "$SIGN_IDENTITY")
-if [ -f "$ENTITLEMENTS" ]; then
-	sign_args+=(--entitlements "$ENTITLEMENTS")
-fi
+sign_args+=(--entitlements "$SIGN_ENTITLEMENTS")
 
 echo "→ codesign ($SIGN_IDENTITY)"
 if ! codesign "${sign_args[@]}" "$APP" 2>/dev/null; then
