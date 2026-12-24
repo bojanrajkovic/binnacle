@@ -40,7 +40,7 @@ struct SettingsView: View {
                     Text(problem).foregroundStyle(.red)
                 }
             } footer: {
-                Text("Binnacle copies your contexts, with their certificates and tokens, to your iCloud Keychain. Contexts that use a credential plugin or a token file don't sync. Turn this off to remove this Mac's contexts from iCloud Keychain.")
+                Text("Binnacle copies your contexts to your iCloud Keychain, along with their certificates, tokens, and client secrets. Contexts that use a token file don't sync. Contexts that use a credential plugin sync only if they sign in through kubelogin, with either the browser or client credentials. Turn off syncing to remove this Mac's contexts from iCloud Keychain.")
             }
         }
         .formStyle(.grouped)
