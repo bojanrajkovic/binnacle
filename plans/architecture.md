@@ -31,7 +31,7 @@ graph TD
     Binnacle --> StateKit
     BinnacleUI --> KubeKit
     StateKit --> KubeKit
-    KubeKit --> SwiftkubeClient
+    KubeKit --> Yams
 ```
 
 | Target | Holds |
@@ -133,40 +133,41 @@ longest value in each column, so the fields line up from card to card.
 
 `LiveCluster` talks to a real API server. `Transport`, a thin layer over `URLSession`, makes every
 request: resource types, server-side tables, watches, YAML, patches, deletes, log streams, and the
-port-forward and exec WebSockets. [swiftkube/client](https://github.com/swiftkube/client) parses the
-kubeconfig.
+port-forward and exec WebSockets.
 
 `ResourceType.discover` lists the resource types with one request for each version of each API
 group, and sends those requests at the same time. If a group's request fails, Binnacle logs the
 error and leaves out that group's types. Connecting fails if the connection drops, the server
 rejects the credential (HTTP 401), or the server has too many requests (HTTP 429).
 
-`Transport` takes its credentials from the same kubeconfig. KubeKit reads certificates and keys with
-Apple's Security framework and CryptoKit. It combines a client certificate and its key into a
-`SecIdentity` in memory, and uses a custom CA as the trust anchor for the server's certificate. The
-key can be an RSA key, or an EC key on the P-256, P-384, or P-521 curve. Binnacle rejects
-post-quantum ML-DSA keys with a separate error message, because Apple's TLS doesn't support them.
+`KubeconfigFile` decodes the kubeconfig with [Yams](https://github.com/jpsim/Yams). It has only the
+fields that Binnacle reads, so the iPhone app stores only those fields. `Kubeconfig.connection`
+turns a context into `ConnectionSettings`: the server's address, how to sign in, and which
+certificates to trust. As in kubectl, inline certificate data takes precedence over a file. If
+Binnacle can't read a certificate or key, connecting fails with an error that describes the problem.
+
+KubeKit reads certificates and keys with Apple's Security framework and CryptoKit. It combines a
+client certificate and its key into a `SecIdentity` in memory, and uses a custom CA as the trust
+anchor for the server's certificate. The key can be an RSA key, or an EC key on the P-256, P-384, or
+P-521 curve. Binnacle rejects post-quantum ML-DSA keys with a separate error message, because
+Apple's TLS doesn't support them.
 
 Binnacle checks the server's certificate unless the kubeconfig contains `insecure-skip-tls-verify:
-true`. swiftkube skips the check when `insecure-skip-tls-verify` is missing, so
-`Kubeconfig.clientConfig` sets a missing value to `false`. Both apps turn off App Transport Security,
-because it rejects a certificate from a private CA even when the kubeconfig contains that CA.
-Binnacle ignores `tls-server-name`, so it can't connect to a server whose certificate is valid only
-for the name in that setting.
+true`. Both apps turn off App Transport Security, because it rejects a certificate from a private CA
+even when the kubeconfig contains that CA. Binnacle ignores `tls-server-name`, so it can't connect to
+a server whose certificate is valid only for the name in that setting.
 
 ### Credential plugins
 
 A kubeconfig user can name an exec plugin, which is a command that prints a credential. Examples
-are `kubelogin` for OIDC, `aws eks get-token`, and `gke-gcloud-auth-plugin`. Binnacle runs exec
-plugins itself, in `ExecPlugin`, instead of letting swiftkube run them, for three reasons:
+are `kubelogin` for OIDC, `aws eks get-token`, and `gke-gcloud-auth-plugin`. `ExecPlugin` runs the
+command and reads the token or client certificate that it prints.
 
-- An app opened from Finder gets launchd's PATH, `/usr/bin:/bin:/usr/sbin:/sbin`, so swiftkube
-  can't find a plugin that Homebrew or mise installed. `LoginPath` reads the PATH from the user's login
-  shell once per launch, with a five-second limit, and `ExecPlugin` looks the command up there.
-- swiftkube ignores the kubeconfig's `env` entries and reads the credential once. Binnacle passes
-  `env` and `KUBERNETES_EXEC_INFO` to the plugin, and runs it again before the credential expires.
-- swiftkube keeps only the token from a plugin's output, but a plugin can print a client
-  certificate instead.
+An app opened from Finder gets launchd's PATH, `/usr/bin:/bin:/usr/sbin:/sbin`, which doesn't
+include the directories where Homebrew and mise install plugins. `LoginPath` reads the PATH from the
+user's login shell once per launch, with a five-second limit, and `ExecPlugin` looks the command up
+on that PATH. `ExecPlugin` also passes the kubeconfig's `env` entries and `KUBERNETES_EXEC_INFO` to
+the plugin. `Credentials` runs the plugin again before the credential expires.
 
 ```mermaid
 sequenceDiagram

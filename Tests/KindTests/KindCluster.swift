@@ -63,7 +63,7 @@ struct TestNamespace {
     /// namespace whether or not `body` throws.
     static func with(image: String = busybox, _ body: (TestNamespace, LiveCluster) async throws -> Void) async throws {
         let kubeconfig = try KindCluster.kubeconfig()
-        let transport = try Transport(config: kubeconfig.clientConfig(context: KindCluster.admin))
+        let transport = try Transport(kubeconfig.connection(context: KindCluster.admin))
         let name = "binnacle-kt-\(UUID().uuidString.prefix(8).lowercased())"
         defer { transport.invalidate() }
 

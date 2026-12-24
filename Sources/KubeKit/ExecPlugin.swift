@@ -1,12 +1,11 @@
 import Foundation
-import SwiftkubeClient
 
 /// A kubeconfig user's `exec` entry: a command that prints a credential, such as `kubelogin`,
 /// `aws eks get-token`, or `gcloud`.
 ///
-/// Binnacle runs exec plugins itself instead of letting swiftkube run them. `resolve` looks the
-/// command up on the login shell's PATH (``LoginPath``), `run` passes the kubeconfig's `env`
-/// entries to the plugin, and ``Credentials`` runs the plugin again before its credential expires.
+/// `resolve` looks the command up on the login shell's PATH (``LoginPath``), `run` passes the
+/// kubeconfig's `env` entries to the plugin, and ``Credentials`` runs the plugin again before its
+/// credential expires.
 public struct ExecPlugin: Sendable, Equatable {
     public let command: String
     public let arguments: [String]
@@ -23,7 +22,7 @@ public struct ExecPlugin: Sendable, Equatable {
         self.installHint = installHint
     }
 
-    init(_ config: ExecConfig) {
+    init(_ config: KubeconfigFile.Exec) {
         self.init(
             command: config.command, arguments: config.args ?? [],
             environment: Dictionary((config.env ?? []).map { ($0.name, $0.value) }, uniquingKeysWith: { _, last in last }),

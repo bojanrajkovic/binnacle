@@ -41,7 +41,7 @@ import Testing
             let text = String(decoding: context.document, as: UTF8.self)
             #expect(text.contains("invented-\(name)"))
             #expect(text.contains("https://\(name).example"))
-            #expect(try Kubeconfig(context).clientConfig(context: name).masterURL.host() == "\(name).example")
+            #expect(try Kubeconfig(context).connection(context: name).server.host() == "\(name).example")
         }
     }
 
@@ -62,7 +62,7 @@ import Testing
         ("auth-provider: {name: gcp, config: {}}", .plugin("gcp")),
         ("client-certificate: /certs/a.pem, client-key-data: aW52ZW50ZWQ=", .file("/certs/a.pem")),
         ("client-certificate-data: aW52ZW50ZWQ=, client-key: /certs/a.key", .file("/certs/a.key")),
-        ("token-file: /run/token", .file("/run/token")),
+        ("tokenFile: /run/token", .file("/run/token")),
     ])
     func aUserThatNeedsTheMacIsUnsupported(user: String, problem: ImportProblem) throws {
         #expect(try split(user: user).problem == problem)
@@ -75,7 +75,7 @@ import Testing
     /// Kubernetes uses the inline value when a kubeconfig has both.
     @Test func anInlineValueWinsOverAFile() throws {
         let candidate = try split(
-            cluster: ", certificate-authority: /certs/ca.pem, certificate-authority-data: aW52ZW50ZWQ=", user: "token: invented, token-file: /run/token")
+            cluster: ", certificate-authority: /certs/ca.pem, certificate-authority-data: aW52ZW50ZWQ=", user: "token: invented, tokenFile: /run/token")
         #expect(candidate.problem == nil)
     }
 
@@ -89,9 +89,9 @@ import Testing
             """])
         let candidates = try kubeconfig.inliningCertificates { $0.contains("gone") ? nil : Data("contents of \($0)".utf8) }.importCandidates()
         let loaded = try Kubeconfig(try #require(candidates.first?.stored))
-        #expect(loaded.merged.clusters?.first?.cluster.certificateAuthorityData == Data("contents of /certs/ca.pem".utf8))
-        #expect(loaded.merged.users?.first?.authInfo.clientCertificateData == Data("contents of /certs/a.pem".utf8))
-        #expect(loaded.merged.users?.first?.authInfo.clientKeyData == Data("contents of /certs/a.key".utf8))
+        #expect(loaded.merged.clusters.first?.cluster.certificateAuthorityData == Data("contents of /certs/ca.pem".utf8))
+        #expect(loaded.merged.users.first?.user.clientCertificateData == Data("contents of /certs/a.pem".utf8))
+        #expect(loaded.merged.users.first?.user.clientKeyData == Data("contents of /certs/a.key".utf8))
         #expect(candidates.last?.problem == .file("/certs/gone.pem"))
     }
 

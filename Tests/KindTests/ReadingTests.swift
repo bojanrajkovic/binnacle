@@ -41,8 +41,8 @@ struct ReadingTests {
     @Test func aCertificateFromAnotherAuthorityIsRejected() async throws {
         var kubeconfig = try KindCluster.kubeconfig()
         let authority = try Data(contentsOf: URL(fileURLWithPath: try #require(KindCluster.kubeconfigPath)).deletingLastPathComponent().appending(path: "tls/ca.crt"))
-        for index in kubeconfig.merged.clusters?.indices ?? 0..<0 {
-            kubeconfig.merged.clusters?[index].cluster.certificateAuthorityData = authority
+        for index in kubeconfig.merged.clusters.indices {
+            kubeconfig.merged.clusters[index].cluster.certificateAuthorityData = authority
         }
         let info = try #require(kubeconfig.contexts.first { $0.name == KindCluster.admin })
         let cluster = try await LiveCluster(kubeconfig: kubeconfig, context: info)
