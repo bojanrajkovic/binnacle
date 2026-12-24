@@ -35,13 +35,16 @@ public final class AppModel {
     /// The store for the contexts that the Mac app syncs. Nil on iPhone and iPad, and with demo
     /// data.
     private let syncStore: SyncedContextStore?
+    /// The tokens from the user's sign-ins to OIDC providers. Only an iPhone or iPad uses them.
+    private let signIns: SignInStore
     /// The contexts that the last reload read from the Keychain. Nil on the Mac and with demo data.
     private var device: DeviceContexts?
     private var readOnlyWatch: Task<Void, Never>?
 
-    public init(settings: Settings = Settings(), source: ContextSource, syncStore: SyncedContextStore? = nil) {
+    public init(settings: Settings = Settings(), source: ContextSource, syncStore: SyncedContextStore? = nil, signIns: SignInStore = .keychain) {
         self.settings = settings
         self.source = source
+        self.signIns = signIns
         self.syncStore = syncStore
         reloadKubeconfig()
         if syncStore != nil { syncReadOnlyChanges() }
@@ -61,6 +64,8 @@ public final class AppModel {
                 kubeconfigs = try latest.all.map(Kubeconfig.init)
                 device = latest
                 settings.readOnlyOnMac = Set(latest.synced.filter(\.isReadOnly).map(\.context.name))
+                // If this fails, the next reload tries again.
+                try? signIns.removeUnused(by: kubeconfigs)
             }
             var seen = Set<String>()
             contexts = kubeconfigs.flatMap(\.contexts).filter { seen.insert($0.name).inserted }
@@ -158,12 +163,7 @@ public final class AppModel {
         if case .demo = source {
             opened = DemoCluster(context: context)
         } else {
-            // Compares names instead of whole contexts, because a reload can change a context's
-            // namespace while a window still has the old value.
-            guard let kubeconfig = kubeconfigs.first(where: { $0.contexts.contains { $0.name == context.name } }) else {
-                throw KubeconfigError.unusableContext(context.name)
-            }
-            opened = try await LiveCluster(kubeconfig: kubeconfig, context: context)
+            opened = try await LiveCluster(kubeconfig: kubeconfig(for: context), context: context, signIns: signIns)
         }
         // Another window opened the same context while this one waited.
         if let cluster = clusters[context.name] {
@@ -172,6 +172,21 @@ public final class AppModel {
         }
         clusters[context.name] = opened
         return opened
+    }
+
+    /// Signs in to the context's OIDC provider. `openPage` shows the provider's page until it redirects
+    /// to a URL with the given scheme, and returns that URL.
+    public func signIn(to context: ContextInfo, openPage: @MainActor (_ page: URL, _ scheme: String) async throws -> URL) async throws {
+        try await kubeconfig(for: context).signIn(context: context.name, signIns: signIns, openPage: openPage)
+    }
+
+    /// Returns the kubeconfig that contains the context. This compares names instead of whole contexts,
+    /// because a reload can change a context's namespace while a window still has the old value.
+    private func kubeconfig(for context: ContextInfo) throws -> Kubeconfig {
+        guard let kubeconfig = kubeconfigs.first(where: { $0.contexts.contains { $0.name == context.name } }) else {
+            throw KubeconfigError.unusableContext(context.name)
+        }
+        return kubeconfig
     }
 
     /// Closes the client for a context, so the next `connect` uses the credentials from the last

@@ -92,7 +92,7 @@ struct MainView: View {
         case .connecting:
             ProgressView("Connecting to \(model.context?.name ?? "")…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .failed(let problem):
+        case .failed(let problem), .needsSignIn(let problem):
             ContentUnavailableView {
                 Label("Can't connect to \(model.context?.name ?? "the cluster")", systemImage: "bolt.horizontal.circle")
             } description: {

@@ -26,9 +26,10 @@ public final class LiveCluster: ClusterClient {
     }
 
     /// Connects to a context. For a user with an exec plugin, this runs the plugin, which can take
-    /// seconds or wait for a sign-in in the browser.
-    public convenience init(kubeconfig: Kubeconfig, context: ContextInfo) async throws {
-        try await self.init(kubeconfig: kubeconfig, context: context, credentials: kubeconfig.credentials(context: context.name))
+    /// seconds or wait for a sign-in in the browser. On iPhone and iPad, this throws
+    /// ``SignInRequired`` when the user has to sign in first.
+    public convenience init(kubeconfig: Kubeconfig, context: ContextInfo, signIns: SignInStore = .keychain) async throws {
+        try await self.init(kubeconfig: kubeconfig, context: context, credentials: kubeconfig.credentials(context: context.name, signIns: signIns))
     }
 
     init(kubeconfig: Kubeconfig, context: ContextInfo, credentials: Credentials?) async throws {

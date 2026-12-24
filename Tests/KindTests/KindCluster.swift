@@ -21,7 +21,7 @@ enum KindCluster {
     /// throws.
     static func with<T>(_ context: String = admin, _ body: (LiveCluster) async throws -> T) async throws -> T {
         let kubeconfig = try kubeconfig()
-        return try await with(context, in: kubeconfig, credentials: kubeconfig.credentials(context: context), body)
+        return try await with(context, in: kubeconfig, credentials: kubeconfig.credentials(context: context, signIns: .memory()), body)
     }
 
     /// Connects to a context with the given kubeconfig and credentials, runs `body`, and shuts the

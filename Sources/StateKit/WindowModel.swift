@@ -77,6 +77,10 @@ public final class WindowModel {
         case connecting
         case connected(version: String)
         case failed(String)
+        /// The user has to sign in on the OIDC provider's page. The text is the reason for signing in,
+        /// or the error from the last try. Only the iPhone and iPad app uses this case, because on a
+        /// Mac the credential plugin signs in.
+        case needsSignIn(String)
     }
 
     public let app: AppModel
@@ -85,6 +89,8 @@ public final class WindowModel {
 
     public private(set) var context: ContextInfo?
     public private(set) var connection: Connection = .idle
+    /// The version of the cluster that the window last connected to.
+    private var clusterVersion = ""
     public private(set) var types: [ResourceType] = []
     public private(set) var namespaces: [String] = []
     public private(set) var namespace: NamespaceChoice = .all
@@ -296,7 +302,12 @@ public final class WindowModel {
             self.cluster = cluster
             self.types = loadedTypes
             namespaces = loadedNamespaces
+            clusterVersion = loadedVersion
             connection = .connected(version: loadedVersion)
+        } catch let reason as SignInRequired {
+            guard attempt == connectAttempt else { return }
+            connection = .needsSignIn(reason.localizedDescription)
+            return
         } catch {
             guard attempt == connectAttempt else { return }
             log.error("connect to \(context.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
@@ -309,6 +320,33 @@ public final class WindowModel {
             await show(.resource(first))
         }
         startCountPoll()
+    }
+
+    /// Signs in to the context's OIDC provider and connects. `openPage` shows the sign-in page, and
+    /// throws a `CancellationError` when the user closes it.
+    public func signIn(openPage: @MainActor (_ page: URL, _ scheme: String) async throws -> URL) async {
+        guard case .needsSignIn = connection, let context else { return }
+        let attempt = connectAttempt
+        do {
+            try await app.signIn(to: context, openPage: openPage)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard attempt == connectAttempt else { return }
+            log.error("sign-in for \(context.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            connection = .needsSignIn(error.localizedDescription)
+            return
+        }
+        // The user picked another context while the page was open.
+        guard attempt == connectAttempt else { return }
+        if cluster == nil {
+            await connect(to: context)
+        } else {
+            // The sign-in expired while the window was connected, so this resumes with the same table
+            // and namespace.
+            connection = .connected(version: clusterVersion)
+            await resume()
+        }
     }
 
     /// Leaves the context. The client stays open: `AppModel` shares it with other windows and
@@ -361,7 +399,7 @@ public final class WindowModel {
     /// why the shell ended and has a Reconnect button.
     public func resume() async {
         switch connection {
-        case .idle, .connecting: return
+        case .idle, .connecting, .needsSignIn: return
         case .failed:
             if let context { await connect(to: context) }
         case .connected:
@@ -626,6 +664,8 @@ public final class WindowModel {
             guard load == tableLoad, case .resource(type) = destination else { return }
             isLoading = false
             tableProblem = error.localizedDescription
+            // The sign-in expired while the window was connected.
+            if let reason = error as? SignInRequired { connection = .needsSignIn(reason.localizedDescription) }
         }
         // The check is another request, so it runs on its own and the table doesn't wait for it.
         if let scope = scopes.last, scope.entry == .children, !scope.originDeleted { Task { await checkOrigin() } }

@@ -85,7 +85,10 @@ This file lists what works, what is built but unverified, what isn't built, and 
   in Settings and starts off. A context that's read-only on the Mac is also read-only on the other
   devices. Contexts that use a token file or an unsupported credential plugin don't sync.
 - On iPhone and iPad, Binnacle signs in to the OIDC provider directly for a context that uses
-  kubelogin with the client credentials grant.
+  kubelogin with the browser or client credentials grant. For the browser grant, the app shows
+  **Sign In…**, which opens the provider's page. The app stays signed in after a relaunch if the
+  provider issues refresh tokens. If the sign-in expires while a cluster is open, the app returns to
+  the same table and namespace after the user signs in again.
 - Delete, restart, and scale on iPhone and iPad, from a card's context menu or the object page's
   menu, with the Mac's confirmations.
 - After the iPhone or iPad app returns from the background, it reloads the table and reads followed
@@ -108,8 +111,11 @@ The tests started a service forward and a pod forward, watched the traffic count
 replaced a service's pods during a forward, and stopped a forward to check that the local port
 closed.
 
-On the Mac, `SignInTests` ran Binnacle's client credentials sign-in against the same cluster. The
-tests covered an expired token and a wrong client secret. The sign-in is untested on a device.
+On the Mac, `SignInTests` ran both of Binnacle's OIDC sign-ins against the same cluster. The tests
+covered expired tokens, a rejected refresh token, and a wrong client secret. In the iPhone Duo
+simulator, the app signed in with both grants. The browser test covered closing the sign-in page,
+relaunching the app, letting a sign-in expire, and switching to another app while the page was open.
+OIDC sign-in is untested on a device.
 
 The iPhone app has been run in the iPhone Duo simulator against that cluster: importing, replacing,
 and removing a context, connecting again after a relaunch, opening a shell, and reading a pod's logs
@@ -130,6 +136,6 @@ ticket is stapled.
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
 - YAML editing and Helm.
 - On iPhone and iPad: contexts that use a credential plugin other than kubelogin, kubelogin grants
-  other than client credentials, port-forwards, and Transfer Files.
+  other than the browser and client credentials grants, port-forwards, and Transfer Files.
 
 [PLAN.md](PLAN.md#later) lists the planned work.

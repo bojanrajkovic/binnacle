@@ -105,8 +105,7 @@ done
 curl -sf --cacert "$out/tls/ca.crt" "$issuer/.well-known/openid-configuration" > /dev/null \
   || { echo "✗ Dex isn't responding at $issuer" >&2; exit 1; }
 
-# Dex keeps its signing keys in memory, so the API server rejects tokens that an earlier Dex pod
-# signed.
+# A new cluster has new signing keys, so its API server rejects tokens from the old cluster.
 rm -rf "$out/cache"
 
 # Adds a context and a user that signs in through kubelogin. The first argument names both, and the
