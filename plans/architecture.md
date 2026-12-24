@@ -142,6 +142,13 @@ stops partway through a line. Most large events arrive in more than one read.
 PKCS#12 identity in memory, and a custom CA becomes the trust anchor for the server's
 certificate.
 
+Binnacle checks the server's certificate unless the kubeconfig contains `insecure-skip-tls-verify:
+true`. swiftkube skips the check when `insecure-skip-tls-verify` is missing, so
+`Kubeconfig.clientConfig` sets a missing value to `false`. Both apps turn off App Transport Security,
+because it rejects a certificate from a private CA even when the kubeconfig contains that CA.
+Binnacle ignores `tls-server-name`, so it can't connect to a server whose certificate is valid only
+for the name in that setting.
+
 ### Credential plugins
 
 A kubeconfig user can name an exec plugin, which is a command that prints a credential. Examples

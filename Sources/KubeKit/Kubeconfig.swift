@@ -94,6 +94,12 @@ public struct Kubeconfig: Sendable {
                 break
             }
         }
+        // When the kubeconfig doesn't contain `insecure-skip-tls-verify`, swiftkube skips the check of the
+        // server's certificate, but kubectl performs it. Setting the missing value to `false` makes
+        // swiftkube perform the check too.
+        for index in config.clusters?.indices ?? 0..<0 where config.clusters?[index].cluster.insecureSkipTLSVerify == nil {
+            config.clusters?[index].cluster.insecureSkipTLSVerify = false
+        }
         guard let result = try KubernetesClientConfig.from(kubeConfig: config, contextName: context, logger: nil) else {
             throw KubeconfigError.unusableContext(context)
         }

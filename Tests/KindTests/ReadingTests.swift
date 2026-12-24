@@ -36,4 +36,20 @@ struct ReadingTests {
             _ = try await cluster.events(for: ref)
         }
     }
+
+    /// Trusts only Dex's certificate authority, which didn't issue the API server's certificate.
+    @Test func aCertificateFromAnotherAuthorityIsRejected() async throws {
+        var kubeconfig = try KindCluster.kubeconfig()
+        let authority = try Data(contentsOf: URL(fileURLWithPath: try #require(KindCluster.kubeconfigPath)).deletingLastPathComponent().appending(path: "tls/ca.crt"))
+        for index in kubeconfig.merged.clusters?.indices ?? 0..<0 {
+            kubeconfig.merged.clusters?[index].cluster.certificateAuthorityData = authority
+        }
+        let info = try #require(kubeconfig.contexts.first { $0.name == KindCluster.admin })
+        let cluster = try await LiveCluster(kubeconfig: kubeconfig, context: info)
+        // `serverVersion` uses `Transport`, and `resourceTypes` uses swiftkube.
+        let error = await #expect(throws: URLError.self) { try await cluster.serverVersion() }
+        await #expect(throws: (any Error).self) { try await cluster.resourceTypes() }
+        await cluster.shutdown()
+        #expect(error?.code == .serverCertificateUntrusted, "\(String(describing: error))")
+    }
 }

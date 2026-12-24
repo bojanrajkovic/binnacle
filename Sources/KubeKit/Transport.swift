@@ -291,7 +291,7 @@ extension Transport: URLSessionDelegate {
             guard let anchors else { return (.performDefaultHandling, nil) }
             SecTrustSetAnchorCertificates(trust, anchors.certificates as CFArray)
             SecTrustSetAnchorCertificatesOnly(trust, true)
-            return SecTrustEvaluateWithError(trust, nil) ? (.useCredential, URLCredential(trust: trust)) : (.cancelAuthenticationChallenge, nil)
+            return SecTrustEvaluateWithError(trust, nil) ? (.useCredential, URLCredential(trust: trust)) : (.rejectProtectionSpace, nil)
 
         default:
             return (.performDefaultHandling, nil)
