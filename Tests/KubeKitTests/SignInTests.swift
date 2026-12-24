@@ -89,6 +89,26 @@ import Testing
     }
 }
 
+@Suite struct RedirectListenerTests {
+    @Test func aRestartedListenerStillReceivesTheRedirect() async throws {
+        let listener = try await RedirectListener(redirects: (41800...41809).compactMap { URL(string: "http://localhost:\($0)") })
+        defer { listener.stop() }
+        for _ in 1...3 {
+            try await listener.restart()
+            let missing = listener.redirect.appending(path: "favicon.ico")
+            let (_, response) = try await URLSession(configuration: .ephemeral).data(from: missing)
+            #expect((response as? HTTPURLResponse)?.statusCode == 404)
+        }
+    }
+
+    @Test func aStoppedListenerDoesNotRestart() async throws {
+        let listener = try await RedirectListener(redirects: (41810...41819).compactMap { URL(string: "http://localhost:\($0)") })
+        listener.stop()
+        try await listener.restart()
+        await #expect(throws: URLError.self) { try await URLSession(configuration: .ephemeral).data(from: listener.redirect) }
+    }
+}
+
 @Suite struct SignInStoreTests {
     @Test func removesOnlyUnusedSignIns() throws {
         let kubeconfig = try Kubeconfig(documents: ["""

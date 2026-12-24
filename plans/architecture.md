@@ -226,6 +226,9 @@ sign-in page when it reaches that address. `RedirectListener` is a small web ser
 app. It receives the provider's redirect and responds with a second redirect, to a
 `binnacle-sign-in` URL. iOS then closes the page and passes the URL to Binnacle.
 
+`RedirectListener` starts listening again each time Binnacle returns to the foreground, because iOS
+closes a suspended app's sockets.
+
 ```mermaid
 sequenceDiagram
     actor User
