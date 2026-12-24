@@ -2,6 +2,14 @@ import Foundation
 import KubeKit
 import Observation
 
+/// Tells `AppModel` where to load its contexts from.
+public enum ContextSource {
+    /// `AppModel` uses the invented contexts and clusters from `DemoCluster`.
+    case demo
+    /// A closure that loads a kubeconfig. `AppModel` calls it at launch and on every reload.
+    case kubeconfig(@MainActor () throws -> Kubeconfig)
+}
+
 /// State every window shares: the kubeconfig's contexts, the preferences, and the port-forwards.
 @Observable @MainActor
 public final class AppModel {
@@ -16,23 +24,22 @@ public final class AppModel {
     /// One client per context, shared by every window on it and by its port-forwards. A client
     /// stays open until the app quits, so closing a window can't cut a forward off.
     private var clusters: [String: any ClusterClient] = [:]
-    /// With demo data, no kubeconfig is read and no cluster is contacted.
-    public let isDemo: Bool
+    private let source: ContextSource
 
-    public init(settings: Settings = Settings(), demo: Bool = false) {
+    public init(settings: Settings = Settings(), source: ContextSource) {
         self.settings = settings
-        isDemo = demo
+        self.source = source
         reloadKubeconfig()
     }
 
     public func reloadKubeconfig() {
-        if isDemo {
+        guard case .kubeconfig(let load) = source else {
             contexts = DemoCluster.contexts
             currentContext = contexts.first?.name
             return
         }
         do {
-            let loaded = try Kubeconfig.load()
+            let loaded = try load()
             kubeconfig = loaded
             contexts = loaded.contexts
             currentContext = loaded.current
@@ -54,7 +61,7 @@ public final class AppModel {
     public func connect(to context: ContextInfo) async throws -> any ClusterClient {
         if let cluster = clusters[context.name] { return cluster }
         let opened: any ClusterClient
-        if isDemo {
+        if case .demo = source {
             opened = DemoCluster(context: context)
         } else {
             guard let kubeconfig else { throw KubeconfigError.unusableContext(context.name) }

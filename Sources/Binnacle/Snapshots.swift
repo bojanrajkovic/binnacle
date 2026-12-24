@@ -69,7 +69,7 @@ enum Snapshots {
 
         guard let defaults = UserDefaults(suiteName: "binnacle-snapshots") else { return }
         defaults.removePersistentDomain(forName: "binnacle-snapshots")
-        let app = AppModel(settings: StateKit.Settings(defaults: defaults), demo: demo)
+        let app = AppModel(settings: StateKit.Settings(defaults: defaults), source: demo ? .demo : .kubeconfig { try Kubeconfig.load() })
         let model = WindowModel(app: app)
         guard let context = app.initialContext else {
             print("no context: \(app.kubeconfigProblem ?? "the kubeconfig is empty")")

@@ -14,7 +14,7 @@ import Testing
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         settings = Settings(defaults: defaults)
-        app = AppModel(settings: settings, demo: true)
+        app = AppModel(settings: settings, source: .demo)
         window = WindowModel(app: app)
         await window.connect(to: try #require(app.initialContext))
     }
@@ -459,7 +459,7 @@ import Testing
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         settings = Settings(defaults: defaults)
-        let app = AppModel(settings: settings, demo: true)
+        let app = AppModel(settings: settings, source: .demo)
         window = WindowModel(app: app)
         await window.connect(to: try #require(app.initialContext))
     }

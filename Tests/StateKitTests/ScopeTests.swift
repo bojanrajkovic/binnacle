@@ -12,7 +12,7 @@ import Testing
         let suite = "binnacle-tests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
-        let app = AppModel(settings: Settings(defaults: defaults), demo: true)
+        let app = AppModel(settings: Settings(defaults: defaults), source: .demo)
         window = WindowModel(app: app)
         await window.connect(to: try #require(app.initialContext))
     }
