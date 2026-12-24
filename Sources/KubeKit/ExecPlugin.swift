@@ -62,7 +62,7 @@ public struct ExecPlugin: Sendable, Equatable {
         let output = Pipe()
         process.standardOutput = output
         let (exits, stderr) = try running.start()
-        let stdout = Task.detached { output.fileHandleForReading.readDataToEndOfFile() }
+        let stdout = Task.detached { await output.fileHandleForReading.readAll() }
         let status: Int32? = await withTaskGroup(of: Int32?.self) { group in
             group.addTask { await exits.first { _ in true } }
             group.addTask {
@@ -100,7 +100,7 @@ final class RunningProcess: @unchecked Sendable {
         let (exits, exited) = AsyncStream.makeStream(of: Int32.self)
         process.terminationHandler = { exited.yield($0.terminationStatus); exited.finish() }
         try process.run()
-        return (exits, Task.detached { errors.fileHandleForReading.readDataToEndOfFile() })
+        return (exits, Task.detached { await errors.fileHandleForReading.readAll() })
     }
 }
 
@@ -135,5 +135,18 @@ public actor Credentials {
     /// the plugin again. If another request already replaced the cached credential, `reject` keeps the new one.
     public func reject(_ secret: ExecCredential.Secret) {
         if cached?.secret == secret { cached = nil }
+    }
+}
+
+extension FileHandle {
+    /// Starts a thread that reads to the end of the file, and returns the data.
+    ///
+    /// `readDataToEndOfFile` blocks its thread until every process that writes to the pipe closes
+    /// it. Swift runs all tasks on about one thread per CPU core. If tasks made that call, a few
+    /// hung processes could block all of those threads, and timeouts couldn't run.
+    func readAll() async -> Data {
+        await withCheckedContinuation { continuation in
+            Thread.detachNewThread { continuation.resume(returning: self.readDataToEndOfFile()) }
+        }
     }
 }
