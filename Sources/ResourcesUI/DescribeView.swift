@@ -14,22 +14,33 @@ public struct DescribeView: View {
         List {
             ForEach(description.sections) { section in
                 Section(section.title) {
-                    ForEach(section.rows) { row in
-                        LabeledContent {
-                            Text(row.value)
-                                .font(Theme.code)
-                                .textSelection(.enabled)
-                                .multilineTextAlignment(.trailing)
-                                .lineLimit(4)
-                        } label: {
-                            Text(row.label).lineLimit(1).truncationMode(.middle)
-                        }
-                    }
+                    ForEach(section.rows, content: row)
                 }
             }
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
+    }
+
+    private func row(_ row: ObjectDescription.Row) -> some View {
+        #if os(macOS)
+        LabeledContent {
+            Text(row.value)
+                .font(Theme.code)
+                .textSelection(.enabled)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(4)
+        } label: {
+            Text(row.label).lineLimit(1).truncationMode(.middle)
+        }
+        #else
+        // Each value goes below its label. If they shared a line, long labels and values would wrap
+        // at a different place in each row.
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.label).font(.subheadline).foregroundStyle(.secondary)
+            Text(row.value).font(Theme.code).textSelection(.enabled)
+        }
+        #endif
     }
 }
 

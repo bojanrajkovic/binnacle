@@ -24,6 +24,7 @@ This file lists what works, what is built but unverified, what isn't built, and 
   owner alone in its type's table, as k9s does. `⇧J` on a ReplicaSet then shows its Deployment.
   On a row with several owners, `⇧J` lists them in the command palette, controller first.
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
+  The filter ignores a leading `/`.
   Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
   pattern then filters the rows that come back. Sort by any column.
 - Hide and show columns from the table header's context menu. Drag a header to move or resize its
@@ -36,7 +37,7 @@ This file lists what works, what is built but unverified, what isn't built, and 
   current mode's default.
 - The command palette opens over the table or a detail page with `:`, `⌘K`, or the Go to
   Resource toolbar button. It runs resource names and short names, `ns <name>`, `ctx <name>`,
-  and `pf`, and shows completions.
+  and `pf`. It completes resource types, namespaces, and contexts.
 - CPU and memory use on Pods and Nodes when the cluster runs metrics-server, refreshed every 15
   seconds. Pods also show CPU and memory as a percentage of their requests and limits, sidecars
   included. Nodes show them as a percentage of their allocatable resources.
@@ -70,9 +71,12 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - k9s keys on the table. Every action on an object is also in the menu bar and the row's context
   menu.
 - An iPhone and iPad app. It lists the resource types, shows a card for each object, and opens an
-  object in the five detail tabs. The cards page has namespace, sort, and filter controls. A narrow
-  screen shows one page at a time, and a wide screen shows two. A shell keeps running when an iPhone
-  Duo folds or unfolds.
+  object in the five detail tabs. A narrow screen shows one page at a time, and a wide screen shows
+  two. A shell keeps running when an iPhone Duo folds or unfolds.
+- On iPhone and iPad, the namespace menu is above the cards. The search field accepts the same
+  filters as the Mac's filter field. Text that starts with `:` is a command, such as
+  `:deploy kube-system`, `:ns payments`, or `:ctx staging`, and the field suggests completions for
+  it. `:pf` works only on the Mac.
 - On iPhone and iPad, contexts come from a kubeconfig that you import from Files, or open in Binnacle
   from another app. The import lists the contexts that the device can't use, with the reason, and
   asks before it replaces a context. On the Contexts screen, you can mark a context read-only or

@@ -227,6 +227,32 @@ import Testing
         #expect(window.replicas(of: try #require(window.selectedRow)) == 3)
     }
 
+    @Test func theSearchFieldAcceptsFiltersAndCommands() async throws {
+        window.searchText = "ledger"
+        #expect(window.filterText == "ledger")
+        #expect(window.commandText == nil)
+
+        window.searchText = ":depl"
+        #expect(window.filterText.isEmpty)
+        #expect(window.searchText == ":depl")
+        await window.submitSearch()
+        #expect(window.currentType?.id == "deployments.apps")
+        #expect(window.searchText.isEmpty)
+    }
+
+    @Test func returnRunsTheCompletionTheUserMovedTo() {
+        let names = window.completions(for: "ns ")
+        #expect(window.commandLine(for: "ns ", highlighted: 1) == names[1].line(replacing: "ns "))
+    }
+
+    @Test func returnCompletesOnlyAPartlyTypedName() {
+        #expect(window.commandLine(for: "ns pay") == "ns payments")
+        #expect(window.commandLine(for: "ns ") == "ns ")
+        #expect(window.commandLine(for: "ctx") == "ctx")
+        #expect(window.commandLine(for: "po payments") == "po payments")
+        #expect(window.commandLine(for: "ns nowhere") == "ns nowhere")
+    }
+
     @Test func theDetailPageLoadsItsTab() async throws {
         window.detail = .describe
         await window.refreshDetail()

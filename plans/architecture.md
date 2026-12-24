@@ -206,7 +206,8 @@ that grade.
 
 `RowFilter` holds the filter field's two parts. The label chips go to the server as one label
 selector, joined with commas, which Kubernetes reads as "all of these". The typed pattern then
-keeps the rows where any cell matches; a leading `!` inverts it. Typing `-l <selector>` and
+keeps the rows where any cell matches; a leading `!` inverts it. `RowFilter` ignores a leading `/`.
+Typing `-l <selector>` and
 pressing Return turns the selector into a chip. The selector reaches the server only after
 Return, so typing it doesn't list the type again on every keystroke. Until then, `RowFilter`
 ignores the `-l` text instead of matching it as a pattern. Return makes one chip from the whole
@@ -587,9 +588,15 @@ with the kind.
 `Command` parses the command palette's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, `pf`, or `owner <Kind>/<name>`.
 `Command.completions` lists the types that match the text. After `owner`, it lists the selected
-row's owners instead. Each `Completion` builds the line that Return runs.
+row's owners. After `ns` it lists namespaces, and after `ctx` it lists contexts. Each `Completion` builds its
+command line, and `WindowModel.commandLine` decides whether Return runs that line or the typed text.
 
-The palette is a panel over the table or the detail page, open while `WindowModel.commandText`
+On iPhone and iPad, the user types both filters and commands in the search field.
+If the text starts with `:`, `WindowModel.searchText` stores the rest in `commandText`. Otherwise,
+it stores the text in `filterText`. `searchText` returns exactly what the user typed, because rewriting a search field's text during
+typing can lose keystrokes.
+
+On the Mac, the palette is a panel over the table or the detail page, open while `WindowModel.commandText`
 isn't nil. On macOS, SwiftUI's `@FocusState` can't focus a text field inside a toolbar item, so
 the palette is a panel instead of a toolbar field. The palette closes on Esc, on Return, or when
 its field loses focus. `WindowModel` then sets `focusRequest` to `.detail` if a detail page is
