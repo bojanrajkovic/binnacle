@@ -107,9 +107,8 @@ once their checks pass. Major updates, and minor updates to 0.x versions, wait f
 | Swift packages | `Package.swift` | No |
 | Xcode | `.xcode-version` | No |
 
-Swift package updates wait for a person, because Binnacle works around bugs in swiftkube and
-builds the Shell tab on libghostty. After each update, someone tests the workarounds and the
-Shell tab by hand. Xcode updates wait too: the new Xcode has to be installed on each Mac that
+Swift package updates wait for a person, because Binnacle builds the Shell tab on libghostty. After
+each update, someone tests the Shell tab by hand. Xcode updates wait too: the new Xcode has to be installed on each Mac that
 builds Binnacle before the update merges.
 
 Renovate finds Swift packages by reading `.package(url:)` calls, so `Package.swift` declares

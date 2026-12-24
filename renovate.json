@@ -33,7 +33,7 @@
       ]
     },
     {
-      "description": "Swift package updates wait for a person. Binnacle works around bugs in swiftkube and builds the Shell tab on libghostty, so after each update someone tests the workarounds and the Shell tab by hand",
+      "description": "Swift package updates wait for a person. Binnacle builds the Shell tab on libghostty, so after each update someone tests the Shell tab by hand",
       "matchManagers": ["swift"],
       "automerge": false,
       "postUpgradeTasks": {

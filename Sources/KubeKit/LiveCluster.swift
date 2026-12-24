@@ -18,10 +18,10 @@ public final class LiveCluster: ClusterClient {
     }
 
     init(kubeconfig: Kubeconfig, context: ContextInfo, credentials: Credentials?) async throws {
-        let credential = try await credentials?.current()
-        let config = try kubeconfig.clientConfig(context: context.name, credential: credential)
+        let settings = try kubeconfig.connection(context: context.name, credentials: credentials)
+        _ = try await credentials?.current()
         self.context = context
-        transport = try Transport(config: config, credentials: credentials)
+        transport = Transport(settings)
         log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "cluster.\(context.name)")
     }
 

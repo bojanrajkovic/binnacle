@@ -17,10 +17,8 @@ let package = Package(
         .library(name: "BinnacleShared", targets: ["KubeKit", "StateKit", "BinnacleUI", "ResourcesUI", "LogsUI", "ShellUI", "ContextsUI"]),
     ],
     dependencies: [
-        // Kubeconfig loading, exec credential plugins, API discovery, and watches.
-        .package(url: "https://github.com/swiftkube/client.git", from: "0.26.0"),
-        // swiftkube hands back the client certificate as NIOSSL types. KubeKit converts them for URLSession.
-        .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.39.1"),
+        // Parses kubeconfigs, which are YAML.
+        .package(url: "https://github.com/jpsim/Yams.git", from: "5.4.0"),
         // Requests tokens from OIDC providers and checks the ID tokens. Only the iPhone and iPad app signs
         // in this way, because the Mac app runs kubelogin.
         .package(url: "https://github.com/openid/AppAuth-iOS.git", from: "3.1.0"),
@@ -34,8 +32,7 @@ let package = Package(
         .target(
             name: "KubeKit",
             dependencies: [
-                .product(name: "SwiftkubeClient", package: "client"),
-                .product(name: "NIOSSL", package: "swift-nio-ssl"),
+                "Yams",
                 .product(name: "AppAuthCore", package: "AppAuth-iOS"),
             ],
             swiftSettings: swift6

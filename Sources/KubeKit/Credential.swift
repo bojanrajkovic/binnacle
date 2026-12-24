@@ -1,5 +1,4 @@
 import Foundation
-import SwiftkubeClient
 
 /// A credential from a kubeconfig exec plugin or an OIDC provider. It holds a bearer token or a
 /// client certificate, and the time the credential expires.

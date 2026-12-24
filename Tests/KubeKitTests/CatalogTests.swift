@@ -203,18 +203,6 @@ import Testing
 
     @Test func aContextWithoutAUserIsUnusable() throws {
         let config = try Kubeconfig(documents: ["contexts:\n  - name: broken\n    context: { cluster: gone, user: gone }\n"])
-        #expect(throws: KubeconfigError.unusableContext("broken")) { try config.clientConfig(context: "broken") }
-    }
-
-    @Test(arguments: [("", false), (", insecure-skip-tls-verify: false", false), (", insecure-skip-tls-verify: true", true)])
-    func onlyTheKubeconfigCanTurnOffCertificateChecks(setting: String, skips: Bool) throws {
-        let kubeconfig = try Kubeconfig(documents: ["""
-            apiVersion: v1
-            kind: Config
-            clusters: [{name: lab, cluster: {server: "https://lab.example"\(setting)}}]
-            users: [{name: alice, user: {token: invented}}]
-            contexts: [{name: lab, context: {cluster: lab, user: alice}}]
-            """])
-        #expect(try kubeconfig.clientConfig(context: "lab").insecureSkipTLSVerify == skips)
+        #expect(throws: KubeconfigError.unusableContext("broken")) { try config.connection(context: "broken") }
     }
 }

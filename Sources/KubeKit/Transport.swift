@@ -1,42 +1,52 @@
 import Foundation
-import NIOSSL
 import Security
-import SwiftkubeClient
 import Synchronization
 
-/// Sends the requests swiftkube has no call for: server-side tables and WebSocket streams.
+/// The address of an API server, how to sign in to it, and which certificates to trust.
+/// ``Kubeconfig/connection(context:credentials:)`` builds these from a context.
+struct ConnectionSettings: Sendable {
+    enum Authentication: Sendable {
+        case basic(username: String, password: String)
+        case token(String)
+        /// The path of a file that contains a bearer token. `Transport` reads the file before each
+        /// request, because another program can replace the token. If the file can't be read,
+        /// `Transport` uses `fallback`, the kubeconfig's own token, as kubectl does.
+        case tokenFile(String, fallback: String?)
+        case certificate(Identity)
+        /// Credentials that expire, from an exec plugin or an OIDC provider.
+        case credentials(Credentials)
+    }
+
+    let server: URL
+    let authentication: Authentication
+    let trust: ServerTrust
+}
+
+/// Sends requests to an API server and opens its WebSocket streams.
 ///
-/// It authenticates the same way the swiftkube client does, from the same `KubernetesClientConfig`:
-/// a bearer token or basic credentials go in the `Authorization` header, and a client certificate
-/// answers the TLS challenge. For a user with an exec plugin, `Transport` asks ``Credentials`` for
-/// the current credential before each request, so the first request after a refresh uses the new
-/// credential. When the plugin prints a new client certificate, `Transport` also replaces its
-/// URLSession. A connection presents its client certificate
-/// only in the TLS handshake, so later requests need new connections.
+/// `Transport` sends a bearer token, or a username and password, in the `Authorization` header. It
+/// presents a client certificate in the TLS handshake. For a user with an exec plugin, `Transport`
+/// asks ``Credentials`` for the current credential before each request, so the first request after
+/// a refresh uses the new credential. When the plugin prints a new client certificate, `Transport`
+/// also replaces its URLSession. A connection presents its client certificate only in the TLS
+/// handshake, so later requests need new connections.
 public final class Transport: NSObject, Sendable {
     public let baseURL: URL
-    private let authentication: KubernetesClientAuthentication
-    private let credentials: Credentials?
+    private let authentication: ConnectionSettings.Authentication
     private let identity: Mutex<CurrentIdentity>
     private let trust: ServerTrust
     // The session's delegate is `self`, so `init` makes the first session after `super.init`.
     private let sessions = Mutex<URLSession?>(nil)
     private var session: URLSession { sessions.withLock { $0! } }
 
-    public init(config: KubernetesClientConfig, credentials: Credentials? = nil) throws {
-        baseURL = config.masterURL
-        authentication = config.authentication
-        self.credentials = credentials
-        if case .x509(let certificate, let key) = config.authentication {
-            identity = Mutex(CurrentIdentity(identity: try Identity(swiftkube: certificate, key: key), secret: nil))
+    init(_ settings: ConnectionSettings) {
+        baseURL = settings.server
+        authentication = settings.authentication
+        trust = settings.trust
+        if case .certificate(let certificate) = settings.authentication {
+            identity = Mutex(CurrentIdentity(identity: certificate, secret: nil))
         } else {
             identity = Mutex(CurrentIdentity(identity: nil, secret: nil))
-        }
-        if case .certificates(let roots)? = config.trustRoots {
-            let anchors = try roots.compactMap { SecCertificateCreateWithData(nil, Data(try $0.toDERBytes()) as CFData) }
-            trust = ServerTrust(anchors: anchors, skipsVerification: config.insecureSkipTLSVerify)
-        } else {
-            trust = ServerTrust(anchors: nil, skipsVerification: config.insecureSkipTLSVerify)
         }
         super.init()
         sessions.withLock { $0 = makeSession() }
@@ -120,7 +130,7 @@ public final class Transport: NSObject, Sendable {
         guard let http = response as? HTTPURLResponse else { throw TransportError.status(0, message: "no HTTP response") }
         // The API server can revoke an exec plugin's credential before it expires. On a 401, drop
         // the credential, get a new one from the plugin, and resend the request once, as kubectl does.
-        if http.statusCode == 401, retrying, let credentials, let sent = sentSecret(request) {
+        if http.statusCode == 401, retrying, case .credentials(let credentials) = authentication, let sent = sentSecret(request) {
             await credentials.reject(sent)
             var resent = request
             resent.setValue(try await authorizationHeader(), forHTTPHeaderField: "Authorization")
@@ -155,7 +165,22 @@ public final class Transport: NSObject, Sendable {
     /// Returns the `Authorization` header for the next request. For a plugin that prints a client
     /// certificate, it installs the certificate instead and returns nil.
     private func authorizationHeader() async throws -> String? {
-        if let credentials {
+        switch authentication {
+        case .basic(let username, let password):
+            return "Basic " + Data("\(username):\(password)".utf8).base64EncodedString()
+        case .token(let token):
+            return "Bearer \(token)"
+        case .tokenFile(let path, let fallback):
+            do {
+                let token = String(decoding: try KubeconfigFile.Source.file(path).contents(), as: UTF8.self)
+                return "Bearer \(token.trimmingCharacters(in: .whitespacesAndNewlines))"
+            } catch {
+                guard let fallback else { throw error }
+                return "Bearer \(fallback)"
+            }
+        case .certificate:
+            return nil
+        case .credentials(let credentials):
             switch try await credentials.current().secret {
             case .token(let token):
                 return "Bearer \(token)"
@@ -163,16 +188,6 @@ public final class Transport: NSObject, Sendable {
                 try await install(certificate: certificate, key: key)
                 return nil
             }
-        }
-        return switch authentication {
-        case .basicAuth(let username, let password):
-            "Basic " + Data("\(username):\(password)".utf8).base64EncodedString()
-        case .bearer(let token):
-            "Bearer \(token)"
-        case .tokenFile(let source):
-            source.token().map { "Bearer \($0)" }
-        case .x509:
-            nil
         }
     }
 
@@ -233,16 +248,6 @@ public enum TransportError: Error, LocalizedError, Equatable {
 
 private struct StatusBody: Decodable {
     let message: String?
-}
-
-extension Identity {
-    /// Builds an identity from the types that swiftkube reads a kubeconfig's certificate and key into.
-    init(swiftkube certificate: NIOSSLCertificate, key: NIOSSLPrivateKey) throws {
-        func pem(_ label: String, _ der: [UInt8]) -> Data {
-            Data("-----BEGIN \(label)-----\n\(Data(der).base64EncodedString())\n-----END \(label)-----\n".utf8)
-        }
-        try self.init(certificate: pem("CERTIFICATE", certificate.toDERBytes()), key: pem("PRIVATE KEY", key.derBytes))
-    }
 }
 
 extension Transport: URLSessionDelegate {

@@ -28,7 +28,7 @@ struct SignInTests {
     /// expires.
     @Test(.timeLimit(.minutes(4))) func aUserKeepsWorkingAfterTheFirstTokenExpires() async throws {
         var kubeconfig = try imported("oidc-service").kubeconfig
-        kubeconfig.merged.users?[0].authInfo.exec?.args = try browserArguments()
+        kubeconfig.merged.users[0].user.exec?.args = try browserArguments()
         let signIns = SignInStore.memory()
         let settings = try #require(try kubeconfig.oidcSettings(context: "oidc-service"))
         let credentials = Credentials(provider: OIDCProvider(settings: settings), signIns: signIns)

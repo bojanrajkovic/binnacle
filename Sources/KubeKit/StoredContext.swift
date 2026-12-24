@@ -1,5 +1,4 @@
 import Foundation
-import SwiftkubeClient
 
 /// A context that the app stores in the Keychain. Its document is a kubeconfig that contains only
 /// that context, its cluster, and its user. The document includes credentials.
@@ -69,31 +68,28 @@ extension Kubeconfig {
     /// replaces the token in it.
     public func inliningCertificates(read: (String) -> Data? = FileManager.default.contents(atPath:)) -> Kubeconfig {
         var copy = self
-        copy.merged.clusters = merged.clusters?.map { entry in
-            var entry = entry
-            entry.cluster.certificateAuthorityData = entry.cluster.certificateAuthorityData ?? entry.cluster.certificateAuthority.flatMap(read)
-            return entry
+        for index in merged.clusters.indices {
+            if let path = merged.clusters[index].cluster.authority?.path { copy.merged.clusters[index].cluster.certificateAuthorityData = read(path) }
         }
-        copy.merged.users = merged.users?.map { entry in
-            var entry = entry
-            entry.authInfo.clientCertificateData = entry.authInfo.clientCertificateData ?? entry.authInfo.clientCertificate.flatMap(read)
-            entry.authInfo.clientKeyData = entry.authInfo.clientKeyData ?? entry.authInfo.clientKey.flatMap(read)
-            if let arguments = entry.authInfo.exec?.args {
-                entry.authInfo.exec?.args = OIDCSettings.inliningCertificates(in: arguments, read: read)
+        for index in merged.users.indices {
+            let user = merged.users[index].user
+            if let path = user.certificate?.path { copy.merged.users[index].user.clientCertificateData = read(path) }
+            if let path = user.key?.path { copy.merged.users[index].user.clientKeyData = read(path) }
+            if let arguments = user.exec?.args {
+                copy.merged.users[index].user.exec?.args = OIDCSettings.inliningCertificates(in: arguments, read: read)
             }
-            return entry
         }
         return copy
     }
 
     private func split(_ context: ContextInfo) throws -> Result<StoredContext, ImportProblem> {
-        guard let entry = merged.contexts?.first(where: { $0.name == context.name }),
-            let cluster = merged.clusters?.first(where: { $0.name == context.cluster }),
-            let user = merged.users?.first(where: { $0.name == context.user })
+        guard let entry = merged.contexts.first(where: { $0.name == context.name }),
+            let cluster = merged.clusters.first(where: { $0.name == context.cluster }),
+            let user = merged.users.first(where: { $0.name == context.user })
         else { return .failure(.incomplete) }
-        if let problem = Self.problem(cluster: cluster.cluster, user: user.authInfo) { return .failure(problem) }
+        if let problem = Self.problem(cluster: cluster.cluster, user: user.user) { return .failure(problem) }
 
-        var config = merged
+        var config = KubeconfigFile()
         config.clusters = [cluster]
         config.users = [user]
         config.contexts = [entry]
@@ -104,7 +100,7 @@ extension Kubeconfig {
         return .success(StoredContext(name: context.name, document: try encoder.encode(config)))
     }
 
-    private static func problem(cluster: Cluster, user: AuthInfo) -> ImportProblem? {
+    private static func problem(cluster: KubeconfigFile.Cluster, user: KubeconfigFile.User) -> ImportProblem? {
         if let exec = user.exec {
             do {
                 guard try OIDCSettings(arguments: exec.args ?? []) != nil else {
@@ -115,13 +111,8 @@ extension Kubeconfig {
             }
         }
         if let provider = user.authProvider { return .plugin(provider.name) }
-        // An inline value takes precedence over a file.
-        let files = [
-            cluster.certificateAuthorityData == nil ? cluster.certificateAuthority : nil,
-            user.clientCertificateData == nil ? user.clientCertificate : nil,
-            user.clientKeyData == nil ? user.clientKey : nil,
-            user.token == nil ? user.tokenFile : nil,
-        ]
+        let tokenFile = user.token?.isEmpty == false ? nil : user.tokenFile
+        let files = [cluster.authority?.path, user.certificate?.path, user.key?.path, tokenFile]
         return files.compactMap(\.self).first.map(ImportProblem.file)
     }
 }

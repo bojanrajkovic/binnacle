@@ -1,5 +1,4 @@
 import Foundation
-import SwiftkubeClient
 
 /// One context from a kubeconfig: a cluster, a user, and a default namespace.
 public struct ContextInfo: Identifiable, Hashable, Sendable {
@@ -24,25 +23,25 @@ public struct Kubeconfig: Sendable {
     public let contexts: [ContextInfo]
     /// The `current-context` of the first file that sets one.
     public let current: String?
-    var merged: KubeConfig
+    var merged: KubeconfigFile
 
     /// Parses kubeconfig documents and merges them the way kubectl does: for a name that appears
     /// in more than one file, the first file wins.
     public init(documents: [String]) throws {
-        var merged = try KubeConfig.from(config: "apiVersion: v1\nkind: Config\n")
+        var merged = KubeconfigFile()
         for document in documents {
-            let next = try KubeConfig.from(config: document)
-            let knownClusters = Set((merged.clusters ?? []).map(\.name))
-            let knownUsers = Set((merged.users ?? []).map(\.name))
-            let knownContexts = Set((merged.contexts ?? []).map(\.name))
-            merged.clusters = (merged.clusters ?? []) + (next.clusters ?? []).filter { !knownClusters.contains($0.name) }
-            merged.users = (merged.users ?? []) + (next.users ?? []).filter { !knownUsers.contains($0.name) }
-            merged.contexts = (merged.contexts ?? []) + (next.contexts ?? []).filter { !knownContexts.contains($0.name) }
+            let next = try KubeconfigFile(yaml: document)
+            let knownClusters = Set(merged.clusters.map(\.name))
+            let knownUsers = Set(merged.users.map(\.name))
+            let knownContexts = Set(merged.contexts.map(\.name))
+            merged.clusters += next.clusters.filter { !knownClusters.contains($0.name) }
+            merged.users += next.users.filter { !knownUsers.contains($0.name) }
+            merged.contexts += next.contexts.filter { !knownContexts.contains($0.name) }
             merged.currentContext = merged.currentContext ?? next.currentContext
         }
         self.merged = merged
         current = merged.currentContext
-        contexts = (merged.contexts ?? []).map {
+        contexts = merged.contexts.map {
             ContextInfo(name: $0.name, cluster: $0.context.cluster, user: $0.context.user, namespace: $0.context.namespace)
         }
     }
@@ -74,7 +73,7 @@ public struct Kubeconfig: Sendable {
     /// Returns the exec plugin that the context's user names, or nil when the user authenticates
     /// another way.
     func plugin(context: String) -> ExecPlugin? {
-        userIndex(context: context).flatMap { merged.users?[$0].authInfo.exec }.map(ExecPlugin.init)
+        entries(context: context)?.user.exec.map(ExecPlugin.init)
     }
 
     /// Returns the ``Credentials`` for a user with an exec plugin, or nil for a user without a plugin.
@@ -89,43 +88,49 @@ public struct Kubeconfig: Sendable {
     }
 
     /// Builds the connection settings for a context. For a user with an exec plugin, pass the
-    /// credential that ``credentials(context:)`` fetched. This replaces the user's `exec` entry with the
-    /// credential's token or certificate, so swiftkube doesn't run the plugin.
-    func clientConfig(context: String, credential: Credential? = nil) throws -> KubernetesClientConfig {
-        var config = merged
-        if let index = userIndex(context: context), config.users?[index].authInfo.exec != nil {
-            config.users?[index].authInfo.exec = nil
-            switch credential?.secret {
-            case .token(let token):
-                config.users?[index].authInfo.token = token
-            case .certificate(let certificate, let key):
-                config.users?[index].authInfo.clientCertificateData = Data(certificate.utf8)
-                config.users?[index].authInfo.clientKeyData = Data(key.utf8)
-            case nil:
-                break
-            }
-        }
-        // When the kubeconfig doesn't contain `insecure-skip-tls-verify`, swiftkube skips the check of the
-        // server's certificate, but kubectl performs it. Setting the missing value to `false` makes
-        // swiftkube perform the check too.
-        for index in config.clusters?.indices ?? 0..<0 where config.clusters?[index].cluster.insecureSkipTLSVerify == nil {
-            config.clusters?[index].cluster.insecureSkipTLSVerify = false
-        }
-        guard let result = try KubernetesClientConfig.from(kubeConfig: config, contextName: context, logger: nil) else {
-            throw KubeconfigError.unusableContext(context)
-        }
-        return result
+    /// ``Credentials`` that ``credentials(context:signIns:)`` returned.
+    func connection(context: String, credentials: Credentials? = nil) throws -> ConnectionSettings {
+        guard let (cluster, user) = entries(context: context), let server = URL(string: cluster.server),
+            let authentication = try authentication(user: user, credentials: credentials)
+        else { throw KubeconfigError.unusableContext(context) }
+        return ConnectionSettings(server: server, authentication: authentication, trust: try trust(cluster: cluster, context: context))
     }
 
-    private func userIndex(context: String) -> Int? {
-        guard let user = merged.contexts?.first(where: { $0.name == context })?.context.user else { return nil }
-        return merged.users?.firstIndex { $0.name == user }
+    private func authentication(user: KubeconfigFile.User, credentials: Credentials?) throws -> ConnectionSettings.Authentication? {
+        if user.exec != nil { return credentials.map { .credentials($0) } }
+        if let username = user.username, !username.isEmpty, let password = user.password { return .basic(username: username, password: password) }
+        let token = user.token.flatMap { $0.isEmpty ? nil : $0 }
+        if let path = user.tokenFile, !path.isEmpty { return .tokenFile(path, fallback: token) }
+        if let token { return .token(token) }
+        guard let certificate = user.certificate, let key = user.key else { return nil }
+        return .certificate(try Identity(certificate: certificate.contents(), key: key.contents()))
+    }
+
+    private func trust(cluster: KubeconfigFile.Cluster, context: String) throws -> ServerTrust {
+        if cluster.insecureSkipTLSVerify == true { return ServerTrust(anchors: nil, skipsVerification: true) }
+        guard let authority = cluster.authority else { return ServerTrust(anchors: nil, skipsVerification: false) }
+        guard let anchors = PEM.certificates(in: try authority.contents()) else { throw KubeconfigError.invalidAuthority(context) }
+        return ServerTrust(anchors: anchors, skipsVerification: false)
+    }
+
+    /// Returns the cluster and user that a context refers to, or nil when the context, cluster, or
+    /// user is missing.
+    private func entries(context: String) -> (cluster: KubeconfigFile.Cluster, user: KubeconfigFile.User)? {
+        guard let context = merged.contexts.first(where: { $0.name == context })?.context,
+            let cluster = merged.clusters.first(where: { $0.name == context.cluster })?.cluster,
+            let user = merged.users.first(where: { $0.name == context.user })?.user
+        else { return nil }
+        return (cluster, user)
     }
 }
 
 public enum KubeconfigError: Error, LocalizedError, Equatable {
     case noFiles([String])
     case unusableContext(String)
+    /// The certificate authority of this context's cluster isn't valid.
+    case invalidAuthority(String)
+    /// Binnacle can't read this file, which the kubeconfig refers to.
+    case unreadableFile(String)
 
     public var errorDescription: String? {
         switch self {
@@ -133,6 +138,10 @@ public enum KubeconfigError: Error, LocalizedError, Equatable {
             "No kubeconfig found. Binnacle looked for \(paths.joined(separator: ", "))."
         case .unusableContext(let name):
             "Context \(name) can't be used. Its cluster, user, or credentials are missing from the kubeconfig."
+        case .invalidAuthority(let name):
+            "Context \(name) can't be used. Its cluster's certificate authority isn't valid PEM."
+        case .unreadableFile(let path):
+            "Binnacle can't read \(path). The kubeconfig refers to that file."
         }
     }
 }

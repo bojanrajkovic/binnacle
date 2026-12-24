@@ -60,7 +60,7 @@ Write for someone who uses Binnacle to look at their clusters, not for a develop
 
 Write one line per change in plain words, and end it with `(#N)` when the change came from a PR. Name the screen or action, not the module or target. Leave out empty sections.
 
-Leave out refactors and `chore`, CI, build, test, and docs changes unless they change what a user sees. Leave out Renovate's dependency updates unless the PR or the dependency's changelog describes a change that users would notice. For example, if a swift-nio-ssl update fixes a TLS bug that stopped some clusters from connecting, add a line under **What works now**.
+Leave out refactors and `chore`, CI, build, test, and docs changes unless they change what a user sees. Leave out Renovate's dependency updates unless the PR or the dependency's changelog describes a change that users would notice. For example, if a Yams update fixes a bug that stopped Binnacle from reading some kubeconfigs, add a line under **What works now**.
 
 Put `## Before you upgrade` above the other sections when a change from step 1 needs the user to act. Say what changed and what to do.
 
