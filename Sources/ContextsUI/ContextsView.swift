@@ -36,7 +36,13 @@ public struct ContextsView: View {
                     Section {
                         ForEach(app.contexts) { row($0) }
                     } header: {
-                        Text("Read-only")
+                        HStack {
+                            Text("Context")
+                            Spacer()
+                            Text("Read-only")
+                        }
+                        // VoiceOver skips these headings because each switch's hint says what the switch does.
+                        .accessibilityHidden(true)
                     } footer: {
                         Text("In a read-only context, Binnacle won't open a shell or delete, restart, or scale anything. The cluster's own permissions still apply everywhere.")
                     }
@@ -91,6 +97,7 @@ public struct ContextsView: View {
             Text("\(context.user) on \(context.cluster)").foregroundStyle(.secondary)
             if isSynced { Text("Synced from your Mac").foregroundStyle(.secondary) }
         }
+        .accessibilityHint("Turns read-only on or off for this context.")
         .disabled(app.settings.readOnlyOnMac.contains(context.name))
         .swipeActions {
             if store != nil, !isSynced {

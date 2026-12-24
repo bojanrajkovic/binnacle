@@ -19,9 +19,16 @@ struct SettingsView: View {
                         Text(context.name)
                         Text("Cluster \(context.cluster)").foregroundStyle(.secondary)
                     }
+                    .accessibilityHint("Turns read-only on or off for this context.")
                 }
             } header: {
-                Text("Read-only contexts")
+                HStack {
+                    Text("Context")
+                    Spacer()
+                    Text("Read-only")
+                }
+                // VoiceOver skips these headings because each switch's hint says what the switch does.
+                .accessibilityHidden(true)
             } footer: {
                 Text("In a read-only context, Binnacle won't open a shell or delete, restart, or scale anything. Turning read-only on closes any shell that's waiting at its prompt. The cluster's own permissions still apply everywhere.")
             }
