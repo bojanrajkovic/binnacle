@@ -22,13 +22,16 @@ public final class LiveCluster: ClusterClient {
     /// swiftkube's client and the credential it was built with.
     private struct CurrentClient {
         var client: KubernetesClient
-        var credential: ExecCredential?
+        var credential: Credential?
     }
 
     /// Connects to a context. For a user with an exec plugin, this runs the plugin, which can take
     /// seconds or wait for a sign-in in the browser.
-    public init(kubeconfig: Kubeconfig, context: ContextInfo) async throws {
-        let credentials = kubeconfig.plugin(context: context.name).map { Credentials(plugin: $0) }
+    public convenience init(kubeconfig: Kubeconfig, context: ContextInfo) async throws {
+        try await self.init(kubeconfig: kubeconfig, context: context, credentials: kubeconfig.credentials(context: context.name))
+    }
+
+    init(kubeconfig: Kubeconfig, context: ContextInfo, credentials: Credentials?) async throws {
         let credential = try await credentials?.current()
         let config = try kubeconfig.clientConfig(context: context.name, credential: credential)
         self.context = context
@@ -54,7 +57,7 @@ public final class LiveCluster: ClusterClient {
             return (current.client, replaced)
         }
         if let replaced {
-            log.notice("the credential plugin printed a new credential")
+            log.notice("the credential changed")
             Task { try? await replaced.shutdown() }
         }
         return client

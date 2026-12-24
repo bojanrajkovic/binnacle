@@ -21,6 +21,9 @@ let package = Package(
         .package(url: "https://github.com/swiftkube/client.git", from: "0.26.0"),
         // swiftkube hands back the client certificate as NIOSSL types. KubeKit converts them for URLSession.
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.39.1"),
+        // Requests tokens from OIDC providers and checks the ID tokens. Only the iPhone and iPad app signs
+        // in this way, because the Mac app runs kubelogin.
+        .package(url: "https://github.com/openid/AppAuth-iOS.git", from: "3.1.0"),
         // Draws the terminal in the Shell tab. Pinned to the release that Hermes uses.
         .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026121401"),
         // Batches log lines, so a log's backlog reaches the view in one update rather than line by line.
@@ -33,6 +36,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SwiftkubeClient", package: "client"),
                 .product(name: "NIOSSL", package: "swift-nio-ssl"),
+                .product(name: "AppAuthCore", package: "AppAuth-iOS"),
             ],
             swiftSettings: swift6
         ),
@@ -70,7 +74,7 @@ let package = Package(
             swiftSettings: swift6
         ),
 
-        .testTarget(name: "KubeKitTests", dependencies: ["KubeKit"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "KubeKitTests", dependencies: ["KubeKit", .product(name: "AppAuthCore", package: "AppAuth-iOS")], resources: [.copy("Fixtures")]),
         .testTarget(name: "StateKitTests", dependencies: ["StateKit", "KubeKit"]),
         .testTarget(name: "ResourcesUITests", dependencies: ["ResourcesUI", "KubeKit"]),
         // Runs against the local kind cluster. Every test is skipped unless BINNACLE_KIND_KUBECONFIG is set.

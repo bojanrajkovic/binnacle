@@ -17,15 +17,21 @@ public struct StoredContext: Codable, Sendable, Equatable {
 public enum ImportProblem: Error, LocalizedError, Equatable {
     /// The user signs in with this credential plugin, and an iOS app can't start another program.
     case plugin(String)
+    /// The user signs in through kubelogin with this OIDC grant, which Binnacle doesn't support.
+    case grant(String)
     /// A credential or certificate is in this file, which isn't part of the kubeconfig.
     case file(String)
+    /// A setting in kubelogin's arguments is missing or malformed.
+    case invalidSettings
     /// The kubeconfig has no entry for the context's cluster or user.
     case incomplete
 
     public var errorDescription: String? {
         switch self {
         case .plugin(let name): "It signs in with \(name), which can't run on this device."
+        case .grant(let name): "It signs in with kubelogin's \(name) grant, which Binnacle doesn't support on this device."
         case .file(let path): "It needs the file \(path), which isn't part of the kubeconfig."
+        case .invalidSettings: "Its kubelogin settings have a missing or invalid value."
         case .incomplete: "Its cluster or user is missing from the kubeconfig."
         }
     }
@@ -72,6 +78,9 @@ extension Kubeconfig {
             var entry = entry
             entry.authInfo.clientCertificateData = entry.authInfo.clientCertificateData ?? entry.authInfo.clientCertificate.flatMap(read)
             entry.authInfo.clientKeyData = entry.authInfo.clientKeyData ?? entry.authInfo.clientKey.flatMap(read)
+            if let arguments = entry.authInfo.exec?.args {
+                entry.authInfo.exec?.args = OIDCSettings.inliningCertificates(in: arguments, read: read)
+            }
             return entry
         }
         return copy
@@ -96,7 +105,15 @@ extension Kubeconfig {
     }
 
     private static func problem(cluster: Cluster, user: AuthInfo) -> ImportProblem? {
-        if let exec = user.exec { return .plugin(URL(fileURLWithPath: exec.command).lastPathComponent) }
+        if let exec = user.exec {
+            do {
+                guard try OIDCSettings(arguments: exec.args ?? []) != nil else {
+                    return .plugin(URL(fileURLWithPath: exec.command).lastPathComponent)
+                }
+            } catch {
+                return error
+            }
+        }
         if let provider = user.authProvider { return .plugin(provider.name) }
         // An inline value takes precedence over a file.
         let files = [

@@ -32,8 +32,10 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
   and notarization instead of through the App Store.
 - **Imported credentials stay on the iPhone or iPad.** The app stores each imported context in the
   Keychain, readable only while the device is unlocked and never copied to another device. It can't run
-  credential plugins, so it doesn't import a context that needs a plugin. The import lists those
-  contexts with the reason.
+  credential plugins. For a context
+  that uses kubelogin, the app reads the settings in the plugin's arguments and signs in to the OIDC
+  provider directly. The import lists each context that needs another plugin and gives the reason it
+  can't be imported.
 - **Context sync is off until the user turns it on.** The Mac app can copy its contexts to the
   user's iCloud Keychain, and the iPhone and iPad app then shows them. A context can contain cluster
   administrator credentials, so the user decides whether to copy them off the Mac.
@@ -44,7 +46,7 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
 
 - Editing YAML and applying it.
 - Helm releases.
-- On iPhone and iPad: sign-in for contexts that use a credential plugin on the Mac.
+- On iPhone and iPad: signing in through the browser for contexts that use kubelogin.
 - Rethink filter chips. Only `-l` label selectors become chips, while patterns and `!` patterns
   stay as typed text, so the field mixes two kinds of filter in a way that's hard to predict. One
   option is to make every filter a chip on Return, so several patterns can combine. Another is to

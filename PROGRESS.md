@@ -83,7 +83,9 @@ This file lists what works, what is built but unverified, what isn't built, and 
   remove it.
 - The Mac app can sync its contexts to the iPhone and iPad app through iCloud Keychain. The switch is
   in Settings and starts off. A context that's read-only on the Mac is also read-only on the other
-  devices. Contexts that use a credential plugin or a token file don't sync.
+  devices. Contexts that use a token file or an unsupported credential plugin don't sync.
+- On iPhone and iPad, Binnacle signs in to the OIDC provider directly for a context that uses
+  kubelogin with the client credentials grant.
 - Delete, restart, and scale on iPhone and iPad, from a card's context menu or the object page's
   menu, with the Mac's confirmations.
 - After the iPhone or iPad app returns from the background, it reloads the table and reads followed
@@ -106,6 +108,9 @@ The tests started a service forward and a pod forward, watched the traffic count
 replaced a service's pods during a forward, and stopped a forward to check that the local port
 closed.
 
+On the Mac, `SignInTests` ran Binnacle's client credentials sign-in against the same cluster. The
+tests covered an expired token and a wrong client secret. The sign-in is untested on a device.
+
 The iPhone app has been run in the iPhone Duo simulator against that cluster: importing, replacing,
 and removing a context, connecting again after a relaunch, opening a shell, and reading a pod's logs
 before and after the app went to the background. The simulator doesn't suspend apps as a device does, so a connection
@@ -124,6 +129,7 @@ ticket is stapled.
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
 - YAML editing and Helm.
-- On iPhone and iPad: contexts that use a credential plugin, port-forwards, and Transfer Files.
+- On iPhone and iPad: contexts that use a credential plugin other than kubelogin, kubelogin grants
+  other than client credentials, port-forwards, and Transfer Files.
 
 [PLAN.md](PLAN.md#later) lists the planned work.

@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import KubeKit
 
-func fixture(_ name: String) throws -> Data {
-    let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+func fixture(_ name: String, extension suffix: String = "json") throws -> Data {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: suffix, subdirectory: "Fixtures"))
     return try Data(contentsOf: url)
 }
 

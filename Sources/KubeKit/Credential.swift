@@ -1,9 +1,9 @@
 import Foundation
 import SwiftkubeClient
 
-/// The credential that a kubeconfig exec plugin prints. It holds a bearer token or a client
-/// certificate, and the time the credential expires.
-public struct ExecCredential: Sendable, Equatable {
+/// A credential from a kubeconfig exec plugin or an OIDC provider. It holds a bearer token or a
+/// client certificate, and the time the credential expires.
+public struct Credential: Sendable, Equatable {
     public enum Secret: Sendable, Equatable {
         case token(String)
         /// A PEM certificate and its PEM private key.
@@ -11,8 +11,8 @@ public struct ExecCredential: Sendable, Equatable {
     }
 
     public let secret: Secret
-    /// The time the credential expires. It's nil when the plugin's output has no
-    /// `expirationTimestamp`, and Binnacle then uses the credential until the API server rejects it.
+    /// The time the credential expires. It's nil when the plugin or provider doesn't return an
+    /// expiry time, and Binnacle then uses the credential until the API server rejects it.
     public let expiry: Date?
 
     public init(secret: Secret, expiry: Date?) {
@@ -43,8 +43,8 @@ public struct ExecCredential: Sendable, Equatable {
         }
     }
 
-    /// Returns true when the credential expires within 30 seconds, so Binnacle runs the plugin again
-    /// before the next request. The margin keeps a token from expiring while a request is in flight.
+    /// Returns true when the credential expires within 30 seconds, so Binnacle fetches a new
+    /// one before the next request. The margin keeps a token from expiring while a request is in flight.
     public func needsRefresh(now: Date) -> Bool {
         guard let expiry else { return false }
         return now >= expiry.addingTimeInterval(-30)
