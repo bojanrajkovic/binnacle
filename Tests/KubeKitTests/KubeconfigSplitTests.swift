@@ -95,6 +95,26 @@ import Testing
         #expect(candidates.last?.problem == .file("/certs/gone.pem"))
     }
 
+    @Test func aKubeloginContextIsStoredWithItsProvidersCertificate() throws {
+        let candidates = try Kubeconfig(documents: ["""
+            apiVersion: v1
+            kind: Config
+            clusters: [{name: lab, cluster: {server: "https://lab.example"}}]
+            users:
+              - name: robot
+                user:
+                  exec:
+                    apiVersion: client.authentication.k8s.io/v1
+                    command: kubectl
+                    args: [oidc-login, get-token, "--oidc-issuer-url=https://id.example", --oidc-client-id=lab, --oidc-client-secret=invented,
+                      --grant-type=client-credentials, --certificate-authority=/certs/id.pem]
+            contexts: [{name: lab, context: {cluster: lab, user: robot}}]
+            """]).inliningCertificates { $0 == "/certs/id.pem" ? try? fixture("client-cert", extension: "pem") : nil }.importCandidates()
+        let loaded = try Kubeconfig(try #require(candidates.first?.stored))
+        let settings = try OIDCSettings(arguments: try #require(loaded.plugin(context: "lab")).arguments)
+        #expect(settings?.certificateAuthorities?.count == 1)
+    }
+
     @Test func aContextWithoutItsUserIsIncomplete() throws {
         let candidates = try Kubeconfig(documents: ["""
             apiVersion: v1

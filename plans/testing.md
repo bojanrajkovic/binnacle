@@ -17,14 +17,15 @@ The suite calls `LiveCluster` through `ClusterClient`, as the app does:
 | `WorkloadTests` | `kind-binnacle-test` | scale, restart, and pod delete each fire `changes()`; exec, port-forward, and logs reach the container |
 | `FileTransferTests` | `kind-binnacle-test` | files and folders are identical after a copy in either direction, a cancelled upload leaves the old file, an upload to a read-only folder fails, and Binnacle recognizes GNU tar's messages about changing files |
 | `PluginCredentialTests` | `oidc-*`, `cert-admin` | each plugin user can list namespaces, the viewer can't delete, and requests keep working after the first credential expires |
+| `SignInTests` | `oidc-service` | Binnacle signs in to Dex without kubelogin, keeps working after the first token expires, and reports a wrong secret or an untrusted certificate |
 
 `WorkloadTests`, `FileTransferTests`, and the viewer test change only objects that they create. Each
 test creates a namespace called `binnacle-kt-<random>` with a one-replica Deployment called `web`,
 and deletes the namespace when it finishes. The Deployment runs BusyBox. `FileTransferTests` also
 runs it with Debian, because GNU and BusyBox `tar` behave differently.
 
-The `requestsKeepWorkingAfterTheFirstCredentialExpires` tests take about 140 seconds each, because kubelogin returns its cached token until the
-token expires. Swift Testing runs them in parallel with the other tests, so the whole suite takes
+The tests that wait for a credential to expire take about 140 seconds each, because each credential
+is valid for two minutes. Swift Testing runs them in parallel with the other tests, so the whole suite takes
 about two and a half minutes.
 
 ## The kind test cluster
@@ -42,13 +43,14 @@ make kind-up
 KUBECONFIG=build/kind/kubeconfig kubectl --context oidc-viewer get pods -A
 ```
 
-The kubeconfig has four contexts:
+The kubeconfig has five contexts:
 
 | Context | User | Permissions |
 | --- | --- | --- |
 | `kind-binnacle-test` | kind's client certificate | `cluster-admin` |
 | `oidc-admin` | `admin@binnacle.test` through kubelogin | `cluster-admin` |
 | `oidc-viewer` | `viewer@binnacle.test` through kubelogin | `view` |
+| `oidc-service` | the client `binnacle-service` through kubelogin | `view` |
 | `cert-admin` | `cert-admin@binnacle.test` through `cert-plugin.sh` | `cluster-admin` |
 
 ```mermaid
@@ -60,7 +62,7 @@ flowchart LR
         apiserver["API server"]
         dex["Dex :32000"]
     end
-    kubelogin -->|password grant| dex
+    kubelogin -->|password or client credentials grant| dex
     kubelogin -->|ID token| apiserver
     apiserver -->|discovery and keys| dex
 ```
@@ -70,9 +72,11 @@ the Mac. The API server runs on the node's network too, so kubelogin and the API
 reach Dex at `https://localhost:32000/dex`. Both use that URL as the issuer, so the `iss` claim in
 Dex's tokens matches the issuer the API server expects. `up.sh` makes a test CA and uses it to
 sign Dex's certificate. The API server's `AuthenticationConfiguration` trusts that CA and maps the
-token's `email` claim to the username `oidc:<email>`.
+token's `email` claim to the username `oidc:<email>`. A token from the client credentials
+grant doesn't include an `email` claim, so its username is `oidc:<client ID>`.
 
-kubelogin uses the password grant, so no browser opens. Both users' password is `binnacle`. Dex
+For the two users, kubelogin uses the password grant, so no browser opens. Both passwords are
+`binnacle`. `oidc-service` uses the client credentials grant. Dex
 issues ID tokens that expire after two minutes, so a test can watch a token expire. Dex keeps its
 signing keys in memory. After the Dex pod restarts, the API server rejects tokens that the old pod
 signed, so `up.sh` deletes kubelogin's token cache in `build/kind/cache` on every run.
@@ -82,6 +86,6 @@ does. `up.sh` copies the cluster's CA out of the kind node into `build/kind/clus
 `scripts/kind/cert-plugin.sh` runs, it uses that CA to sign a new client certificate that expires
 after two minutes. The API server takes the username from the certificate's common name.
 
-Running `make kind-up` again on a running cluster reapplies the manifests and rewrites the
-kubeconfig. `up.sh` reuses the test CA in `build/kind/tls`, because the running API server already
+Running `make kind-up` again on a running cluster reapplies the manifests, restarts Dex with a new
+certificate, and rewrites the kubeconfig. `up.sh` reuses the test CA in `build/kind/tls`, because the running API server already
 trusts it.

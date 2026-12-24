@@ -21,6 +21,7 @@ data:
       tlsCert: /etc/dex/tls/tls.crt
       tlsKey: /etc/dex/tls/tls.key
     oauth2:
+      grantTypes: [authorization_code, refresh_token, password, client_credentials]
       passwordConnector: local
       skipApprovalScreen: true
     # ID tokens expire after two minutes, so a test can watch a token expire and kubelogin fetch a
@@ -34,6 +35,10 @@ data:
         redirectURIs:
           - http://localhost:8000
           - http://localhost:18000
+      # This client signs in with the client credentials grant.
+      - id: binnacle-service
+        name: Binnacle Service
+        secret: binnacle-service-secret
     enablePasswordDB: true
     staticPasswords:
       - email: admin@binnacle.test
@@ -72,7 +77,7 @@ spec:
           effect: NoSchedule
       containers:
         - name: dex
-          image: ghcr.io/dexidp/dex:v2.44.0
+          image: ghcr.io/dexidp/dex:v2.46.1
           args: [dex, serve, /etc/dex/config/config.yaml]
           volumeMounts:
             - name: config

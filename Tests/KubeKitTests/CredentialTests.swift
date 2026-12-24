@@ -2,13 +2,13 @@ import Foundation
 import Testing
 @testable import KubeKit
 
-struct ExecCredentialTests {
+struct CredentialTests {
     @Test func decodesATokenFromV1() throws {
         let json = """
             {"kind":"ExecCredential","apiVersion":"client.authentication.k8s.io/v1","spec":{"interactive":false},
              "status":{"expirationTimestamp":"2026-12-06T20:18:37Z","token":"eyJ.abc"}}
             """
-        let credential = try ExecCredential(json: Data(json.utf8))
+        let credential = try Credential(json: Data(json.utf8))
         #expect(credential.secret == .token("eyJ.abc"))
         #expect(credential.expiry == Date(timeIntervalSince1970: 1_796_588_317))
     }
@@ -18,14 +18,14 @@ struct ExecCredentialTests {
             {"kind":"ExecCredential","apiVersion":"client.authentication.k8s.io/v1beta1",
              "status":{"expirationTimestamp":"2026-12-06T20:18:37.250Z","token":"aws-token"}}
             """
-        let credential = try ExecCredential(json: Data(json.utf8))
+        let credential = try Credential(json: Data(json.utf8))
         #expect(credential.secret == .token("aws-token"))
         #expect(credential.expiry == Date(timeIntervalSince1970: 1_796_588_317.25))
     }
 
     @Test func aCredentialWithoutAnExpiryNeverNeedsRefreshing() throws {
         let json = #"{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential","status":{"token":"t"}}"#
-        let credential = try ExecCredential(json: Data(json.utf8))
+        let credential = try Credential(json: Data(json.utf8))
         #expect(credential.expiry == nil)
         #expect(!credential.needsRefresh(now: .distantFuture))
     }
@@ -35,7 +35,7 @@ struct ExecCredentialTests {
             {"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential",
              "status":{"clientCertificateData":"-----BEGIN CERTIFICATE-----","clientKeyData":"-----BEGIN PRIVATE KEY-----"}}
             """
-        let credential = try ExecCredential(json: Data(json.utf8))
+        let credential = try Credential(json: Data(json.utf8))
         #expect(credential.secret == .certificate(certificate: "-----BEGIN CERTIFICATE-----", key: "-----BEGIN PRIVATE KEY-----"))
     }
 
@@ -46,7 +46,7 @@ struct ExecCredentialTests {
         "Please log in at https://example.test",
     ])
     func outputWithoutACredentialThrows(_ output: String) {
-        #expect(throws: ExecPluginError.self) { try ExecCredential(json: Data(output.utf8)) }
+        #expect(throws: ExecPluginError.self) { try Credential(json: Data(output.utf8)) }
     }
 
     @Test(arguments: [
@@ -58,7 +58,7 @@ struct ExecCredentialTests {
     ])
     func refreshesThirtySecondsBeforeExpiry(secondsLeft: Double, refresh: Bool) {
         let now = Date(timeIntervalSince1970: 1_000_000)
-        let credential = ExecCredential(secret: .token("t"), expiry: now.addingTimeInterval(secondsLeft))
+        let credential = Credential(secret: .token("t"), expiry: now.addingTimeInterval(secondsLeft))
         #expect(credential.needsRefresh(now: now) == refresh)
     }
 }

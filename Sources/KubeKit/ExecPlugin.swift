@@ -53,7 +53,7 @@ public struct ExecPlugin: Sendable, Equatable {
     #if os(macOS)
     /// Runs the plugin and decodes what it prints. Standard input is empty, because Binnacle has no
     /// terminal to prompt in.
-    func run(path: String, base: [String: String], timeout: Duration = .seconds(60)) async throws -> ExecCredential {
+    func run(path: String, base: [String: String], timeout: Duration = .seconds(60)) async throws -> Credential {
         guard let executable = Self.resolve(command, path: path) else { throw ExecPluginError.notFound(command, installHint: installHint) }
         let running = RunningProcess()
         let process = running.process
@@ -82,10 +82,10 @@ public struct ExecPlugin: Sendable, Equatable {
             let message = String(decoding: await stderr.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw ExecPluginError.failed(command, status: status, message: message)
         }
-        return try ExecCredential(json: await stdout.value)
+        return try Credential(json: await stdout.value)
     }
     #else
-    func run(path: String, base: [String: String]) async throws -> ExecCredential {
+    func run(path: String, base: [String: String]) async throws -> Credential {
         throw ExecPluginError.unsupported(command)
     }
     #endif
@@ -112,26 +112,26 @@ final class RunningProcess: @unchecked Sendable {
 }
 #endif
 
-/// Caches the credential from one exec plugin. `current(now:)` runs the plugin when no credential
-/// is cached or the cached one expires within 30 seconds. Callers that ask while the plugin runs
-/// wait for that run.
+/// Caches the credential from an exec plugin or an OIDC provider. `current(now:)` fetches one when
+/// no credential is cached or the cached one expires within 30 seconds. Callers that ask during a
+/// fetch wait for its result.
 public actor Credentials {
-    private let plugin: ExecPlugin
-    private let path: @Sendable () async -> String
-    private var cached: ExecCredential?
-    private var running: Task<ExecCredential, Error>?
+    private let fetch: @Sendable () async throws -> Credential
+    private var cached: Credential?
+    private var running: Task<Credential, Error>?
 
-    public init(plugin: ExecPlugin, path: @escaping @Sendable () async -> String = { await LoginPath.current }) {
-        self.plugin = plugin
-        self.path = path
+    init(fetch: @escaping @Sendable () async throws -> Credential) {
+        self.fetch = fetch
     }
 
-    public func current(now: Date = .now) async throws -> ExecCredential {
+    public init(plugin: ExecPlugin, path: @escaping @Sendable () async -> String = { await LoginPath.current }) {
+        self.init { try await plugin.run(path: await path(), base: ProcessInfo.processInfo.environment) }
+    }
+
+    public func current(now: Date = .now) async throws -> Credential {
         if let cached, !cached.needsRefresh(now: now) { return cached }
         if let running { return try await running.value }
-        let plugin = plugin
-        let path = path
-        let task = Task { try await plugin.run(path: await path(), base: ProcessInfo.processInfo.environment) }
+        let task = Task { [fetch] in try await fetch() }
         running = task
         defer { running = nil }
         let credential = try await task.value
@@ -139,9 +139,9 @@ public actor Credentials {
         return credential
     }
 
-    /// Clears the cached credential if it matches `secret`, so the next call to `current(now:)` runs
-    /// the plugin again. If another request already replaced the cached credential, `reject` keeps the new one.
-    public func reject(_ secret: ExecCredential.Secret) {
+    /// Clears the cached credential if it matches `secret`, so the next call to `current(now:)`
+    /// fetches a new one. If another request already replaced the cached credential, `reject` keeps the new one.
+    public func reject(_ secret: Credential.Secret) {
         if cached?.secret == secret { cached = nil }
     }
 }

@@ -77,10 +77,21 @@ public struct Kubeconfig: Sendable {
         userIndex(context: context).flatMap { merged.users?[$0].authInfo.exec }.map(ExecPlugin.init)
     }
 
+    /// Returns the ``Credentials`` for a user with an exec plugin, or nil for a user without a plugin.
+    /// On a Mac, ``Credentials`` runs the plugin. An iPhone or iPad can't run plugins, so if the
+    /// plugin is kubelogin, ``Credentials`` signs in to the OIDC provider directly.
+    func credentials(context: String) throws -> Credentials? {
+        guard let plugin = plugin(context: context) else { return nil }
+        #if !os(macOS)
+        if let settings = try OIDCSettings(arguments: plugin.arguments) { return Credentials(provider: OIDCProvider(settings: settings)) }
+        #endif
+        return Credentials(plugin: plugin)
+    }
+
     /// Builds the connection settings for a context. For a user with an exec plugin, pass the
-    /// credential that the plugin printed. This replaces the user's `exec` entry with the
+    /// credential that ``credentials(context:)`` fetched. This replaces the user's `exec` entry with the
     /// credential's token or certificate, so swiftkube doesn't run the plugin.
-    func clientConfig(context: String, credential: ExecCredential? = nil) throws -> KubernetesClientConfig {
+    func clientConfig(context: String, credential: Credential? = nil) throws -> KubernetesClientConfig {
         var config = merged
         if let index = userIndex(context: context), config.users?[index].authInfo.exec != nil {
             config.users?[index].authInfo.exec = nil

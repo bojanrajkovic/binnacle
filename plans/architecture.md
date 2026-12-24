@@ -57,8 +57,10 @@ AppKit or SwiftUI, so tests run without a window and both apps can use the two t
 An iOS app can't start
 another program or read `~/.kube/config`, so these parts of `KubeKit` compile only for macOS:
 
-- Running credential plugins. On iOS, connecting to a context that needs a plugin fails with
-  `ExecPluginError.unsupported`.
+- Running credential plugins. On iOS, Binnacle signs in to the OIDC provider directly for a
+  context that uses kubelogin, as
+  [OIDC sign-in](#oidc-sign-in) describes. Connecting to a context that needs another plugin fails
+  with `ExecPluginError.unsupported`.
 - Reading the login shell's PATH.
 - Copying folders, because Binnacle runs tar to pack and unpack them. On iOS, a folder copy fails with
   `FileTransferError.foldersNeedMac`.
@@ -89,7 +91,7 @@ same user name. kubeadm names every cluster's admin `kubernetes-admin`, for exam
 flowchart LR
     File["Kubeconfig file"] --> Split["importCandidates"]
     Split -->|supported| Store["ContextStore (Keychain)"]
-    Split -->|"plugin, or a certificate in another file"| Reason["Listed with the reason"]
+    Split -->|"unsupported plugin, or a certificate in another file"| Reason["Listed with the reason"]
     Store -->|"one kubeconfig per context"| AppModel
 ```
 
@@ -98,7 +100,8 @@ flowchart LR
 When the user turns on sync in the Mac app's Settings, `AppModel` finds every context that another
 device can use and copies it to iCloud Keychain. `AppModel` updates the copies each time the
 kubeconfig loads or a context's read-only mark changes. `Kubeconfig.inliningCertificates` first
-copies certificate files into the context, because the other device can't read them.
+copies certificate files into the context, because the other device can't read them. It also
+copies the files whose paths are in kubelogin's arguments.
 
 ```mermaid
 flowchart LR
@@ -195,6 +198,30 @@ When the plugin prints a new certificate,
 connections. Streams that are already open, such as watches and port-forwards, finish on the old
 session. `session.reset()` isn't enough, because requests after a reset reuse the old connection
 and get a 401 once the old certificate expires.
+
+### OIDC sign-in
+
+An iPhone or iPad can't run kubelogin, so Binnacle requests the tokens itself. A kubeconfig stores
+OIDC settings only in kubelogin's arguments, so `OIDCSettings` reads the issuer, client, and scopes
+from there. It
+recognizes kubelogin by the arguments `get-token` and `--oidc-issuer-url`, because Azure has a
+different plugin with the same name.
+
+`OIDCProvider` supports the client credentials grant, in which the client signs in with its own
+secret instead of through a sign-in page. The provider doesn't issue a refresh token for this grant,
+so Binnacle sends the same request again when the token expires. Like kubelogin, Binnacle sends the
+API server the ID token, or the access token when
+the arguments include `--oidc-use-access-token`.
+
+[AppAuth](https://github.com/openid/AppAuth-iOS) reads the provider's discovery document, sends the
+token request, and checks the ID token's issuer, audience, and expiry. `OIDCProvider` also compares
+the discovery document's issuer with the configured issuer, because AppAuth skips that check. AppAuth sends
+every request through one URLSession, so `ProviderSession` looks up each provider's certificate
+authorities by the server's address.
+
+`Credentials` caches these tokens the same way it caches a plugin's credentials.
+`Kubeconfig.credentials(context:)` chooses whether to run the plugin or use `OIDCProvider`. On the
+Mac, it always runs the plugin.
 
 `DemoCluster` serves invented data for one namespace, `payments`. Docs, screenshots, and the
 model tests use it. `BINNACLE_DEMO=1` runs the whole app on it.

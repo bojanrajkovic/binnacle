@@ -18,8 +18,7 @@ public final class Transport: NSObject, Sendable {
     private let authentication: KubernetesClientAuthentication
     private let credentials: Credentials?
     private let identity: Mutex<CurrentIdentity>
-    private let anchors: Anchors?
-    private let skipsVerification: Bool
+    private let trust: ServerTrust
     // The session's delegate is `self`, so `init` makes the first session after `super.init`.
     private let sessions = Mutex<URLSession?>(nil)
     private var session: URLSession { sessions.withLock { $0! } }
@@ -28,16 +27,16 @@ public final class Transport: NSObject, Sendable {
         baseURL = config.masterURL
         authentication = config.authentication
         self.credentials = credentials
-        skipsVerification = config.insecureSkipTLSVerify
         if case .x509(let certificate, let key) = config.authentication {
             identity = Mutex(CurrentIdentity(identity: try Identity(certificate: certificate, key: key), secret: nil))
         } else {
             identity = Mutex(CurrentIdentity(identity: nil, secret: nil))
         }
         if case .certificates(let roots)? = config.trustRoots {
-            anchors = Anchors(certificates: try roots.compactMap { SecCertificateCreateWithData(nil, Data(try $0.toDERBytes()) as CFData) })
+            let anchors = try roots.compactMap { SecCertificateCreateWithData(nil, Data(try $0.toDERBytes()) as CFData) }
+            trust = ServerTrust(anchors: anchors, skipsVerification: config.insecureSkipTLSVerify)
         } else {
-            anchors = nil
+            trust = ServerTrust(anchors: nil, skipsVerification: config.insecureSkipTLSVerify)
         }
         super.init()
         sessions.withLock { $0 = makeSession() }
@@ -182,7 +181,7 @@ public final class Transport: NSObject, Sendable {
     /// `session.reset()` isn't enough, because requests after a reset reuse the old connection and
     /// skip the TLS handshake. Streams already open finish on the old session.
     private func install(certificate: String, key: String) async throws {
-        let secret = ExecCredential.Secret.certificate(certificate: certificate, key: key)
+        let secret = Credential.Secret.certificate(certificate: certificate, key: key)
         guard identity.withLock({ $0.secret != secret }) else { return }
         let new = try Identity(pem: certificate, key: key)
         let replaced = identity.withLock { current -> Bool in
@@ -203,7 +202,7 @@ public final class Transport: NSObject, Sendable {
 
     /// Returns the plugin credential that `request` used: the bearer token in its `Authorization`
     /// header or, without that header, the installed certificate.
-    private func sentSecret(_ request: URLRequest) -> ExecCredential.Secret? {
+    private func sentSecret(_ request: URLRequest) -> Credential.Secret? {
         if let header = request.value(forHTTPHeaderField: "Authorization") {
             return header.hasPrefix("Bearer ") ? .token(String(header.dropFirst("Bearer ".count))) : nil
         }
@@ -215,7 +214,7 @@ public final class Transport: NSObject, Sendable {
 /// credential that `Transport` built it from. `secret` is nil for a certificate from the kubeconfig.
 private struct CurrentIdentity {
     var identity: Identity?
-    var secret: ExecCredential.Secret?
+    var secret: Credential.Secret?
 }
 
 public enum TransportError: Error, LocalizedError, Equatable {
@@ -234,11 +233,6 @@ public enum TransportError: Error, LocalizedError, Equatable {
 
 private struct StatusBody: Decodable {
     let message: String?
-}
-
-/// Root certificates from the kubeconfig. `SecCertificate` is immutable and safe to share.
-private struct Anchors: @unchecked Sendable {
-    let certificates: [SecCertificate]
 }
 
 /// A client certificate and key as a `SecIdentity`, which is what URLSession needs.
@@ -286,12 +280,7 @@ extension Transport: URLSessionDelegate {
             return identity.withLock(\.identity).map { (.useCredential, $0.credential) } ?? (.performDefaultHandling, nil)
 
         case NSURLAuthenticationMethodServerTrust:
-            guard let trust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
-            if skipsVerification { return (.useCredential, URLCredential(trust: trust)) }
-            guard let anchors else { return (.performDefaultHandling, nil) }
-            SecTrustSetAnchorCertificates(trust, anchors.certificates as CFArray)
-            SecTrustSetAnchorCertificatesOnly(trust, true)
-            return SecTrustEvaluateWithError(trust, nil) ? (.useCredential, URLCredential(trust: trust)) : (.rejectProtectionSpace, nil)
+            return trust.answer(challenge)
 
         default:
             return (.performDefaultHandling, nil)
