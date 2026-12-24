@@ -26,6 +26,14 @@
 	<string>26.0</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
+	<!-- Most clusters use a certificate from a private certificate authority. App Transport Security
+	     rejects these certificates, even when the kubeconfig contains the authority. `Transport`
+	     checks each cluster's certificate instead. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

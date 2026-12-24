@@ -285,9 +285,11 @@ public final class WindowModel {
 
         do {
             let cluster = try await app.connect(to: context)
-            async let version = cluster.serverVersion()
-            async let types = cluster.resourceTypes()
-            let (loadedTypes, loadedVersion) = try await (types, version)
+            // Request the version first, because `Transport` reports the specific connection error.
+            // `resourceTypes` uses swiftkube, which retries a failed connection for 10 seconds and then
+            // throws a vague error.
+            let loadedVersion = try await cluster.serverVersion()
+            let loadedTypes = try await cluster.resourceTypes()
             let loadedNamespaces = (try? await cluster.namespaces()) ?? []
             // The user picked another context while this one was connecting.
             guard attempt == connectAttempt else { return }

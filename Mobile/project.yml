@@ -25,6 +25,8 @@ targets:
         LSApplicationCategoryType: public.app-category.developer-tools
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: Binnacle connects to Kubernetes clusters on your network.
+        # `Resources/Info.plist` explains why Binnacle turns off App Transport Security.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
         # iOS uses these types to list Binnacle when the user opens or shares a kubeconfig in
         # another app.
         CFBundleDocumentTypes:
