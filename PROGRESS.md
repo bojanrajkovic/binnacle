@@ -75,8 +75,11 @@ This file lists what works, what is built but unverified, what isn't built, and 
   Duo folds or unfolds.
 - On iPhone and iPad, contexts come from a kubeconfig that you import from Files, or open in Binnacle
   from another app. The import lists the contexts that the device can't use, with the reason, and
-  asks before it replaces a context. On the Contexts screen, you can mark a
-  context read-only or remove it.
+  asks before it replaces a context. On the Contexts screen, you can mark a context read-only or
+  remove it.
+- The Mac app can sync its contexts to the iPhone and iPad app through iCloud Keychain. The switch is
+  in Settings and starts off. A context that's read-only on the Mac is also read-only on the other
+  devices. Contexts that use a credential plugin or a token file don't sync.
 - Delete, restart, and scale on iPhone and iPad, from a card's context menu or the object page's
   menu, with the Mac's confirmations.
 - After the iPhone or iPad app returns from the background, it reloads the table and reads followed
@@ -117,7 +120,6 @@ ticket is stapled.
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
 - YAML editing and Helm.
-- On iPhone and iPad: contexts from the Mac app, contexts that use a credential plugin,
-  port-forwards, and Transfer Files.
+- On iPhone and iPad: contexts that use a credential plugin, port-forwards, and Transfer Files.
 
 [PLAN.md](PLAN.md#later) lists the planned work.

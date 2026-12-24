@@ -29,7 +29,8 @@ export DEVELOPER_DIR := $(XCODE_APP)/Contents/Developer
 endif
 
 APP_NAME      := Binnacle
-ENTITLEMENTS  := Binnacle/Binnacle.entitlements
+# build.sh writes this file.
+ENTITLEMENTS  := build/Binnacle.entitlements
 IOS_PROJECT   := Mobile/BinnacleMobile.xcodeproj
 IOS_APP       := build/ios/Build/Products/Debug-iphonesimulator/Binnacle.app
 

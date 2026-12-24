@@ -20,7 +20,8 @@ enum Main {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `BINNACLE_DEMO=1` shows invented data and contacts no cluster.
-    let app = AppModel(source: ProcessInfo.processInfo.environment["BINNACLE_DEMO"] == "1" ? .demo : .kubeconfigs { [try Kubeconfig.load()] })
+    let app = ProcessInfo.processInfo.environment["BINNACLE_DEMO"] == "1"
+        ? AppModel(source: .demo) : AppModel(source: .kubeconfigs { [try Kubeconfig.load()] }, syncStore: SyncedContextStore())
 
     /// Quitting waits for the clients to close, because swiftkube's client must be shut down
     /// before it is released.

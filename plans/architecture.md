@@ -93,6 +93,31 @@ flowchart LR
     Store -->|"one kubeconfig per context"| AppModel
 ```
 
+### Syncing contexts from the Mac
+
+When the user turns on sync in the Mac app's Settings, `AppModel` finds every context that another
+device can use and copies it to iCloud Keychain. `AppModel` updates the copies each time the
+kubeconfig loads or a context's read-only mark changes. `Kubeconfig.inliningCertificates` first
+copies certificate files into the context, because the other device can't read them.
+
+```mermaid
+flowchart LR
+    Mac["Mac: AppModel"] -->|SyncChanges| Synced["SyncedContextStore (iCloud Keychain)"]
+    Synced --> Device["iPhone or iPad: DeviceContexts"]
+    Import["ContextStore (imported contexts)"] --> Device
+    Device --> AppModel
+```
+
+Each item records the ID of the Mac that wrote it. A Mac changes only its own items, so it can't
+overwrite or remove another Mac's contexts. If the kubeconfig fails to load, the Mac leaves its
+items in place.
+
+The iPhone and iPad app reads the synced items at launch and when it returns from the background. It
+never changes them. If the user imported a context with the same name, the app uses the imported
+one.
+
+### Returning from the background
+
 iOS closes a suspended app's connections. When the app returns from the background,
 `WindowModel.resume` reloads the table and reads followed logs again.
 

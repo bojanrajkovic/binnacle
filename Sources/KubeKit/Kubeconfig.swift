@@ -24,7 +24,7 @@ public struct Kubeconfig: Sendable {
     public let contexts: [ContextInfo]
     /// The `current-context` of the first file that sets one.
     public let current: String?
-    let merged: KubeConfig
+    var merged: KubeConfig
 
     /// Parses kubeconfig documents and merges them the way kubectl does: for a name that appears
     /// in more than one file, the first file wins.

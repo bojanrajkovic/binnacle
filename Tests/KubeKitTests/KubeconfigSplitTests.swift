@@ -79,6 +79,22 @@ import Testing
         #expect(candidate.problem == nil)
     }
 
+    @Test func certificateFilesAreCopiedIntoTheContext() throws {
+        let kubeconfig = try Kubeconfig(documents: ["""
+            apiVersion: v1
+            kind: Config
+            clusters: [{name: lab, cluster: {server: "https://lab.example", certificate-authority: /certs/ca.pem}}]
+            users: [{name: alice, user: {client-certificate: /certs/a.pem, client-key: /certs/a.key}}, {name: bob, user: {client-certificate: /certs/gone.pem}}]
+            contexts: [{name: lab, context: {cluster: lab, user: alice}}, {name: gone, context: {cluster: lab, user: bob}}]
+            """])
+        let candidates = try kubeconfig.inliningCertificates { $0.contains("gone") ? nil : Data("contents of \($0)".utf8) }.importCandidates()
+        let loaded = try Kubeconfig(try #require(candidates.first?.stored))
+        #expect(loaded.merged.clusters?.first?.cluster.certificateAuthorityData == Data("contents of /certs/ca.pem".utf8))
+        #expect(loaded.merged.users?.first?.authInfo.clientCertificateData == Data("contents of /certs/a.pem".utf8))
+        #expect(loaded.merged.users?.first?.authInfo.clientKeyData == Data("contents of /certs/a.key".utf8))
+        #expect(candidates.last?.problem == .file("/certs/gone.pem"))
+    }
+
     @Test func aContextWithoutItsUserIsIncomplete() throws {
         let candidates = try Kubeconfig(documents: ["""
             apiVersion: v1

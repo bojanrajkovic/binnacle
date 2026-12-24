@@ -31,6 +31,11 @@ entitlements in `Binnacle/Binnacle.entitlements`. The app is not sandboxed, beca
 
 A local build is signed ad hoc unless `DEV_IDENTITY` names a certificate.
 
+Syncing contexts to iPhone and iPad needs a provisioning profile, because the Mac app shares the
+iPhone app's Keychain group. Set `PROVISION_PROFILE` to the profile's path, and set `DEV_IDENTITY`
+to the name of a certificate that the profile includes. In any other build, Settings shows an error
+when you turn on sync.
+
 ## The iPhone and iPad app
 
 `Mobile/project.yml` describes the app, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) writes
@@ -68,6 +73,7 @@ The workflow reads its secrets from the `release` environment:
 | `NOTARY_KEY_P8` | The App Store Connect API key, as the text of its `.p8` file. |
 | `NOTARY_KEY_ID` | The API key's ID. |
 | `NOTARY_ISSUER_ID` | The API key's issuer ID. |
+| `PROVISION_PROFILE_BASE64` | A Developer ID provisioning profile for `com.coderinserepeat.binnacle`, in base64. |
 
 `make dist` also runs on a Mac. It needs:
 
