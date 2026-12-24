@@ -115,7 +115,8 @@ On the Mac, `SignInTests` ran both of Binnacle's OIDC sign-ins against the same 
 covered expired tokens, a rejected refresh token, and a wrong client secret. In the iPhone Duo
 simulator, the app signed in with both grants. The browser test covered closing the sign-in page,
 relaunching the app, letting a sign-in expire, and switching to another app while the page was open.
-OIDC sign-in is untested on a device.
+On a physical iPhone Duo, the app also signed in with both grants. That browser test covered switching
+to another app while the sign-in page was open.
 
 The iPhone app has been run in the iPhone Duo simulator against that cluster: importing, replacing,
 and removing a context, connecting again after a relaunch, opening a shell, and reading a pod's logs
