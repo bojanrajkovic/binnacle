@@ -131,15 +131,15 @@ longest value in each column, so the fields line up from card to card.
 
 `ClusterClient` is the protocol the models use. It has two implementations.
 
-`LiveCluster` talks to a real API server through two clients:
+`LiveCluster` talks to a real API server. `Transport`, a thin layer over `URLSession`, makes every
+request: resource types, server-side tables, watches, YAML, patches, deletes, log streams, and the
+port-forward and exec WebSockets. [swiftkube/client](https://github.com/swiftkube/client) parses the
+kubeconfig.
 
-- [swiftkube/client](https://github.com/swiftkube/client) parses the kubeconfig and discovers
-  resource types.
-- `Transport`, a thin layer over `URLSession`, makes every other request: server-side tables,
-  watches, YAML, patches, deletes, log streams, and the port-forward and exec WebSockets.
-
-Watches go through `Transport` because swiftkube's watch ends its stream whenever a network read
-stops partway through a line. Most large events arrive in more than one read.
+`ResourceType.discover` lists the resource types with one request for each version of each API
+group, and sends those requests at the same time. If a group's request fails, Binnacle logs the
+error and leaves out that group's types. Connecting fails if the connection drops, the server
+rejects the credential (HTTP 401), or the server has too many requests (HTTP 429).
 
 `Transport` takes its credentials from the same kubeconfig. A client certificate becomes a
 PKCS#12 identity in memory, and a custom CA becomes the trust anchor for the server's
@@ -187,9 +187,7 @@ sequenceDiagram
 
 Each `LiveCluster` has one `Credentials` actor. Callers that ask for a credential while the plugin
 runs wait for that run instead of starting another. `Transport` asks `Credentials` for the token
-before every request, so the first request after a refresh uses the new token. swiftkube's client
-takes a fixed token, so `LiveCluster` builds a new client when the token changes and shuts the old
-client down.
+before every request, so the first request after a refresh uses the new token.
 
 A connection presents its client certificate once, in the TLS handshake. The API server checks
 that certificate's expiry on every request, so a connection fails after its certificate expires.

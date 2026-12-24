@@ -1,29 +1,14 @@
 import Foundation
 import OSLog
-import Synchronization
-import SwiftkubeClient
-import SwiftkubeModel
 
 /// A connection to one API server.
 ///
-/// swiftkube loads the kubeconfig and performs discovery. ``Transport`` sends everything else:
-/// tables, watches, patches, log streams, and the port-forward and exec WebSockets.
-///
-/// For a user with an exec plugin, ``Credentials`` runs the plugin. swiftkube's client takes a
-/// fixed token, so ``kubeClient()`` replaces the client when the token changes.
+/// ``Transport`` sends every request: tables, watches, patches, log streams, and the port-forward and
+/// exec WebSockets. For a user with an exec plugin, ``Credentials`` runs the plugin.
 public final class LiveCluster: ClusterClient {
     public let context: ContextInfo
-    private let kubeconfig: Kubeconfig
-    private let credentials: Credentials?
-    private let current: Mutex<CurrentClient>
     private let transport: Transport
     private let log: Logger
-
-    /// swiftkube's client and the credential it was built with.
-    private struct CurrentClient {
-        var client: KubernetesClient
-        var credential: Credential?
-    }
 
     /// Connects to a context. For a user with an exec plugin, this runs the plugin, which can take
     /// seconds or wait for a sign-in in the browser. On iPhone and iPad, this throws
@@ -36,43 +21,12 @@ public final class LiveCluster: ClusterClient {
         let credential = try await credentials?.current()
         let config = try kubeconfig.clientConfig(context: context.name, credential: credential)
         self.context = context
-        self.kubeconfig = kubeconfig
-        self.credentials = credentials
-        current = Mutex(CurrentClient(client: KubernetesClient(config: config), credential: credential))
         transport = try Transport(config: config, credentials: credentials)
         log = Logger(subsystem: "com.coderinserepeat.binnacle", category: "cluster.\(context.name)")
     }
 
-    /// Returns swiftkube's client for the current credential. If the exec plugin has printed a new
-    /// credential since the client was built, this builds a new client and shuts the old one down.
-    private func kubeClient() async throws -> KubernetesClient {
-        guard let credentials else { return current.withLock(\.client) }
-        let credential = try await credentials.current()
-        if let client = current.withLock({ $0.credential == credential ? $0.client : nil }) { return client }
-        let config = try kubeconfig.clientConfig(context: context.name, credential: credential)
-        let (client, replaced): (KubernetesClient, KubernetesClient?) = current.withLock { current in
-            // Another caller replaced the client while this one built its config.
-            if current.credential == credential { return (current.client, nil) }
-            let replaced = current.client
-            current = CurrentClient(client: KubernetesClient(config: config), credential: credential)
-            return (current.client, replaced)
-        }
-        if let replaced {
-            log.notice("the credential changed")
-            Task { try? await replaced.shutdown() }
-        }
-        return client
-    }
-
-    /// Closes the connections. A cluster that is dropped without this call crashes: the HTTP
-    /// client underneath swiftkube requires an explicit shutdown.
     public func shutdown() async {
         transport.invalidate()
-        do {
-            try await current.withLock(\.client).shutdown()
-        } catch {
-            log.error("shutdown failed: \(error.localizedDescription, privacy: .public)")
-        }
     }
 
     public func serverVersion() async throws -> String {
@@ -80,12 +34,9 @@ public final class LiveCluster: ClusterClient {
     }
 
     public func resourceTypes() async throws -> [ResourceType] {
-        let lists = try await kubeClient().discoveryClient.serverResources()
-        return ResourceType.catalog(from: lists.map { list in
-            (list.groupVersion, list.resources.map {
-                DiscoveredResource(name: $0.name, kind: $0.kind, namespaced: $0.namespaced, shortNames: $0.shortNames ?? [], verbs: $0.verbs)
-            })
-        })
+        try await ResourceType.discover(get: { [transport] in try await transport.get(path: $0) }) { groupVersion, error in
+            log.error("skipped \(groupVersion, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     public func namespaces() async throws -> [String] {
@@ -118,8 +69,7 @@ public final class LiveCluster: ClusterClient {
             let task = Task {
                 while !Task.isCancelled {
                     if watchable {
-                        // A watch response has one JSON event per line. swiftkube's watch ends its
-                        // stream whenever a network read stops partway through a line.
+                        // A watch response has one JSON event per line.
                         do {
                             for try await _ in try await transport.lines(path: path, query: [URLQueryItem(name: "watch", value: "true")]) {
                                 continuation.yield()

@@ -46,9 +46,7 @@ struct ReadingTests {
         }
         let info = try #require(kubeconfig.contexts.first { $0.name == KindCluster.admin })
         let cluster = try await LiveCluster(kubeconfig: kubeconfig, context: info)
-        // `serverVersion` uses `Transport`, and `resourceTypes` uses swiftkube.
         let error = await #expect(throws: URLError.self) { try await cluster.serverVersion() }
-        await #expect(throws: (any Error).self) { try await cluster.resourceTypes() }
         await cluster.shutdown()
         #expect(error?.code == .serverCertificateUntrusted, "\(String(describing: error))")
     }
