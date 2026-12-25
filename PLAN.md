@@ -25,8 +25,9 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
   `kubectl get`. A custom resource gets real columns with no code written for it.
 - **One context per window.** A window never mixes clusters, so a destructive action always has
   one obvious target.
-- **Every change is confirmed.** Delete, restart, and scale ask first and name the object,
-  namespace, and context. A context can be marked read-only.
+- **Every change is confirmed.** Binnacle asks before it deletes, restarts, scales, or edits an
+  object, and the dialog shows the object, namespace, and context. For an edit, the dialog also
+  shows the changed lines. You can mark a context read-only.
 - **Not sandboxed.** The app reads `~/.kube/config` and runs the credential plugins it names
   (`aws`, `gcloud`, `tsh`), which the sandbox forbids. It ships with a Developer ID signature
   and notarization instead of through the App Store.
@@ -44,7 +45,7 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
 
 ## Later
 
-- Editing YAML and applying it.
+- Editing YAML on iPhone and iPad.
 - Helm releases.
 - Rethink filter chips. Only `-l` label selectors become chips, while patterns and `!` patterns
   stay as typed text, so the field mixes two kinds of filter in a way that's hard to predict. One

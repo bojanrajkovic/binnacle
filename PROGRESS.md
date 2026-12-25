@@ -60,9 +60,16 @@ This file lists what works, what is built but unverified, what isn't built, and 
 - Delete, restart, and scale, each after a confirmation that names the object, namespace, and
   context. Deleting a pod makes its Deployment replace it. Deleting a Deployment also removes its
   ReplicaSets and pods. Restart rolls out new pods for Deployments and StatefulSets.
-- Read-only contexts in Settings. In a read-only context, delete, restart, and scale stop with a
-  notice before the confirmation, and again at confirmation if the setting changed while the
-  dialog was open.
+- Editing YAML on the Mac, with `e`, the Edit button on the YAML tab, or Edit YAML in the menus.
+  `⌘↩` asks the server to check the draft, then shows the changed lines to confirm. Binnacle keeps
+  the draft after an error, when you switch tabs, and when someone deletes the object. If someone
+  else changes the object during the edit, Binnacle compares the draft with the current object. It
+  asks before any other action discards a changed draft, such as Back, another resource type,
+  closing the window, or quitting.
+- Read-only contexts in Settings. In a read-only context, the Edit button is disabled. Delete,
+  restart, and scale stop with a notice before the confirmation, and again at confirmation if the
+  setting changed while the dialog was open. If a context becomes read-only during an edit, Binnacle
+  doesn't check or save the draft, but keeps it open.
 - Port-forward to a pod or a service. A service forward keeps working after its pods are replaced,
   because each new connection picks a ready pod. If a pod declares no ports, the Port-Forward
   sheet accepts any port you type, as `kubectl port-forward` does. Stopping a forward closes the local port.
@@ -114,6 +121,10 @@ The tests started a service forward and a pod forward, watched the traffic count
 replaced a service's pods during a forward, and stopped a forward to check that the local port
 closed.
 
+The YAML editor has been tested by hand against a `kind` cluster. The tests covered an applied
+change, a misspelled field, a change that someone else made during the edit, and an object deleted
+during the edit.
+
 On the Mac, `SignInTests` ran both of Binnacle's OIDC sign-ins against the same cluster. The tests
 covered expired tokens, a rejected refresh token, and a wrong client secret. In the iPhone Duo
 simulator, the app signed in with both grants. The browser test covered closing the sign-in page,
@@ -141,8 +152,8 @@ build on an iPhone Duo.
 ## Not built
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
-- YAML editing and Helm.
-- On iPhone and iPad: contexts that use a credential plugin other than kubelogin, kubelogin grants
+- Helm.
+- On iPhone and iPad: editing YAML, contexts that use a credential plugin other than kubelogin, kubelogin grants
   other than the browser and client credentials grants, port-forwards, and Transfer Files.
 
 [PLAN.md](PLAN.md#later) lists the planned work.

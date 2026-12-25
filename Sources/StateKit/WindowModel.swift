@@ -121,6 +121,7 @@ public final class WindowModel {
     public var selection: ResourceTable.Row.ID? {
         didSet {
             guard selection != oldValue else { return }
+            edit = nil
             startDetailLoad()
             startLogsLoad(waiting: .milliseconds(150))
         }
@@ -130,6 +131,7 @@ public final class WindowModel {
     public var detail: DetailTab? {
         didSet {
             guard detail != oldValue else { return }
+            if detail == nil { edit = nil }
             startDetailLoad()
             startLogsLoad(waiting: .zero)
         }
@@ -139,6 +141,10 @@ public final class WindowModel {
     public private(set) var yaml: String?
     public private(set) var events: ResourceTable?
     public private(set) var detailProblem: String?
+    /// The edit in progress on the YAML tab. It stays open when the user switches to another tab.
+    public private(set) var edit: EditModel?
+    /// Resumes the action that waits for the user to discard or keep a draft.
+    private var discardAnswer: CheckedContinuation<Bool, Never>?
 
     /// A change waiting for confirmation. Setting it shows the dialog.
     public var pendingAction: PendingAction?
@@ -248,6 +254,10 @@ public final class WindowModel {
         selection.flatMap { id in rows.first { $0.id == id } }
     }
 
+    /// The object on the detail page. During an edit it's the edited object, even if the filter hides
+    /// its row or the object is gone.
+    public var shownRef: ObjectRef? { edit?.target ?? selectedRef }
+
     public var selectedRef: ObjectRef? {
         guard let type = currentType, let row = selectedRow else { return nil }
         return ObjectRef(type: type, namespace: row.namespace, name: row.name)
@@ -282,6 +292,7 @@ public final class WindowModel {
 
     /// Connects the window to a context, replacing any connection it has.
     public func connect(to context: ContextInfo) async {
+        guard await leaveEdit() else { return }
         await disconnect()
         let attempt = connectAttempt
         self.context = context
@@ -361,6 +372,7 @@ public final class WindowModel {
         logsTask?.cancel()
         logs.close()
         shell.close()
+        answerDiscard(false)
         counted = [:]
         cluster = nil
         types = []
@@ -410,7 +422,7 @@ public final class WindowModel {
 
     /// Shows a type's full table, or the port-forwards, and leaves any scope.
     public func show(_ destination: Destination) async {
-        guard destination != self.destination || !scopes.isEmpty else { return }
+        guard destination != self.destination || !scopes.isEmpty, await leaveEdit() else { return }
         scopes = []
         await present(destination)
     }
@@ -433,6 +445,7 @@ public final class WindowModel {
             return
         }
 
+        guard await leaveEdit() else { return }
         await enter(children, from: ref, by: .children, leaving: type)
     }
 
@@ -459,6 +472,7 @@ public final class WindowModel {
             notice = "The cluster doesn't serve the \(owner.kind) type."
             return
         }
+        guard await leaveEdit() else { return }
         // A namespaced owner is in the row's namespace. A cluster-scoped owner, such as a mirror
         // pod's Node, has no namespace.
         let children = ChildList(type: ownerType, namespace: ownerType.namespaced ? ref.namespace : nil, match: .fields("metadata.name=\(owner.name)"))
@@ -478,7 +492,7 @@ public final class WindowModel {
     /// Leaves scopes until `depth` remain, and restores the selection, filter, and sort of the
     /// table the user returns to.
     public func leaveScopes(keeping depth: Int) async {
-        guard scopes.indices.contains(depth) else { return }
+        guard scopes.indices.contains(depth), await leaveEdit() else { return }
         let parent = scopes[depth].parent
         scopes.removeSubrange(depth...)
         filterText = parent.filterText
@@ -569,7 +583,7 @@ public final class WindowModel {
     /// Changes the namespace. Inside a scope, this returns to the type the user started from,
     /// because the owner may not be in the new namespace.
     public func setNamespace(_ choice: NamespaceChoice) async {
-        guard choice != namespace else { return }
+        guard choice != namespace, await leaveEdit() else { return }
         namespace = choice
         counted = [:]
         let current = sidebarDestination
@@ -652,11 +666,14 @@ public final class WindowModel {
                 // Moving an open detail page to another row would show a different object with no
                 // warning, so the page closes instead. A new label selector can also drop the row,
                 // so the notice doesn't claim the object is gone.
-                if detail != nil {
-                    detail = nil
-                    if let shown { notice = "\(shown.title) is no longer in the table." }
+                // The page stays open for a changed draft, so the user can copy it.
+                if edit?.hasChanges != true {
+                    if detail != nil {
+                        detail = nil
+                        if let shown { notice = "\(shown.title) is no longer in the table." }
+                    }
+                    self.selection = rows.first?.id
                 }
-                self.selection = rows.first?.id
             }
         } catch {
             guard load == tableLoad, case .resource(type) = destination else { return }
@@ -700,7 +717,11 @@ public final class WindowModel {
         let rows = rows
         guard !rows.isEmpty else { return }
         let current = rows.firstIndex { $0.id == selection } ?? (delta > 0 ? -1 : rows.count)
-        selection = rows[min(max(current + delta, 0), rows.count - 1)].id
+        let next = rows[min(max(current + delta, 0), rows.count - 1)].id
+        // At the first or last row, `next` can be the current selection. Stop here so the model
+        // doesn't ask about the draft.
+        guard next != selection else { return }
+        afterLeavingEdit { [self] in selection = next }
     }
 
     // MARK: - Commands
@@ -728,6 +749,12 @@ public final class WindowModel {
     public func run(command text: String) async {
         switch Command.parse(text, types: types) {
         case .resource(let type, let namespace):
+            // This command can change both the namespace and the type, so ask about the draft once,
+            // before either change.
+            let changesNamespace = type.namespaced && namespace != nil && namespace != self.namespace
+            if changesNamespace || destination != .resource(type) || !scopes.isEmpty {
+                guard await leaveEdit() else { return }
+            }
             if let namespace, type.namespaced { await setNamespace(namespace) }
             await show(.resource(type))
             notice = nil
@@ -825,7 +852,7 @@ public final class WindowModel {
         detailProblem = nil
         detailLoad += 1
         let load = detailLoad
-        guard let ref = selectedRef, let cluster, let detail else { return }
+        guard let ref = shownRef, let cluster, let detail else { return }
         do {
             switch detail {
             case .describe:
@@ -870,11 +897,114 @@ public final class WindowModel {
         }
     }
 
+    // MARK: - Editing YAML
+
+    /// Returns the reason the user can't edit an object, or nil if they can.
+    public func editRefusal(for ref: ObjectRef) -> String? {
+        readOnlyRefusal ?? (ref.type.canUpdate ? nil : "\(ref.type.title) can't be edited.")
+    }
+
+    /// Opens the YAML tab with a draft of the selection's current YAML, or explains why it can't.
+    public func startEdit() async {
+        guard edit == nil else {
+            detail = .yaml
+            return
+        }
+        guard let ref = selectedRef, let cluster else { return }
+        if let refusal = editRefusal(for: ref) {
+            notice = refusal
+            return
+        }
+        detail = .yaml
+        let attempt = connectAttempt
+        do {
+            let yaml = try await cluster.yaml(ref)
+            // Stop if the user left the object or started another edit while the YAML loaded.
+            // Another context can have an object with the same name, so the guard also checks the
+            // connection.
+            guard attempt == connectAttempt, ref == selectedRef, detail == .yaml, edit == nil else { return }
+            notice = nil
+            edit = EditModel(target: ref, yaml: yaml, cluster: cluster) { [weak self] in self?.readOnlyRefusal }
+        } catch {
+            guard attempt == connectAttempt else { return }
+            notice = "Can't edit \(ref.title): \(error.localizedDescription)"
+        }
+    }
+
+    /// Closes the editor and shows the YAML again. Asks first when the draft has changes.
+    public func cancelEdit() {
+        afterLeavingEdit { [self] in
+            // The object may have changed since the tab loaded it.
+            startDetailLoad()
+            focusRequest = detail == nil ? .table : .detail
+        }
+    }
+
+    /// Saves the draft after the user confirms the diff.
+    public func applyEdit() async {
+        guard let edit, await edit.apply() else { return }
+        notice = "Applied changes to \(edit.target.title)."
+        guard edit === self.edit else { return }
+        endEdit()
+        startDetailLoad()
+        focusRequest = detail == nil ? .table : .detail
+        await reload()
+    }
+
+    /// Whether the edited object's row is missing from the table, usually because someone deleted
+    /// the object.
+    public var editedRowIsMissing: Bool {
+        edit != nil && !table.rows.contains { $0.id == selection }
+    }
+
+    /// Whether the window is asking the user to discard or keep the draft.
+    public var isAskingToDiscard: Bool { discardAnswer != nil }
+
+    /// Continues or cancels the action that waits in ``leaveEdit()``.
+    public func answerDiscard(_ discard: Bool) {
+        discardAnswer?.resume(returning: discard)
+        discardAnswer = nil
+    }
+
+    /// Ends the edit before the window shows something else. Every action that leaves the object
+    /// calls this first, and stops if it returns false. For a changed draft, it returns false if
+    /// the user keeps the draft, if the diff is open, or if the server is checking or saving the
+    /// draft.
+    private func leaveEdit() async -> Bool {
+        guard let edit else { return true }
+        if edit.hasChanges {
+            // Stop while the server checks or saves the draft, or while the diff is open. The user
+            // can close the diff with its Cancel button.
+            guard case .editing = edit.phase else { return false }
+            answerDiscard(false)
+            guard await withCheckedContinuation({ discardAnswer = $0 }) else { return false }
+        }
+        endEdit()
+        return true
+    }
+
+    /// Runs an action if ``leaveEdit()`` returns true. When there's no edit, the action runs
+    /// synchronously.
+    func afterLeavingEdit(_ action: @escaping @MainActor () -> Void) {
+        guard edit != nil else { return action() }
+        Task { if await leaveEdit() { action() } }
+    }
+
+    private func endEdit() {
+        let rowIsMissing = editedRowIsMissing
+        edit = nil
+        // The page stayed open only for the edit, so close it and select the first row.
+        if rowIsMissing {
+            detail = nil
+            selection = rows.first?.id
+        }
+    }
+
     // MARK: - Logs
 
     /// Reads the selection's logs while the Logs tab is open, and closes the stream otherwise.
     private func loadLogs() async {
-        guard detail == .logs, let ref = selectedRef, ref.type.hasLogs, let cluster else {
+        guard detail == .logs, let ref = shownRef, ref.type.hasLogs, let cluster else {
             logs.close()
             return
         }
@@ -900,7 +1030,7 @@ public final class WindowModel {
     /// Opens a shell when the Shell tab shows a new object. The shell stays open on the other tabs
     /// and closes when the detail page closes or moves to another object.
     private func loadShell() async {
-        guard detail != nil, let ref = selectedRef, ref == shell.target || detail == .shell else {
+        guard detail != nil, let ref = shownRef, ref == shell.target || detail == .shell else {
             shell.close()
             return
         }
@@ -953,8 +1083,9 @@ public final class WindowModel {
             switch action {
             case .delete(let ref):
                 try await cluster.delete(ref)
-                // If the detail page shows the deleted object, return to the table.
-                if ref == selectedRef { detail = nil }
+                // If the detail page shows the deleted object, return to the table. A changed draft
+                // stays open, so the user can copy it.
+                if ref == selectedRef, edit?.hasChanges != true { detail = nil }
                 notice = "Deleted \(ref.title)."
             case .restart(let ref):
                 try await cluster.restart(ref)

@@ -1,4 +1,5 @@
 import AppKit
+import EditUI
 import ForwardsUI
 import KubeKit
 import ScreenCaptureKit
@@ -54,15 +55,16 @@ enum Snapshots {
         let wanted = ProcessInfo.processInfo.environment["BINNACLE_SNAPSHOT_SCENES"]?.split(separator: ",").map(String.init)
 
         /// `onScreen` runs once the window is up, for state that takes effect only on a view
-        /// that's already showing, such as a pushed page.
+        /// that's already showing, such as a pushed page. `cleanUp` runs after each snapshot.
         func scene(
             _ name: String, size: NSSize = size, settle: Duration = .seconds(2), _ view: some View,
-            onScreen: @MainActor () async -> Void = {}
+            onScreen: @MainActor () async -> Void = {}, cleanUp: @MainActor () -> Void = {}
         ) async throws {
             guard wanted?.contains(where: name.hasPrefix) ?? true else { return }
             for dark in [false, true] {
                 let url = directory.appending(path: "\(name)-\(dark ? "dark" : "light").png")
                 try await snapshot(view, size: size, dark: dark, settle: settle, to: url, onScreen: onScreen)
+                cleanUp()
                 print("wrote \(url.path)")
             }
         }
@@ -100,6 +102,41 @@ enum Snapshots {
                 // reconnects to get a prompt.
                 if tab == .shell { await model.shell.reconnect() }
             }
+            model.detail = nil
+        }
+
+        // The conflict scene saves a change, so these scenes run only on demo data.
+        if demo {
+            /// Starts an edit and makes two changes to the draft. The changes are far enough apart
+            /// that the diff shows a divider between them.
+            func startEdit() async -> EditModel? {
+                await model.startEdit()
+                model.edit?.draft.replace("checksum/config: 9b1d4e0", with: "checksum/config: 5c2e8f1")
+                model.edit?.draft.replace("cpu: 250m", with: "cpu: 500m")
+                return model.edit
+            }
+            // If the detail page is already open when a new window appears, SwiftUI pops the page,
+            // and the model asks whether to discard the draft. So these scenes start the edit after
+            // the window appears, and close the page before the next window opens.
+            try await scene("edit", MainView(model: model)) { _ = await startEdit() } cleanUp: { model.detail = nil }
+            try await scene("edit-problem", MainView(model: model)) {
+                let edit = await startEdit()
+                edit?.draft.replace("cpu: 500m", with: "cpu: 500m: 1")
+                await edit?.check()
+            } cleanUp: { model.detail = nil }
+
+            if let edit = await startEdit(), let cluster = model.activeCluster {
+                let size = NSSize(width: 720, height: 520)
+                await edit.check()
+                try await scene("edit-review", size: size, ReviewSheet(edit: edit) {})
+                edit.cancelReview()
+                let current = try await cluster.yaml(edit.target)
+                _ = try await cluster.update(edit.target, yaml: current.replacing("memory: 512Mi", with: "memory: 1Gi"), dryRun: false)
+                await edit.check()
+                try await scene("edit-conflict", size: size, ReviewSheet(edit: edit) {})
+            }
+            // Setting `detail` to nil ends the edit without asking the user. `perform(.back)` would
+            // ask.
             model.detail = nil
         }
 

@@ -17,6 +17,14 @@ extension View {
             // While the shell's terminal has focus, ignore every key so Esc and letters reach
             // programs such as vim.
             if model.detail == .shell, model.shell.terminalHasFocus { return .ignored }
+            // The page can have focus during an edit, such as while the server checks the draft.
+            // This ignores every key except Esc, because the letter keys would run actions on the
+            // object.
+            if model.detail == .yaml, model.edit != nil {
+                guard press.key == .escape else { return .ignored }
+                model.cancelEdit()
+                return .handled
+            }
             if press.key == .escape {
                 if model.detail != nil {
                     model.perform(.back)

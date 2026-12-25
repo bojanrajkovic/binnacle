@@ -24,7 +24,7 @@ public final class EditModel {
         case editing(problem: String?)
         case checking
         case reviewing(Review)
-        case applying
+        case applying(Review)
     }
 
     public let target: ObjectRef
@@ -35,6 +35,9 @@ public final class EditModel {
 
     /// The line of a YAML syntax error in the draft, counting from 1.
     public private(set) var problemLine: Int?
+    /// The number of checks and saves that have failed. A view compares this count to detect a new
+    /// failure on the same line.
+    public private(set) var failures = 0
 
     /// The server's YAML for the version in the draft's `metadata.resourceVersion`.
     private var original: String
@@ -61,6 +64,21 @@ public final class EditModel {
     /// Whether the draft has changes that closing the editor would discard.
     public var hasChanges: Bool { !draft.utf8.elementsEqual(original.utf8) }
 
+    /// Whether the user can change the draft. It's false while the server checks or saves the draft,
+    /// and while the diff is open.
+    public var isEditing: Bool {
+        if case .editing = phase { true } else { false }
+    }
+
+    /// The diff to confirm. It's nil while the user edits or the server checks the draft, and it
+    /// stays set while the server saves the draft.
+    public var review: Review? {
+        switch phase {
+        case .reviewing(let review), .applying(let review): review
+        case .editing, .checking: nil
+        }
+    }
+
     public var problem: String? {
         if case .editing(let problem) = phase { problem } else { nil }
     }
@@ -86,12 +104,12 @@ public final class EditModel {
     /// Sends the reviewed draft to the server. Returns whether the server saved it. If the object
     /// changed while the diff was open, the model shows a new diff instead.
     public func apply() async -> Bool {
-        guard case .reviewing = phase else { return false }
+        guard case .reviewing(let review) = phase else { return false }
         if let refusal = refusal() {
             phase = .editing(problem: refusal)
             return false
         }
-        phase = .applying
+        phase = .applying(review)
         do {
             original = try await cluster.update(target, yaml: reviewed, dryRun: false)
             draft = original
@@ -126,6 +144,7 @@ public final class EditModel {
     }
 
     private func fail(_ error: Error) {
+        failures += 1
         if case .invalidYAML(_, let line) = error as? DraftError { problemLine = line }
         phase = .editing(problem: error.localizedDescription)
     }

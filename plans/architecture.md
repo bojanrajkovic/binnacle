@@ -16,16 +16,20 @@ graph TD
     Binnacle --> LogsUI
     Binnacle --> ForwardsUI
     Binnacle --> TransferUI
+    Binnacle --> EditUI
     Binnacle --> ShellUI
     ResourcesUI --> BinnacleUI
     LogsUI --> BinnacleUI
     ForwardsUI --> BinnacleUI
     TransferUI --> BinnacleUI
+    EditUI --> BinnacleUI
     ShellUI --> BinnacleUI
     ResourcesUI --> StateKit
     LogsUI --> StateKit
     ForwardsUI --> StateKit
     TransferUI --> StateKit
+    EditUI --> StateKit
+    EditUI --> Highlightr
     ShellUI --> StateKit
     ShellUI --> GhosttyTerminal
     Binnacle --> StateKit
@@ -43,6 +47,7 @@ graph TD
 | `LogsUI` | The log view. |
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
 | `TransferUI` | The sheet that copies files to and from a container. |
+| `EditUI` | The YAML editor and the sheet that asks the user to confirm an edit. |
 | `ShellUI` | The Shell tab: a terminal from libghostty-spm attached to a shell in a container. |
 | `ContextsUI` | The iPhone and iPad app's list of contexts and its kubeconfig import. |
 | `Binnacle` | The Mac app: windows, sidebar, detail page, command palette, menus, settings, snapshots. |
@@ -431,6 +436,17 @@ After a conflict, `EditModel` changes only the version line in the draft. If any
 status changed, `Review.objectChanged` is true. The new diff then shows the other person's changes as
 lines that the draft would undo.
 
+The editor is an `NSTextView`, because SwiftUI's `TextEditor` can't turn off smart quotes, and smart
+quotes change the YAML. [Highlightr](https://github.com/raspu/Highlightr) colors the text. As the
+user types, Highlightr recolors only the changed lines, so a line inside a multi-line string can get
+the wrong colors. `YAMLHighlighting` corrects them by recoloring all the text after a pause in
+typing.
+
+`WindowModel.edit` is the edit in progress. Any action that leaves the object, including one you
+add, must call `leaveEdit()` first and stop if it returns false. If the draft has changes,
+`leaveEdit()` asks the user whether to discard them. When the user closes the window or quits,
+`dismissalConfirmationDialog` asks the same question.
+
 ### Logs
 
 `LogsModel` reads one pod, or every pod of a workload merged. `podSelector(for:)` finds a
@@ -640,18 +656,19 @@ shows, so the model can't have a tab selected while the table shows.
 If the selected object leaves the table while its page is open, the page closes and shows a
 notice. Moving the page to another row would show a different object with no warning. The object
 can leave because someone deleted it or because a new label selector excludes it, so the notice
-says only that it's no longer in the table.
+says only that it's no longer in the table. If the YAML draft has changes, the page stays open so
+the user can copy the text.
 
 ```mermaid
 stateDiagram-v2
-    Table --> Detail: d y e l s, Return on a row that isn't an owner
+    Table --> Detail: d y v e l s, Return on a row that isn't an owner
     Table --> Scoped: Return on an owner
     Scoped --> Scoped: Return on an owner
     Table --> Scoped: ⇧J on a row with an owner
     Scoped --> Scoped: ⇧J on a row with an owner
     Scoped --> Table: esc, breadcrumb, another sidebar type, command palette
-    Scoped --> Detail: d y e l s
-    Detail --> Detail: d y e l s switch tabs, j k step rows
+    Scoped --> Detail: d y v e l s
+    Detail --> Detail: d y v e l s switch tabs, j k step rows
     Detail --> Table: esc, ⌘[, Back, object gone
 ```
 

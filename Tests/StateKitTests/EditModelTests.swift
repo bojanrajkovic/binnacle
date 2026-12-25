@@ -23,9 +23,7 @@ import Testing
         _ = try await cluster.update(model.target, yaml: current.replacing(old, with: new), dryRun: false)
     }
 
-    private var review: EditModel.Review? {
-        if case .reviewing(let review) = model.phase { review } else { nil }
-    }
+    private var review: EditModel.Review? { model.review }
 
     private func changed(_ change: LineDiff.Line.Change) -> [String] {
         (review?.diff.hunks ?? []).joined().filter { $0.change == change }.map { $0.text.trimmingCharacters(in: .whitespaces) }

@@ -62,6 +62,14 @@ struct WindowRoot: View {
     var body: some View {
         MainView(model: model)
             .focusedSceneValue(\.windowModel, model)
+            .dismissalConfirmationDialog(
+                "Discard your changes to \(model.edit?.target.title ?? "")?", shouldPresent: model.edit?.hasChanges == true
+            ) {
+                Button("Discard Changes", role: .destructive) {}
+                Button("Keep Editing", role: .cancel) {}
+            } message: {
+                Text("You haven't applied them.")
+            }
             .task {
                 if model.context == nil, let context = app.initialContext {
                     await model.connect(to: context)
