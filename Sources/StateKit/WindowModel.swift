@@ -724,6 +724,19 @@ public final class WindowModel {
         afterLeavingEdit { [self] in selection = next }
     }
 
+    /// Selects a row, then runs `action`. If the user has changed the draft of another row's object,
+    /// asks whether to discard the draft first. If the user keeps the draft, the selection stays the
+    /// same and `action` doesn't run.
+    public func select(_ id: ResourceTable.Row.ID, then action: @escaping @MainActor () -> Void) {
+        guard id != selection else { return action() }
+        afterLeavingEdit { [self] in
+            // The row can disappear while the confirmation dialog is open.
+            guard rows.contains(where: { $0.id == id }) else { return }
+            selection = id
+            action()
+        }
+    }
+
     // MARK: - Commands
 
     /// Closes the command palette and returns keyboard focus to the detail page, or to the table

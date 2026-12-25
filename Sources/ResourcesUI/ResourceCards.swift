@@ -40,9 +40,10 @@ public struct ResourceCards: View {
     /// Opens the tapped row's page. If another row's page is already open, the new page opens on
     /// the same tab.
     private func open(_ row: ResourceTable.Row) {
-        model.selection = row.id
-        if model.detail == nil { model.detail = model.currentType?.hasLogs == true ? .logs : .describe }
-        picked()
+        model.select(row.id) {
+            if model.detail == nil { model.detail = model.currentType?.hasLogs == true ? .logs : .describe }
+            picked()
+        }
     }
 
     private func card(_ row: ResourceTable.Row, layout: CardLayout, table: ResourceTable) -> some View {
@@ -117,16 +118,18 @@ public struct ResourceCards: View {
     private func menu(_ row: ResourceTable.Row) -> some View {
         if model.childKind(of: row) != nil {
             Button("Show \(model.openTitle(for: row))", systemImage: "square.stack") {
-                model.selection = row.id
-                model.perform(.open)
-                picked()
+                model.select(row.id) {
+                    model.perform(.open)
+                    picked()
+                }
             }
         }
         ForEach(row.owners, id: \.self) { owner in
             Button("Jump to \(owner.kind) \(owner.name)", systemImage: "arrow.up") {
-                model.selection = row.id
-                Task { await model.jump(to: owner) }
-                picked()
+                model.select(row.id) {
+                    Task { await model.jump(to: owner) }
+                    picked()
+                }
             }
         }
         Button("Copy Name", systemImage: "doc.on.doc") { copyText(row.name) }

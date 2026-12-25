@@ -45,7 +45,6 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
 
 ## Later
 
-- Editing YAML on iPhone and iPad.
 - Helm releases.
 - Rethink filter chips. Only `-l` label selectors become chips, while patterns and `!` patterns
   stay as typed text, so the field mixes two kinds of filter in a way that's hard to predict. One

@@ -9,6 +9,7 @@ graph TD
     Mobile --> LogsUI
     Mobile --> ShellUI
     Mobile --> ContextsUI
+    Mobile --> EditUI
     ContextsUI --> BinnacleUI
     ContextsUI --> StateKit
     Mobile --> StateKit
@@ -436,8 +437,8 @@ After a conflict, `EditModel` changes only the version line in the draft. If any
 status changed, `Review.objectChanged` is true. The new diff then shows the other person's changes as
 lines that the draft would undo.
 
-The editor is an `NSTextView`, because SwiftUI's `TextEditor` can't turn off smart quotes, and smart
-quotes change the YAML. [Highlightr](https://github.com/raspu/Highlightr) colors the text. As the
+The editor is an `NSTextView` on the Mac and a `UITextView` on iPhone and iPad. We don't use SwiftUI's
+`TextEditor` because it can't turn off smart quotes, and smart quotes change the YAML. [Highlightr](https://github.com/raspu/Highlightr) colors the text. As the
 user types, Highlightr recolors only the changed lines, so a line inside a multi-line string can get
 the wrong colors. `YAMLHighlighting` corrects them by recoloring all the text after a pause in
 typing.
@@ -445,7 +446,15 @@ typing.
 `WindowModel.edit` is the edit in progress. Any action that leaves the object, including one you
 add, must call `leaveEdit()` first and stop if it returns false. If the draft has changes,
 `leaveEdit()` asks the user whether to discard them. When the user closes the window or quits,
-`dismissalConfirmationDialog` asks the same question.
+`dismissalConfirmationDialog` asks the same question. When the user taps a card,
+`ResourceCards` calls `select(_:then:)`, which calls `leaveEdit()` before it selects another row.
+
+The user can lose a draft without being asked in two cases:
+
+- The user or iCloud Keychain replaces or removes the open context, so `contextsChanged`
+  disconnects.
+- iOS closes the app in the background. Binnacle doesn't save drafts to disk, because a draft can
+  contain a Secret.
 
 ### Logs
 

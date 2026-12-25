@@ -29,6 +29,16 @@ public struct ReviewSheet: View {
     }
 
     public var body: some View {
+        #if os(macOS)
+        content
+            .frame(minWidth: 520, idealWidth: 720, maxWidth: .infinity, minHeight: 320, idealHeight: 520, maxHeight: .infinity)
+        #else
+        NavigationStack { content }
+            .interactiveDismissDisabled(isApplying)
+        #endif
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: Theme.pagePadding) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Apply changes to \(edit.target.title)?").font(.headline)
@@ -45,7 +55,6 @@ public struct ReviewSheet: View {
             DiffView(diff: edit.review?.diff)
         }
         .padding(20)
-        .frame(minWidth: 520, idealWidth: 720, maxWidth: .infinity, minHeight: 320, idealHeight: 520, maxHeight: .infinity)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { edit.cancelReview() }.disabled(isApplying)

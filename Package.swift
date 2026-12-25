@@ -14,7 +14,7 @@ let package = Package(
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         // Everything the iPhone and iPad app in Mobile/ links.
-        .library(name: "BinnacleShared", targets: ["KubeKit", "StateKit", "BinnacleUI", "ResourcesUI", "LogsUI", "ShellUI", "ContextsUI"]),
+        .library(name: "BinnacleShared", targets: ["KubeKit", "StateKit", "BinnacleUI", "ResourcesUI", "LogsUI", "ShellUI", "EditUI", "ContextsUI"]),
     ],
     dependencies: [
         // Parses kubeconfigs, which are YAML.
