@@ -27,7 +27,11 @@ public struct ResourceTableView: View {
             }
             TableColumnForEach(table.columns) { column in
                 let index = table.index(ofColumn: column.name) ?? 0
-                let ideal = Self.idealWidth(of: column, index: index, in: table)
+                // If a column's maximum is below its minimum, the table resizes the column forever and
+                // the app hangs. The maximum is a multiple of the ideal width, and short values make the
+                // ideal width small, so this raises the ideal width to at least the minimum.
+                let minimum: CGFloat = index == 0 ? 160 : 50
+                let ideal = max(Self.idealWidth(of: column, index: index, in: table), minimum)
                 TableColumn(column.name, sortUsing: ColumnComparator(column: column.name)) { row in
                     cell(row, column: column, index: index, isStatus: statusColumns.contains(index), table: table)
                 }
@@ -35,7 +39,7 @@ public struct ResourceTableView: View {
                 // share, which cuts names short while a two-digit count sits in a wide column.
                 // In wide mode, the minimum is the ideal width, so ⌃W makes the table scroll sideways
                 // instead of shrinking the columns until their text is cut short.
-                .width(min: model.isWide ? ideal : index == 0 ? 160 : 50, ideal: ideal, max: ideal * (index == 0 ? 1.6 : 1.25))
+                .width(min: model.isWide ? ideal : minimum, ideal: ideal, max: ideal * (index == 0 ? 1.6 : 1.25))
                 .customizationID(column.name)
                 .defaultVisibility(column.defaultVisibility(wide: model.isWide))
             }
