@@ -135,6 +135,12 @@ contexts while the sheet was open. Folder downloads have been run only through `
 zip passes `shasum -c`, `gh attestation verify`, and Gatekeeper, and the app's notarization
 ticket is stapled.
 
+## Built but unverified
+
+- `make testflight` builds a signed archive of the iPhone and iPad app and uploads it to TestFlight.
+  The archive step works. The upload step hasn't run, because the app doesn't exist in App Store
+  Connect.
+
 ## Not built
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.

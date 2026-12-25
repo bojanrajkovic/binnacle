@@ -33,6 +33,7 @@ APP_NAME      := Binnacle
 ENTITLEMENTS  := build/Binnacle.entitlements
 IOS_PROJECT   := Mobile/BinnacleMobile.xcodeproj
 IOS_APP       := build/ios/Build/Products/Debug-iphonesimulator/Binnacle.app
+IOS_ARCHIVE   := build/Binnacle.xcarchive
 
 # ---------------------------------------------------------------------------
 # Release variables
@@ -67,7 +68,7 @@ NOTARY_KEYCHAIN_ARG := $(if $(NOTARY_KEYCHAIN),--keychain "$(NOTARY_KEYCHAIN)",)
 
 PROVISION_PROFILE ?=
 
-.PHONY: all deps build check ios ios-project test release run clean install uninstall register help \
+.PHONY: all deps build check ios ios-project ios-archive testflight test release run clean install uninstall register help \
         icon check-version notary-setup sign zip-notary notarize staple zip-release \
         checksum verify-release dist github-release print-version kind-up kind-down test-kind
 
@@ -100,6 +101,8 @@ help:
 	@echo "  notary-setup      One-time: store the notary API key in keychain profile $(NOTARY_PROFILE)"
 	@echo "  dist              Build → sign → notarize → staple → zip → checksum (needs tag v\$$(VERSION) at HEAD)"
 	@echo "  github-release    Upload \$$(RELEASE_ZIP) + .sha256 to the published v\$$(VERSION) release"
+	@echo "  ios-archive       Build a signed release archive of the iPhone and iPad app"
+	@echo "  testflight        Run ios-archive, then upload the archive to TestFlight"
 	@echo "  print-version     Print resolved release VERSION"
 	@echo ""
 	@echo "  help              Show this message"
@@ -185,6 +188,21 @@ ios: ios-project
 	xcodebuild build -quiet -project $(IOS_PROJECT) -scheme BinnacleMobile -destination 'generic/platform=iOS Simulator' \
 	  -derivedDataPath build/ios -disableAutomaticPackageResolution ARCHS=arm64 CODE_SIGN_IDENTITY=-
 	@echo "✓ $(IOS_APP)"
+
+# Build a signed release archive of the iPhone and iPad app. App Store Connect rejects a build number
+# that it already has, so the build number is the current time in UTC.
+ios-archive: ios-project
+	xcodebuild archive -quiet -project $(IOS_PROJECT) -scheme BinnacleMobile -destination 'generic/platform=iOS' \
+	  -derivedDataPath build/ios -disableAutomaticPackageResolution -archivePath $(IOS_ARCHIVE) \
+	  -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(shell date -u +%Y%m%d%H%M)
+	@echo "✓ $(IOS_ARCHIVE)"
+	@echo "  To upload it from Xcode, run 'open $(IOS_ARCHIVE)' and choose Distribute App."
+
+# Use the Apple account that's signed in to Xcode to sign the archive for the App Store and upload it.
+testflight: ios-archive
+	xcodebuild -exportArchive -archivePath $(IOS_ARCHIVE) -exportOptionsPlist Mobile/ExportOptions.plist \
+	  -allowProvisioningUpdates
+	@echo "✓ uploaded $(IOS_ARCHIVE) to App Store Connect"
 
 # Run the test suite.
 test: deps

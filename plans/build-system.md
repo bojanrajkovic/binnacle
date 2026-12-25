@@ -18,6 +18,8 @@ the Xcode the Makefile selects.
 | `make run` | Builds the optimized app and opens it. |
 | `make install` | Copies the app to `/Applications`. |
 | `make icon` | Draws both apps' icons with `scripts/make-icon.swift`. |
+| `make ios-archive` | Builds `build/Binnacle.xcarchive`, a signed release archive of the iPhone and iPad app. |
+| `make testflight` | Runs `make ios-archive`, then uploads the archive to TestFlight. |
 | `make dist` | Signs with Developer ID, notarizes, staples, and zips into `dist/`. |
 
 `make help` lists the rest.
@@ -45,6 +47,30 @@ the project. Git ignores the project. `mise install` installs XcodeGen.
 Xcode reads package versions from inside the project and ignores the repository's
 `Package.resolved`. `make ios-project` copies that file into the project, and `make ios` stops
 `xcodebuild` from resolving newer versions. Both apps then use the same package versions.
+
+### TestFlight
+
+`make testflight` builds a signed archive and uploads it to App Store Connect. The build appears in
+TestFlight after App Store Connect processes it. To upload from Xcode instead, run
+`make ios-archive`, open `build/Binnacle.xcarchive`, and choose **Distribute App**. CI doesn't upload
+builds.
+
+Before the first upload:
+
+1. In Xcode's Accounts settings, sign in with an Apple account that belongs to the team in
+   `Mobile/project.yml`. Xcode uses the account to create the certificates and profiles that it needs.
+2. In App Store Connect, create an app with the bundle ID `com.coderinserepeat.binnacle`.
+
+Both apps take their version from the tag at `HEAD`, or from `VERSION` when there is no tag. The build
+number is the time of the build in UTC.
+
+The app contains two declarations for Apple:
+
+- `Mobile/App/PrivacyInfo.xcprivacy` states that Binnacle collects no data. It also lists why the app
+  uses certain APIs, such as `UserDefaults`, because Apple requires a reason for them. Update the file
+  when the app starts to use another API that requires a reason.
+- `ITSAppUsesNonExemptEncryption` is `false`, because the app uses only the encryption in Apple's
+  operating systems.
 
 ## Releasing
 
