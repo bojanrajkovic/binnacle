@@ -35,7 +35,7 @@ struct KubeconfigFile: Codable, Sendable {
     struct Cluster: Codable, Sendable {
         let server: String
         let insecureSkipTLSVerify: Bool?
-        let certificateAuthority: String?
+        var certificateAuthority: String?
         var certificateAuthorityData: Data?
 
         var authority: Source? { Source(data: certificateAuthorityData, path: certificateAuthority) }
@@ -49,12 +49,12 @@ struct KubeconfigFile: Codable, Sendable {
     }
 
     struct User: Codable, Sendable {
-        let clientCertificate: String?
+        var clientCertificate: String?
         var clientCertificateData: Data?
-        let clientKey: String?
+        var clientKey: String?
         var clientKeyData: Data?
         let token: String?
-        let tokenFile: String?
+        var tokenFile: String?
         let username: String?
         let password: String?
         let authProvider: AuthProvider?
@@ -79,7 +79,7 @@ struct KubeconfigFile: Codable, Sendable {
     }
 
     struct Exec: Codable, Sendable {
-        let command: String
+        var command: String
         var args: [String]?
         let env: [Variable]?
         let apiVersion: String
@@ -145,5 +145,27 @@ struct KubeconfigFile: Codable, Sendable {
         users = try container.decodeIfPresent([NamedUser].self, forKey: .users) ?? []
         contexts = try container.decodeIfPresent([NamedContext].self, forKey: .contexts) ?? []
         currentContext = try container.decodeIfPresent(String.self, forKey: .currentContext)
+    }
+
+    /// Returns a copy of the kubeconfig with its relative paths resolved against `folder`, as in
+    /// kubectl. `folder` is the folder that contains the kubeconfig. A plugin command without a
+    /// slash isn't changed, because Binnacle searches `PATH` for it.
+    func resolvingPaths(against folder: URL) -> KubeconfigFile {
+        func absolute(_ path: String) -> String {
+            guard !path.isEmpty, !path.hasPrefix("/") else { return path }
+            return folder.appending(path: path).standardizedFileURL.path
+        }
+        var copy = self
+        for index in clusters.indices {
+            copy.clusters[index].cluster.certificateAuthority = clusters[index].cluster.certificateAuthority.map(absolute)
+        }
+        for index in users.indices {
+            let user = users[index].user
+            copy.users[index].user.clientCertificate = user.clientCertificate.map(absolute)
+            copy.users[index].user.clientKey = user.clientKey.map(absolute)
+            copy.users[index].user.tokenFile = user.tokenFile.map(absolute)
+            if let command = user.exec?.command, command.contains("/") { copy.users[index].user.exec?.command = absolute(command) }
+        }
+        return copy
     }
 }
