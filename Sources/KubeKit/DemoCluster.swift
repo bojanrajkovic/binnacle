@@ -4,8 +4,8 @@ import Synchronization
 /// A cluster of invented data: a `payments` namespace with one crash-looping pod.
 ///
 /// Screenshots and docs use it so they never show a real cluster, and model tests use it so they
-/// run without a network. A delete removes the object from later tables. Restart and scale
-/// succeed and change nothing.
+/// run without a network. A delete removes the object from later tables. An update changes
+/// only the YAML that ``yaml(_:)`` returns. Restart and scale succeed and change nothing.
 public struct DemoCluster: ClusterClient {
     public let context: ContextInfo
     /// Names of the objects deleted through this client. It's a class so that copies of the
@@ -14,6 +14,12 @@ public struct DemoCluster: ClusterClient {
         let names = Mutex<Set<String>>([])
     }
     private let deleted = Deleted()
+    /// The YAML of each object updated through this client. It's a class so that copies of the
+    /// client share the YAML.
+    private final class Updated: Sendable {
+        let yaml = Mutex<[ObjectRef: String]>([:])
+    }
+    private let updated = Updated()
 
     public init(context: ContextInfo = ContextInfo(name: "prod-us-east", cluster: "prod-us-east", user: "sre", namespace: "payments")) {
         self.context = context
@@ -100,14 +106,31 @@ public struct DemoCluster: ClusterClient {
     }
 
     public func object(_ ref: ObjectRef) async throws -> JSONValue {
-        if deleted.names.withLock({ $0.contains(ref.name) }) {
-            throw TransportError.status(404, message: "\(ref.type.resource) \"\(ref.name)\" not found")
-        }
+        try checkExists(ref)
         return try JSONValue(json: Data(Self.objectJSON(name: ref.name, kind: ref.type.kind).utf8))
     }
 
+    private func checkExists(_ ref: ObjectRef) throws {
+        if deleted.names.withLock({ $0.contains(ref.name) }) {
+            throw TransportError.status(404, message: "\(ref.type.resource) \"\(ref.name)\" not found")
+        }
+    }
+
     public func yaml(_ ref: ObjectRef) async throws -> String {
-        Self.yaml.replacingOccurrences(of: "NAME", with: ref.name).replacingOccurrences(of: "KIND", with: ref.type.kind)
+        try checkExists(ref)
+        return updated.yaml.withLock { $0[ref] } ?? Self.yaml.replacingOccurrences(of: "NAME", with: ref.name).replacingOccurrences(of: "KIND", with: ref.type.kind)
+    }
+
+    public func update(_ ref: ObjectRef, yaml: String, dryRun: Bool) async throws -> String {
+        let current = try resourceVersion(inYAML: try await self.yaml(ref)).flatMap(Int.init) ?? 0
+        let sent = try resourceVersion(inYAML: yaml)
+        guard sent == nil || sent == String(current) else {
+            throw TransportError.status(409, message: "Operation cannot be fulfilled on \(ref.type.resource) \"\(ref.name)\": the object has been modified")
+        }
+        guard !dryRun else { return yaml }
+        let saved = replacingResourceVersion(inYAML: yaml, with: String(current + 1)) ?? yaml
+        updated.yaml.withLock { $0[ref] = saved }
+        return saved
     }
 
     public func events(for ref: ObjectRef) async throws -> ResourceTable {
@@ -390,6 +413,7 @@ public struct DemoCluster: ClusterClient {
             pod-template-hash: 7d9f8b6c4
           annotations:
             checksum/config: 9b1d4e0
+          resourceVersion: "48120"
         spec:
           serviceAccountName: checkout
           nodeName: ip-10-0-2-8

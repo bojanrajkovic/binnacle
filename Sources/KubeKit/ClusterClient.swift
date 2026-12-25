@@ -33,6 +33,12 @@ public protocol ClusterClient: Sendable {
     /// Restarts a workload's pods by stamping its pod template, as `kubectl rollout restart` does.
     func restart(_ ref: ObjectRef) async throws
     func scale(_ ref: ObjectRef, replicas: Int) async throws
+    /// Replaces an object with edited YAML and returns the result as YAML. The server rejects unknown
+    /// fields. It returns 409 if the YAML's `metadata.resourceVersion` isn't the object's current
+    /// version. The server skips that check when the YAML has no version, so call
+    /// ``checkResourceVersion(ofDraft:matches:)`` first. In a dry run, the server runs every check
+    /// without saving the object.
+    func update(_ ref: ObjectRef, yaml: String, dryRun: Bool) async throws -> String
 
     /// Streams a container's log lines, each prefixed with its timestamp.
     func logs(pod: PodInfo, options: LogOptions) async throws -> AsyncThrowingStream<String, Error>

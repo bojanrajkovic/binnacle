@@ -14,7 +14,7 @@ The suite calls `LiveCluster` through `ClusterClient`, as the app does:
 | Suite | Contexts | What it checks |
 | --- | --- | --- |
 | `ReadingTests` | `kind-binnacle-test` | version, discovery, namespaces, and a pod's table row, YAML, and events |
-| `WorkloadTests` | `kind-binnacle-test` | scale, restart, and pod delete each fire `changes()`; exec, port-forward, and logs reach the container |
+| `WorkloadTests` | `kind-binnacle-test` | scale, restart, and pod delete each fire `changes()`; a dry-run update leaves the object unchanged; an update fails for an old version, a misspelled field, or a deleted object; exec, port-forward, and logs reach the container |
 | `FileTransferTests` | `kind-binnacle-test` | files and folders are identical after a copy in either direction, a cancelled upload leaves the old file, an upload to a read-only folder fails, and Binnacle recognizes GNU tar's messages about changing files |
 | `PluginCredentialTests` | `oidc-*`, `cert-admin` | each plugin user can list namespaces, the viewer can't delete, and requests keep working after the first credential expires |
 | `SignInTests` | `oidc-service`, `oidc-admin` | Binnacle signs in to Dex without kubelogin, both through the sign-in form and with client credentials. It keeps working after the first token expires, asks for a new sign-in after Dex rejects a refresh token, and reports a wrong secret or an untrusted certificate |

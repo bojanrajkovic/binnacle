@@ -1,4 +1,5 @@
 import Foundation
+import Yams
 
 /// Names one object: its type, its namespace when the type has one, and its name.
 public struct ObjectRef: Hashable, Sendable {
@@ -170,17 +171,85 @@ public struct ObjectDescription: Sendable, Equatable {
 public func strippingManagedFields(fromYAML yaml: String) -> String {
     var output: [Substring] = []
     var skipping = false
+    // A custom resource can have its own `managedFields` in another section, such as its spec.
+    var inMetadata = false
     for line in yaml.split(separator: "\n", omittingEmptySubsequences: false) {
+        if let first = line.first, first != " " { inMetadata = line.hasPrefix("metadata:") }
         if skipping {
             // The block ends at the next key indented as deep as `managedFields:` itself.
             let ends = line.hasPrefix("  ") && !line.hasPrefix("   ") && !line.hasPrefix("  -")
             if ends || !line.hasPrefix(" ") { skipping = false } else { continue }
         }
-        if line == "  managedFields:" {
+        if inMetadata, line == "  managedFields:" {
             skipping = true
             continue
         }
         output.append(line)
     }
     return output.joined(separator: "\n")
+}
+
+/// Why Binnacle won't send an edited object to the server.
+public enum DraftError: Error, LocalizedError, Equatable {
+    /// `line` counts from 1.
+    case invalidYAML(String, line: Int?)
+    case versionChanged(expected: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidYAML(let reason, _): "This isn't valid YAML. \(reason)"
+        case .versionChanged(let expected):
+            "Set metadata.resourceVersion back to \"\(expected)\". Otherwise, applying the draft could overwrite someone else's change."
+        }
+    }
+}
+
+/// Returns `metadata.resourceVersion`, or nil when the YAML doesn't include it. The server changes the
+/// version each time the object changes. Throws ``DraftError/invalidYAML(_:line:)`` when the text doesn't parse.
+public func resourceVersion(inYAML yaml: String) throws -> String? {
+    do {
+        return try Yams.compose(yaml: yaml)?["metadata"]?["resourceVersion"]?.string
+    } catch {
+        let line: Int? = switch error as? YamlError {
+        case .scanner(_, _, let mark, _), .parser(_, _, let mark, _), .composer(_, _, let mark, _): mark.line
+        default: nil
+        }
+        throw DraftError.invalidYAML("\(error)", line: line)
+    }
+}
+
+/// Throws ``DraftError/versionChanged(expected:)`` when the draft's version is missing or differs from
+/// the original's. The server compares versions to detect a conflict, and skips that check when the
+/// version is missing.
+public func checkResourceVersion(ofDraft draft: String, matches original: String) throws {
+    guard let expected = try resourceVersion(inYAML: original) else { return }
+    guard try resourceVersion(inYAML: draft) == expected else { throw DraftError.versionChanged(expected: expected) }
+}
+
+/// Returns `yaml` with `metadata.resourceVersion` set to `version` and the rest of the text unchanged.
+/// The server writes the version on its own line, indented two spaces. Returns nil when the YAML
+/// formats it any other way.
+public func replacingResourceVersion(inYAML yaml: String, with version: String) -> String? {
+    let lines = yaml.split(separator: "\n", omittingEmptySubsequences: false)
+    // Another part of the object can have a line like this one, such as an Event's `involvedObject`.
+    for index in lines.indices where lines[index].hasPrefix("  resourceVersion:") {
+        var replaced = lines
+        replaced[index] = "  resourceVersion: \"\(version)\""
+        let result = replaced.joined(separator: "\n")
+        if (try? resourceVersion(inYAML: result)) == version { return result }
+    }
+    return nil
+}
+
+/// Whether two versions of an object differ outside `status`, which controllers update constantly.
+public func differsOutsideStatus(_ old: String, _ new: String) throws -> Bool {
+    func comparable(_ yaml: String) throws -> [String: JSONValue] {
+        var members = try YAMLDecoder().decode(JSONValue.self, from: yaml).members
+        var metadata = members["metadata"]?.members ?? [:]
+        metadata["resourceVersion"] = nil
+        members["metadata"] = .object(metadata)
+        members["status"] = nil
+        return members
+    }
+    return try comparable(old) != comparable(new)
 }

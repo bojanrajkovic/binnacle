@@ -42,6 +42,54 @@ struct WorkloadTests {
         }
     }
 
+    @Test func updatingFromYAML() async throws {
+        try await TestNamespace.with { namespace, cluster in
+            let ref = namespace.deployment
+            /// Updates the Deployment with edited YAML, and retries if the rollout changes the object
+            /// between the read and the update.
+            func edit(dryRun: Bool, _ change: (String) -> String) async throws -> (sent: String, result: String) {
+                for _ in 0..<10 {
+                    let sent = change(try await cluster.yaml(ref))
+                    do { return (sent, try await cluster.update(ref, yaml: sent, dryRun: dryRun)) } catch TransportError.status(409, _) {}
+                }
+                throw TimedOut(what: "the Deployment to stop changing")
+            }
+            func paused(_ yaml: String) -> String { yaml.replacing("\nspec:\n", with: "\nspec:\n  paused: true\n") }
+
+            #expect(try await edit(dryRun: true, paused).result.contains("  paused: true\n"))
+            #expect(try await cluster.object(ref).spec.paused.bool == nil)
+
+            let applied = try await edit(dryRun: false, paused)
+            #expect(try await cluster.object(ref).spec.paused.bool == true)
+            #expect(!applied.result.contains("managedFields"))
+
+            do {
+                _ = try await cluster.update(ref, yaml: applied.sent, dryRun: true)
+                Issue.record("the server accepted an old version")
+            } catch TransportError.status(let code, let message) {
+                #expect(code == 409)
+                #expect(message.contains("the object has been modified"))
+            }
+
+            do {
+                _ = try await edit(dryRun: true) { $0.replacing("\nspec:\n", with: "\nspec:\n  replicsa: 2\n") }
+                Issue.record("the server accepted a misspelled field")
+            } catch TransportError.status(let code, let message) {
+                #expect(code == 400)
+                #expect(message.contains("spec.replicsa"))
+            }
+        }
+    }
+
+    @Test func updatingADeletedObjectFails() async throws {
+        try await TestNamespace.with { namespace, cluster in
+            let yaml = try await cluster.yaml(namespace.deployment)
+            try await cluster.delete(namespace.deployment)
+            await #expect(throws: TransportError.self) { try await cluster.update(namespace.deployment, yaml: yaml, dryRun: false) }
+            await #expect(throws: TransportError.self) { try await cluster.object(namespace.deployment) }
+        }
+    }
+
     @Test func execRunsACommandAndReportsItsExitCode() async throws {
         try await TestNamespace.with { namespace, cluster in
             let pod = try #require(try await namespace.readyPods(cluster).first)

@@ -136,6 +136,16 @@ public final class LiveCluster: ClusterClient {
         log.notice("scaled \(ref.title, privacy: .public) to \(replicas)")
     }
 
+    public func update(_ ref: ObjectRef, yaml: String, dryRun: Bool) async throws -> String {
+        // By default, the server accepts a misspelled field and drops it.
+        var query = [URLQueryItem(name: "fieldValidation", value: "Strict")]
+        if dryRun { query.append(URLQueryItem(name: "dryRun", value: "All")) }
+        let data = try await transport.send(
+            method: "PUT", path: ref.path, query: query, body: Data(yaml.utf8), contentType: "application/yaml", accept: "application/yaml")
+        if !dryRun { log.notice("updated \(ref.title, privacy: .public) in \(ref.namespace ?? "-", privacy: .public)") }
+        return strippingManagedFields(fromYAML: String(decoding: data, as: UTF8.self))
+    }
+
     public func logs(pod: PodInfo, options: LogOptions) async throws -> AsyncThrowingStream<String, Error> {
         try await transport.lines(path: "/api/v1/namespaces/\(pod.namespace)/pods/\(pod.name)/log", query: options.query)
     }
