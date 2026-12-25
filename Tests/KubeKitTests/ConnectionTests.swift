@@ -88,6 +88,47 @@ import Testing
         #expect(try settings().trust.anchors == nil)
     }
 
+    /// Loads two kubeconfigs from different folders. Each folder also contains the certificate
+    /// authority file that its kubeconfig references.
+    @Test func resolvesRelativePathsAgainstTheKubeconfigsFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["east", "west"] {
+            let folder = root.appending(path: name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(atPath: path("client-cert"), toPath: folder.appending(path: "\(name).crt").path)
+            try Data("""
+                clusters: [{name: \(name), cluster: {server: "https://\(name).example", certificate-authority: \(name).crt}}]
+                users: [{name: \(name), user: {tokenFile: secrets/token, client-certificate: ../a.pem, client-key: /certs/a.key}}]
+                contexts: [{name: \(name), context: {cluster: \(name), user: \(name)}}]
+                """.utf8).write(to: folder.appending(path: "config"))
+        }
+        let list = ["east", "west"].map { root.appending(path: "\($0)/config").path }.joined(separator: ":")
+        let kubeconfig = try Kubeconfig.load(environment: ["KUBECONFIG": list], home: root)
+        for name in ["east", "west"] {
+            let settings = try kubeconfig.connection(context: name)
+            #expect(settings.trust.anchors?.count == 1)
+            guard case .tokenFile(let path, _) = settings.authentication else {
+                Issue.record("expected a token file")
+                continue
+            }
+            #expect(path == root.appending(path: "\(name)/secrets/token").path)
+        }
+        #expect(kubeconfig.merged.users.first?.user.clientCertificate == root.appending(path: "a.pem").path)
+        #expect(kubeconfig.merged.users.first?.user.clientKey == "/certs/a.key")
+    }
+
+    @Test(arguments: [("./bin/plugin", "/kube/bin/plugin"), ("bin/plugin", "/kube/bin/plugin"), ("kubelogin", "kubelogin"), ("/opt/plugin", "/opt/plugin")])
+    func resolvesAPluginCommandThatIsAPath(command: String, expected: String) throws {
+        let file = try KubeconfigFile(yaml: "users: [{name: a, user: {exec: {apiVersion: v1, command: \(command)}}}]")
+        #expect(file.resolvingPaths(against: URL(fileURLWithPath: "/kube")).users.first?.user.exec?.command == expected)
+    }
+
+    @Test func leavesAnEmptyPathEmpty() throws {
+        let file = try KubeconfigFile(yaml: "clusters: [{name: a, cluster: {server: \"https://a.example\", certificate-authority: \"\"}}]")
+        #expect(file.resolvingPaths(against: URL(fileURLWithPath: "/kube")).clusters.first?.cluster.authority == nil)
+    }
+
     @Test func aCertificateAuthorityThatCannotBeReadIsAnError() {
         #expect(throws: KubeconfigError.invalidAuthority("lab")) { try settings(cluster: ", certificate-authority-data: aW52ZW50ZWQ=") }
         #expect(throws: KubeconfigError.unreadableFile("/nonexistent")) { try settings(cluster: ", certificate-authority: /nonexistent") }

@@ -28,9 +28,12 @@ public struct Kubeconfig: Sendable {
     /// Parses kubeconfig documents and merges them the way kubectl does: for a name that appears
     /// in more than one file, the first file wins.
     public init(documents: [String]) throws {
+        self.init(files: try documents.map(KubeconfigFile.init(yaml:)))
+    }
+
+    private init(files: [KubeconfigFile]) {
         var merged = KubeconfigFile()
-        for document in documents {
-            let next = try KubeconfigFile(yaml: document)
+        for next in files {
             let knownClusters = Set(merged.clusters.map(\.name))
             let knownUsers = Set(merged.users.map(\.name))
             let knownContexts = Set(merged.contexts.map(\.name))
@@ -64,9 +67,12 @@ public struct Kubeconfig: Sendable {
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) throws -> Kubeconfig {
         let paths = paths(environment: environment, home: home)
-        let documents = paths.compactMap { try? String(contentsOf: $0, encoding: .utf8) }
-        guard !documents.isEmpty else { throw KubeconfigError.noFiles(paths.map(\.path)) }
-        return try Kubeconfig(documents: documents)
+        let files = try paths.compactMap { path in
+            try (try? String(contentsOf: path, encoding: .utf8))
+                .map { try KubeconfigFile(yaml: $0).resolvingPaths(against: path.deletingLastPathComponent()) }
+        }
+        guard !files.isEmpty else { throw KubeconfigError.noFiles(paths.map(\.path)) }
+        return Kubeconfig(files: files)
     }
     #endif
 

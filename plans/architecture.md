@@ -143,7 +143,8 @@ rejects the credential (HTTP 401), or the server has too many requests (HTTP 429
 `KubeconfigFile` decodes the kubeconfig with [Yams](https://github.com/jpsim/Yams). It has only the
 fields that Binnacle reads, so the iPhone app stores only those fields. `Kubeconfig.connection`
 turns a context into `ConnectionSettings`: the server's address, how to sign in, and which
-certificates to trust. As in kubectl, inline certificate data takes precedence over a file. If
+certificates to trust. As in kubectl, inline certificate data takes precedence over a file. Binnacle
+resolves relative paths against the folder that contains the kubeconfig, as kubectl does. If
 Binnacle can't read a certificate or key, connecting fails with an error that describes the problem.
 
 KubeKit reads certificates and keys with Apple's Security framework and CryptoKit. It combines a
