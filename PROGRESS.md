@@ -45,7 +45,7 @@ This file lists what works, what is built but unverified, what isn't built, and 
   seconds. Pods also show CPU and memory as a percentage of their requests and limits, sidecars
   included. Nodes show them as a percentage of their allocatable resources.
 - The detail page replaces the table instantly, because `NavigationStack` on macOS switches pages
-  in one frame. It has five tabs: Describe, YAML (without managed fields), Events, Logs, and Shell. `j` and `k` step through objects on the page. If the object
+  in one frame. It has five tabs: Describe, YAML (colored, without managed fields), Events, Logs, and Shell. `j` and `k` step through objects on the page. If the object
   leaves the table, the page closes and the window shows a notice.
 - Logs: follow, the previous run, pod and container pickers, every pod of a workload merged, a
   regular-expression filter, wrap, timestamps, copy, save. The buffer keeps about the latest

@@ -1,4 +1,5 @@
 import BinnacleUI
+import EditUI
 import KubeKit
 import LogsUI
 import ResourcesUI
@@ -35,7 +36,7 @@ struct DetailTabContent: View {
             case .describe:
                 if let description = model.description { DescribeView(description: description) } else { ProgressView() }
             case .yaml:
-                if let yaml = model.yaml { CodeText(yaml) } else { ProgressView() }
+                if let yaml = model.yaml { YAMLText(yaml) } else { ProgressView() }
             case .events:
                 if let events = model.events { EventsView(events: events) } else { ProgressView() }
             case .logs:

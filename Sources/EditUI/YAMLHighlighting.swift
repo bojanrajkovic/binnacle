@@ -16,11 +16,14 @@ final class YAMLHighlighting {
         storage.language = "yaml"
     }
 
+    /// Returns the name of the Highlightr theme for light or dark mode.
+    nonisolated static func theme(isDark: Bool) -> String { isDark ? "xcode-dark" : "xcode" }
+
     func use(_ scheme: ColorScheme, font: RPFont) {
         guard isDark != (scheme == .dark) || self.font != font else { return }
         isDark = scheme == .dark
         self.font = font
-        storage.highlightr.setTheme(to: scheme == .dark ? "xcode-dark" : "xcode")
+        storage.highlightr.setTheme(to: Self.theme(isDark: scheme == .dark))
         storage.highlightr.theme.setCodeFont(font)
         recolor()
     }
