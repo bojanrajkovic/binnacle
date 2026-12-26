@@ -94,9 +94,41 @@ import Testing
             """)
     }
 
+    @Test func managedFieldsOutsideMetadataStay() {
+        let yaml = "metadata:\n  managedFields:\n  - manager: x\n  name: a\nspec:\n  managedFields:\n  - size"
+        #expect(strippingManagedFields(fromYAML: yaml) == "metadata:\n  name: a\nspec:\n  managedFields:\n  - size")
+    }
+
     @Test func managedFieldsAsTheLastMetadataKey() {
         let yaml = "metadata:\n  name: a\n  managedFields:\n  - manager: x\nspec:\n  a: 1"
         #expect(strippingManagedFields(fromYAML: yaml) == "metadata:\n  name: a\nspec:\n  a: 1")
+    }
+
+    @Test func aDraftWithAMissingOrChangedVersionIsRejected() throws {
+        let original = "metadata:\n  name: web\n  resourceVersion: \"41\"\nspec:\n  replicas: 1\n"
+        try checkResourceVersion(ofDraft: original.replacing("replicas: 1", with: "replicas: 2"), matches: original)
+        // The version parses to the same string with or without quotes.
+        try checkResourceVersion(ofDraft: original.replacing("\"41\"", with: "41"), matches: original)
+        for draft in [original.replacing("  resourceVersion: \"41\"\n", with: ""), original.replacing("41", with: "42")] {
+            #expect(throws: DraftError.versionChanged(expected: "41")) { try checkResourceVersion(ofDraft: draft, matches: original) }
+        }
+        #expect(throws: DraftError.self) { try checkResourceVersion(ofDraft: "metadata: [", matches: original) }
+    }
+
+    @Test func replacingTheVersionKeepsTheRestOfTheDraft() {
+        let draft = "metadata:\n  resourceVersion: '41'\n  name: web # mine\nspec: {replicas: 2}\n"
+        #expect(replacingResourceVersion(inYAML: draft, with: "57") == "metadata:\n  resourceVersion: \"57\"\n  name: web # mine\nspec: {replicas: 2}\n")
+        #expect(replacingResourceVersion(inYAML: "metadata: {resourceVersion: '41'}\n", with: "57") == nil)
+        // An Event names another object's version before its own.
+        #expect(replacingResourceVersion(inYAML: "involvedObject:\n  resourceVersion: '9'\nmetadata:\n  resourceVersion: '41'\n", with: "57")
+            == "involvedObject:\n  resourceVersion: '9'\nmetadata:\n  resourceVersion: \"57\"\n")
+    }
+
+    @Test func statusAndVersionAloneDoNotMakeObjectsDiffer() throws {
+        let old = "metadata:\n  name: web\n  resourceVersion: \"41\"\nspec:\n  replicas: 1\nstatus:\n  readyReplicas: 0\n"
+        let rolling = old.replacing("41", with: "42").replacing("readyReplicas: 0", with: "readyReplicas: 1")
+        #expect(try !differsOutsideStatus(old, rolling))
+        #expect(try differsOutsideStatus(old, rolling.replacing(" replicas: 1", with: " replicas: 2")))
     }
 
     @Test func patchBodies() throws {

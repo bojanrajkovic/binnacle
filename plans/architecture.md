@@ -390,6 +390,47 @@ so the column follows the mode again.
 
 The filter matches hidden columns too, so typing a pod's IP finds the pod in either mode.
 
+### Editing YAML
+
+`EditModel` stores a draft and the YAML that the draft started from. The server checks the draft with a
+dry run, which returns the object that it would save. The user then confirms a diff between the current
+object and that result. `LineDiff` doesn't compare the draft itself, because the server reorders keys
+and drops comments.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant E as EditModel
+    participant A as API server
+    User->>E: apply the draft
+    E->>A: PUT ?dryRun=All
+    opt 409, once per attempt
+        E->>A: GET the current object
+        Note over E: set the draft's version to the current version
+        E->>A: PUT ?dryRun=All
+    end
+    A-->>E: the object it would save
+    E-->>User: diff
+    User->>E: confirm
+    E->>A: PUT
+```
+
+`ClusterClient.update` sends the whole object in a PUT. The server rejects the PUT if
+`metadata.resourceVersion` is old, so an edit never overwrites a change that the user hasn't seen. The
+tradeoff is that the server also rejects the edit when only the object's status has changed.
+
+We don't use a patch because it would silently overwrite another person's change to the same field. A
+server-side apply of the whole object would take ownership of every field and cause conflicts with
+tools such as Helm.
+
+The server skips the version check when the YAML has no version, so `checkResourceVersion` rejects a
+draft whose version is missing or edited. `update` also requests strict field validation, because the
+server accepts a misspelled field and drops it by default.
+
+After a conflict, `EditModel` changes only the version line in the draft. If anything besides the
+status changed, `Review.objectChanged` is true. The new diff then shows the other person's changes as
+lines that the draft would undo.
+
 ### Logs
 
 `LogsModel` reads one pod, or every pod of a workload merged. `podSelector(for:)` finds a

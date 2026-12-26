@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import Synchronization
+import Yams
 
 /// The address of an API server, how to sign in to it, and which certificates to trust.
 /// ``Kubeconfig/connection(context:credentials:)`` builds these from a context.
@@ -92,8 +93,11 @@ public final class Transport: NSObject, Sendable {
     }
 
     /// Sends a request with a body, such as a PATCH or a DELETE. Errors are the same as ``get(path:query:accept:)``.
-    public func send(method: String, path: String, body: Data? = nil, contentType: String = "application/json") async throws -> Data {
-        var request = try await request(path: path)
+    public func send(
+        method: String, path: String, query: [URLQueryItem] = [], body: Data? = nil,
+        contentType: String = "application/json", accept: String = "application/json"
+    ) async throws -> Data {
+        var request = try await request(path: path, query: query, accept: accept)
         request.httpMethod = method
         request.httpBody = body
         if body != nil { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
@@ -137,7 +141,9 @@ public final class Transport: NSObject, Sendable {
             return try await send(resent, retrying: false)
         }
         guard (200..<300).contains(http.statusCode) else {
-            let status = try? JSONDecoder().decode(StatusBody.self, from: data)
+            // The server writes errors in the format that the request accepts. JSON is valid YAML, so
+            // `YAMLDecoder` reads both formats.
+            let status = try? YAMLDecoder().decode(StatusBody.self, from: data)
             throw TransportError.status(http.statusCode, message: status?.message ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
         }
         return data
