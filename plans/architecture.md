@@ -48,7 +48,7 @@ graph TD
 | `LogsUI` | The log view. |
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
 | `TransferUI` | The sheet that copies files to and from a container. |
-| `EditUI` | The YAML editor and the sheet that asks the user to confirm an edit. |
+| `EditUI` | The read-only YAML view, the YAML editor, and the sheet that asks the user to confirm an edit. |
 | `ShellUI` | The Shell tab: a terminal from libghostty-spm attached to a shell in a container. |
 | `ContextsUI` | The iPhone and iPad app's list of contexts and its kubeconfig import. |
 | `Binnacle` | The Mac app: windows, sidebar, detail page, command palette, menus, settings, snapshots. |
@@ -442,6 +442,10 @@ The editor is an `NSTextView` on the Mac and a `UITextView` on iPhone and iPad. 
 user types, Highlightr recolors only the changed lines, so a line inside a multi-line string can get
 the wrong colors. `YAMLHighlighting` corrects them by recoloring all the text after a pause in
 typing.
+
+When no edit is in progress, `YAMLText` shows the object's YAML in the YAML tab. It uses the same
+Highlightr themes as the editor. An actor colors the text off the main thread, so the tab shows the
+text without colors until the actor finishes.
 
 `WindowModel.edit` is the edit in progress. Any action that leaves the object, including one you
 add, must call `leaveEdit()` first and stop if it returns false. If the draft has changes,

@@ -24,7 +24,7 @@ let package = Package(
         .package(url: "https://github.com/openid/AppAuth-iOS.git", from: "3.1.0"),
         // Draws the terminal in the Shell tab. Pinned to the release that Hermes uses.
         .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026121401"),
-        // Colors YAML in the editor.
+        // Colors YAML in the editor and the read-only view.
         .package(url: "https://github.com/raspu/Highlightr.git", from: "2.3.0"),
         // Batches log lines, so a log's backlog reaches the view in one update rather than line by line.
         .package(url: "https://github.com/apple/swift-async-algorithms.git", from: "1.1.7"),
@@ -57,7 +57,7 @@ let package = Package(
         .target(name: "ForwardsUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
         // The sheet that copies files to and from a container.
         .target(name: "TransferUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
-        // The YAML editor and the sheet that asks the user to confirm an edit.
+        // The read-only YAML view, the YAML editor, and the sheet that asks the user to confirm an edit.
         .target(
             name: "EditUI",
             dependencies: ["BinnacleUI", "KubeKit", "StateKit", .product(name: "Highlightr", package: "Highlightr")],

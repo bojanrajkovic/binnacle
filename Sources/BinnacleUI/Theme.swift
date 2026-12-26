@@ -123,22 +123,3 @@ public struct KeyHint: View {
         .accessibilityLabel("\(label), key \(key)")
     }
 }
-
-/// Monospaced text the user can select and scroll, for YAML.
-public struct CodeText: View {
-    let text: String
-
-    public init(_ text: String) {
-        self.text = text
-    }
-
-    public var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            Text(text)
-                .font(Theme.code)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Theme.pagePadding)
-        }
-    }
-}
