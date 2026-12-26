@@ -12,6 +12,8 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
     case jumpToOwner
     case describe
     case yaml
+    /// Opens the YAML tab with an editable draft.
+    case edit
     case logs
     case events
     case shell
@@ -40,6 +42,7 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .jumpToOwner: "Jump to Owner"
         case .describe: "Describe"
         case .yaml: "YAML"
+        case .edit: "Edit YAML"
         case .logs: "Logs"
         case .events: "Events"
         case .shell: "Shell"
@@ -67,8 +70,9 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case .jumpToOwner: "⇧J"
         case .describe: "d"
         case .yaml: "y"
+        case .edit: "e"
         case .logs: "l"
-        case .events: "e"
+        case .events: "v"
         case .shell: "s"
         case .back: "esc"
         case .delete: "⌃D"
@@ -100,7 +104,8 @@ public enum WindowAction: Hashable, Sendable, CaseIterable {
         case "d": .describe
         case "y": .yaml
         case "l": .logs
-        case "e": .events
+        case "e": .edit
+        case "v": .events
         case "r": .restart
         case "s": type?.isPod == true ? .shell : .scale
         case "F": .portForward
@@ -157,13 +162,14 @@ extension WindowModel {
         switch action {
         // Return opens children only from the table.
         case .open: selectedRef != nil && detail == nil
-        case .describe, .yaml, .events: selectedRef != nil
+        case .describe, .yaml, .events: shownRef != nil
+        case .edit: edit == nil && (selectedRef.map { editRefusal(for: $0) == nil } ?? false)
         case .up: !scopes.isEmpty
         case .jumpToOwner: !selectedOwners.isEmpty && detail == nil
-        case .logs: selectedRef?.type.hasLogs ?? false
+        case .logs: shownRef?.type.hasLogs ?? false
         // Workloads have pods, but `s` scales them, so on a workload the shell opens only from the
         // Shell tab.
-        case .shell: selectedRef?.type.isPod == true && readOnlyRefusal == nil
+        case .shell: shownRef?.type.isPod == true && readOnlyRefusal == nil
         case .back: detail != nil
         case .delete: selectedRef.map { refusal(for: .delete($0)) == nil } ?? false
         case .restart: selectedRef.map { refusal(for: .restart($0)) == nil } ?? false
@@ -182,21 +188,28 @@ extension WindowModel {
         case .open:
             if selectedChildKind != nil { Task { await openChildren() } } else { open(.describe) }
         case .up:
-            Task { await leaveScopes(keeping: scopes.count - 1) }
-            focusRequest = .table
+            Task {
+                let depth = scopes.count
+                await leaveScopes(keeping: depth - 1)
+                // The editor keeps the focus when the user keeps the draft.
+                if edit == nil { focusRequest = .table }
+            }
         case .jumpToOwner:
             // A detail page also sends ⇧J here, and the jump works only on the table.
             if isEnabled(.jumpToOwner) { Task { await jumpToOwner() } }
         case .describe: open(.describe)
         case .yaml: open(.yaml)
+        case .edit: Task { await startEdit() }
         case .logs: open(.logs)
         case .events: open(.events)
         case .shell:
             if let readOnlyRefusal { notice = readOnlyRefusal } else { open(.shell) }
         case .back:
-            detail = nil
-            // Popping the page doesn't run the table's onAppear again, which is where it takes focus.
-            focusRequest = .table
+            afterLeavingEdit { [self] in
+                detail = nil
+                // Popping the page doesn't run the table's onAppear again, which is where it takes focus.
+                focusRequest = .table
+            }
         case .delete, .restart, .scale:
             if let row = selectedRow { requestChange(action, to: row) }
         case .portForward:
@@ -254,7 +267,7 @@ extension WindowModel {
 
     /// Opens the selection's detail page on a tab, or switches tabs when it is already open.
     private func open(_ tab: DetailTab) {
-        guard selectedRef != nil else { return }
+        guard shownRef != nil else { return }
         detail = tab
     }
 

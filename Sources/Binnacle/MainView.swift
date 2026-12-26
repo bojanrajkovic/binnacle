@@ -65,7 +65,13 @@ struct MainView: View {
                     try await model.forwardPorts(for: ref)
                 } start: { remote, local in
                     try await model.startForward(to: ref, remotePort: remote, localPort: local)
-                    await model.show(.forwards)
+                    // The discard dialog can't appear over this sheet, so the detail page stays
+                    // open and a notice reports the forward.
+                    if model.edit?.hasChanges == true {
+                        model.notice = "Forwarding a port to \(ref.title)."
+                    } else {
+                        await model.show(.forwards)
+                    }
                 }
             case .transfer(let ref):
                 if let transfer = model.transfer(for: ref) { TransferSheet(model: transfer) }
@@ -212,12 +218,12 @@ struct HintBar: View {
     /// The hints for each width, widest first. Each narrower list keeps the keys that get around
     /// the window: Filter and Go to Resource on the table, Back and the row keys on a page.
     private static let onTable: [[WindowAction]] = [
-        [.open, .up, .jumpToOwner, .describe, .logs, .yaml, .events, .shell, .portForward, .transfer, .scale, .restart, .delete, .focusFilter, .focusCommand],
+        [.open, .up, .jumpToOwner, .describe, .logs, .yaml, .edit, .events, .shell, .portForward, .transfer, .scale, .restart, .delete, .focusFilter, .focusCommand],
         [.open, .up, .describe, .logs, .yaml, .events, .focusFilter, .focusCommand],
         [.open, .up, .focusFilter, .focusCommand],
     ]
     private static let onDetail: [[WindowAction]] = [
-        [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs, .shell, .portForward, .transfer, .scale, .restart, .delete],
+        [.back, .moveDown, .moveUp, .describe, .yaml, .edit, .events, .logs, .shell, .portForward, .transfer, .scale, .restart, .delete],
         [.back, .moveDown, .moveUp, .describe, .yaml, .events, .logs],
         [.back, .moveDown, .moveUp],
     ]
@@ -227,6 +233,10 @@ struct HintBar: View {
         HStack(spacing: Theme.pagePadding) {
             if let notice = model.notice {
                 Text(notice).font(.callout).lineLimit(1).truncationMode(.tail)
+                Spacer()
+            } else if model.detail == .yaml, model.edit != nil {
+                KeyHint("⌘↩", "Apply")
+                KeyHint("esc", "Cancel")
                 Spacer()
             } else if model.detail == .shell, model.shell.terminalHasFocus {
                 // The terminal receives every key press without the Command modifier, so ⌘[ for

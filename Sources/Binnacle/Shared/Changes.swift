@@ -4,9 +4,22 @@ import StateKit
 import SwiftUI
 
 extension View {
-    /// Asks the user to confirm each change that the model wants to make.
+    /// Asks the user to confirm each change that the model wants to make, and asks again before the
+    /// model discards a changed draft.
     func confirmsChanges(_ model: WindowModel) -> some View {
+        // The setter does nothing, because SwiftUI clears `isPresented` before it runs a button's
+        // action. A setter that called `answerDiscard` would answer before the button could. Esc
+        // runs the Keep Editing button.
         alert(
+            "Discard your changes to \(model.edit?.target.title ?? "")?",
+            isPresented: Binding(get: { model.isAskingToDiscard }, set: { _ in })
+        ) {
+            Button("Discard Changes", role: .destructive) { model.answerDiscard(true) }
+            Button("Keep Editing", role: .cancel) { model.answerDiscard(false) }
+        } message: {
+            Text("You haven't applied them.")
+        }
+        .alert(
             model.pendingAction.map { "\($0.verb) \($0.ref.title)?" } ?? "",
             isPresented: Binding(get: { model.pendingAction != nil }, set: { if !$0 { model.pendingAction = nil } }),
             presenting: model.pendingAction

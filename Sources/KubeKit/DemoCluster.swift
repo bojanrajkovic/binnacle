@@ -32,17 +32,17 @@ public struct DemoCluster: ClusterClient {
     ]
 
     public static let types: [ResourceType] = [
-        ResourceType(group: "", version: "v1", resource: "pods", kind: "Pod", namespaced: true, shortNames: ["po"], verbs: ["get", "list", "watch", "delete", "patch"]),
-        ResourceType(group: "", version: "v1", resource: "services", kind: "Service", namespaced: true, shortNames: ["svc"], verbs: ["get", "list", "watch", "delete", "patch"]),
+        ResourceType(group: "", version: "v1", resource: "pods", kind: "Pod", namespaced: true, shortNames: ["po"], verbs: ["get", "list", "watch", "delete", "patch", "update"]),
+        ResourceType(group: "", version: "v1", resource: "services", kind: "Service", namespaced: true, shortNames: ["svc"], verbs: ["get", "list", "watch", "delete", "patch", "update"]),
         ResourceType(group: "", version: "v1", resource: "configmaps", kind: "ConfigMap", namespaced: true, shortNames: ["cm"]),
         ResourceType(group: "", version: "v1", resource: "secrets", kind: "Secret", namespaced: true),
         ResourceType(group: "", version: "v1", resource: "events", kind: "Event", namespaced: true, shortNames: ["ev"]),
         ResourceType(group: "", version: "v1", resource: "namespaces", kind: "Namespace", namespaced: false, shortNames: ["ns"]),
         ResourceType(group: "", version: "v1", resource: "nodes", kind: "Node", namespaced: false, shortNames: ["no"]),
-        ResourceType(group: "apps", version: "v1", resource: "deployments", kind: "Deployment", namespaced: true, shortNames: ["deploy"], verbs: ["get", "list", "watch", "delete", "patch"], scalable: true),
-        ResourceType(group: "apps", version: "v1", resource: "replicasets", kind: "ReplicaSet", namespaced: true, shortNames: ["rs"], verbs: ["get", "list", "watch", "delete", "patch"], scalable: true),
-        ResourceType(group: "apps", version: "v1", resource: "statefulsets", kind: "StatefulSet", namespaced: true, shortNames: ["sts"], verbs: ["get", "list", "watch", "delete", "patch"], scalable: true),
-        ResourceType(group: "apps", version: "v1", resource: "daemonsets", kind: "DaemonSet", namespaced: true, shortNames: ["ds"], verbs: ["get", "list", "watch", "delete", "patch"]),
+        ResourceType(group: "apps", version: "v1", resource: "deployments", kind: "Deployment", namespaced: true, shortNames: ["deploy"], verbs: ["get", "list", "watch", "delete", "patch", "update"], scalable: true),
+        ResourceType(group: "apps", version: "v1", resource: "replicasets", kind: "ReplicaSet", namespaced: true, shortNames: ["rs"], verbs: ["get", "list", "watch", "delete", "patch", "update"], scalable: true),
+        ResourceType(group: "apps", version: "v1", resource: "statefulsets", kind: "StatefulSet", namespaced: true, shortNames: ["sts"], verbs: ["get", "list", "watch", "delete", "patch", "update"], scalable: true),
+        ResourceType(group: "apps", version: "v1", resource: "daemonsets", kind: "DaemonSet", namespaced: true, shortNames: ["ds"], verbs: ["get", "list", "watch", "delete", "patch", "update"]),
         ResourceType(group: "batch", version: "v1", resource: "jobs", kind: "Job", namespaced: true),
         ResourceType(group: "batch", version: "v1", resource: "cronjobs", kind: "CronJob", namespaced: true, shortNames: ["cj"]),
         ResourceType(group: "networking.k8s.io", version: "v1", resource: "ingresses", kind: "Ingress", namespaced: true, shortNames: ["ing"]),

@@ -34,6 +34,7 @@ struct AppCommands: Commands {
             item(.logs, key: "4")
             item(.shell, key: "5")
             item(.back, key: "[")
+            item(.edit, key: "e", modifiers: [.command, .shift])
             Divider()
             item(.moveDown, key: .downArrow, modifiers: [.command, .option])
             item(.moveUp, key: .upArrow, modifiers: [.command, .option])

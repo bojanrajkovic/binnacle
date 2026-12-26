@@ -538,6 +538,8 @@ import Testing
     @Test func keysFollowK9s() {
         #expect(WindowAction.forKey("l") == .logs)
         #expect(WindowAction.forKey("d") == .describe)
+        #expect(WindowAction.forKey("e") == .edit)
+        #expect(WindowAction.forKey("v") == .events)
         #expect(WindowAction.forKey("d", control: true) == .delete)
         #expect(WindowAction.forKey("F") == .portForward)
         #expect(WindowAction.forKey("t") == .transfer)

@@ -1,4 +1,5 @@
 import BinnacleUI
+import EditUI
 import KubeKit
 import ResourcesUI
 import StateKit
@@ -12,13 +13,32 @@ struct DetailPage: View {
 
     var body: some View {
         Group {
-            if let ref = model.selectedRef, let row = model.selectedRow, let tab = model.detail {
+            if let ref = model.shownRef, let tab = model.detail {
                 VStack(spacing: 0) {
-                    header(ref, row)
+                    header(ref, model.selectedRow)
                     Divider()
-                    DetailTabContent(model: model, tab: tab)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if tab == .yaml {
+                        EditBar(model: model)
+                        Divider()
+                    }
+                    ZStack {
+                        DetailTabContent(model: model, tab: tab)
+                            .opacity(showsEditor ? 0 : 1)
+                            .allowsHitTesting(!showsEditor)
+                            .accessibilityHidden(showsEditor)
+                        // The editor stays in the stack while another tab is open, so it keeps its undo
+                        // history and scroll position.
+                        if let edit = model.edit {
+                            YAMLEditor(model: model, edit: edit, isVisible: showsEditor)
+                                .id(ObjectIdentifier(edit))
+                                .opacity(showsEditor ? 1 : 0)
+                                .allowsHitTesting(showsEditor)
+                                .accessibilityHidden(!showsEditor)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .reviewsEdit(model)
             } else {
                 ContentUnavailableView("Nothing selected", systemImage: "list.bullet.rectangle", description: Text("The filter hides the object."))
             }
@@ -27,18 +47,29 @@ struct DetailPage: View {
         .focusEffectDisabled()
         .focused($focused)
         .windowKeys(model)
+        // Popping the page would remove the editor before the user answers whether to discard the
+        // draft. The Cancel button and ⌘[ ask first.
+        .navigationBarBackButtonHidden(model.edit != nil)
         .onAppear { focused = true }
+        // The hidden editor would otherwise keep the focus, and the page's keys wouldn't work.
+        .onChange(of: showsEditor) { _, shows in
+            if !shows { focused = true }
+        }
         .onChange(of: model.focusRequest) { _, request in
-            if request == .detail {
+            // `YAMLEditor` takes the focus itself.
+            if request == .detail, !showsEditor {
                 focused = true
                 model.focusRequest = nil
             }
         }
     }
 
-    private func header(_ ref: ObjectRef, _ row: ResourceTable.Row) -> some View {
-        let health = Health(row: row, in: model.table)
-        let status = ["Status", "Phase"].lazy.compactMap { model.table.index(ofColumn: $0) }.first.flatMap { row.cells[safe: $0]?.text }
+    /// Whether the editor covers the tab's content.
+    private var showsEditor: Bool { model.edit != nil && model.detail == .yaml }
+
+    private func header(_ ref: ObjectRef, _ row: ResourceTable.Row?) -> some View {
+        let health = row.map { Health(row: $0, in: model.table) } ?? .unknown
+        let status = ["Status", "Phase"].lazy.compactMap { model.table.index(ofColumn: $0) }.first.flatMap { row?.cells[safe: $0]?.text }
         return HStack(alignment: .center, spacing: Theme.pagePadding) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(ref.name)

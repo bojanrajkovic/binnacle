@@ -162,7 +162,7 @@ public struct ResourceTableView: View {
 
     @ViewBuilder
     private func menu(selecting id: ResourceTable.Row.ID) -> some View {
-        let actions: [WindowAction] = [.describe, .yaml, .logs, .events, .shell]
+        let actions: [WindowAction] = [.describe, .yaml, .edit, .logs, .events, .shell]
         let changes: [WindowAction] = [.portForward, .transfer, .scale, .restart, .delete]
         let row = model.table.rows.first { $0.id == id }
         if let row, model.childKind(of: row) != nil {

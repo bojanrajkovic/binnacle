@@ -18,7 +18,7 @@ public struct ResourceType: Identifiable, Hashable, Sendable {
 
     public init(
         group: String, version: String, resource: String, kind: String, namespaced: Bool,
-        shortNames: [String] = [], verbs: Set<String> = ["get", "list", "watch", "delete"], scalable: Bool = false
+        shortNames: [String] = [], verbs: Set<String> = ["get", "list", "watch", "delete", "update"], scalable: Bool = false
     ) {
         self.group = group
         self.version = version
@@ -69,6 +69,7 @@ public struct ResourceType: Identifiable, Hashable, Sendable {
     }
 
     public var canDelete: Bool { verbs.contains("delete") }
+    public var canUpdate: Bool { verbs.contains("update") }
     /// Restarting patches the pod template, which only these kinds have.
     public var canRestart: Bool { group == "apps" && ["Deployment", "StatefulSet", "DaemonSet"].contains(kind) && verbs.contains("patch") }
     public var isPod: Bool { group.isEmpty && kind == "Pod" }
