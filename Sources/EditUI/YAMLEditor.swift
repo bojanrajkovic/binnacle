@@ -1,9 +1,8 @@
-#if os(macOS)
-import AppKit
 import BinnacleUI
 import StateKit
 import SwiftUI
 
+#if os(macOS)
 /// A text view for an edit's draft. It's an `NSTextView`, because SwiftUI's `TextEditor` can't turn
 /// off smart quotes and dashes, which change YAML's meaning.
 public struct YAMLEditor: NSViewRepresentable {
@@ -68,7 +67,8 @@ public struct YAMLEditor: NSViewRepresentable {
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? YAMLTextView else { return }
         context.coordinator.highlighting.use(context.environment.colorScheme, font: Self.font)
-        // The model changes the draft itself after a conflict, to update the version.
+        // After a conflict, the model updates the version line in the draft, so the text view has to
+        // load the new draft.
         if !text.string.utf8.elementsEqual(edit.draft.utf8) {
             let selection = text.selectedRange()
             text.string = edit.draft
@@ -155,12 +155,133 @@ private final class YAMLTextView: NSTextView {
     }
 
     func select(line: Int) {
-        let text = string as NSString
-        var start = 0
-        for _ in 1..<max(line, 1) where start < text.length { start = NSMaxRange(text.lineRange(for: NSRange(location: start, length: 0))) }
-        let range = text.lineRange(for: NSRange(location: min(start, text.length), length: 0))
+        let range = (string as NSString).range(ofLine: line)
         setSelectedRange(range)
         scrollRangeToVisible(range)
     }
 }
+#else
+/// A text view for an edit's draft. It's a `UITextView`, because SwiftUI's `TextEditor` can't turn off
+/// smart quotes and dashes, which change YAML's meaning.
+public struct YAMLEditor: UIViewRepresentable {
+    let edit: EditModel
+    let isVisible: Bool
+
+    public init(edit: EditModel, isVisible: Bool) {
+        self.edit = edit
+        self.isVisible = isVisible
+    }
+
+    public func makeCoordinator() -> Coordinator { Coordinator(edit: edit) }
+
+    public func makeUIView(context: Context) -> UITextView {
+        // Long lines wrap, because scrolling sideways is awkward on a phone.
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        let layout = NSLayoutManager()
+        layout.allowsNonContiguousLayout = true
+        layout.addTextContainer(container)
+        context.coordinator.highlighting.storage.addLayoutManager(layout)
+
+        let text = UITextView(frame: .zero, textContainer: container)
+        text.delegate = context.coordinator
+        text.font = Self.font
+        text.typingAttributes = [.font: Self.font, .foregroundColor: UIColor.label]
+        text.textContainerInset = UIEdgeInsets(top: Theme.pagePadding, left: Theme.pagePadding, bottom: Theme.pagePadding, right: Theme.pagePadding)
+        text.backgroundColor = .clear
+        text.smartQuotesType = .no
+        text.smartDashesType = .no
+        text.smartInsertDeleteType = .no
+        text.autocorrectionType = .no
+        text.autocapitalizationType = .none
+        text.spellCheckingType = .no
+        text.inlinePredictionType = .no
+        text.writingToolsBehavior = .none
+        text.isFindInteractionEnabled = true
+        text.keyboardDismissMode = .interactive
+        text.accessibilityLabel = "YAML"
+        text.inputAccessoryView = Self.indentBar(for: text)
+        return text
+    }
+
+    public func updateUIView(_ text: UITextView, context: Context) {
+        context.coordinator.highlighting.use(context.environment.colorScheme, font: Self.font)
+        // After a conflict, the model updates the version line in the draft, so the text view has to
+        // load the new draft.
+        if !text.text.utf8.elementsEqual(edit.draft.utf8) {
+            let selection = text.selectedRange
+            text.text = edit.draft
+            text.undoManager?.removeAllActions()
+            text.selectedRange = NSRange(location: min(selection.location, (text.text as NSString).length), length: 0)
+        }
+        // When another tab is open, a hardware keyboard must not change the hidden draft.
+        text.isEditable = edit.isEditing && isVisible
+        if context.coordinator.shownFailures != edit.failures {
+            context.coordinator.shownFailures = edit.failures
+            if let line = edit.problemLine {
+                let range = (text.text as NSString).range(ofLine: line)
+                text.becomeFirstResponder()
+                text.selectedRange = range
+                text.scrollRangeToVisible(range)
+            }
+        }
+    }
+
+    /// Creates a bar above the keyboard with an Indent button, because the on-screen keyboard has no
+    /// Tab key. The button is on the right so that it's below the editor on an iPad, where the cards
+    /// are on the left.
+    private static func indentBar(for text: UITextView) -> UIToolbar {
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        let indent = UIAction(title: "Indent", image: UIImage(systemName: "increase.indent")) { [weak text] _ in
+            // While the server checks the draft, the text view isn't editable, but the bar can stay open.
+            if let text, text.isEditable { text.insertText("  ") }
+        }
+        bar.items = [.flexibleSpace(), UIBarButtonItem(primaryAction: indent)]
+        bar.sizeToFit()
+        return bar
+    }
+
+    private static var font: UIFont {
+        .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .regular)
+    }
+
+    @MainActor
+    public final class Coordinator: NSObject, UITextViewDelegate {
+        let edit: EditModel
+        let highlighting = YAMLHighlighting()
+        var shownFailures = 0
+
+        init(edit: EditModel) {
+            self.edit = edit
+        }
+
+        public func textViewDidChange(_ text: UITextView) {
+            edit.draft = text.text
+            highlighting.textChanged()
+        }
+
+        public func textView(_ text: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {
+            switch replacementText {
+            // YAML doesn't allow tabs for indentation, so a hardware keyboard's Tab key inserts spaces.
+            case "\t": text.insertText("  ")
+            // When the user types two spaces, iOS changes the first one to a period. `UITextView` can't
+            // turn off that shortcut. iOS applies the shortcut only to typed spaces, so the app inserts
+            // the second space itself.
+            case " " where range.location > 0 && (text.text as NSString).character(at: range.location - 1) == 0x20: text.insertText(" ")
+            default: return true
+            }
+            return false
+        }
+    }
+}
 #endif
+
+extension NSString {
+    /// Returns the range of a line. The first line is 1. If the text has fewer lines, returns the
+    /// range of the last line.
+    fileprivate func range(ofLine line: Int) -> NSRange {
+        var start = 0
+        for _ in 1..<max(line, 1) where start < length { start = NSMaxRange(lineRange(for: NSRange(location: start, length: 0))) }
+        return lineRange(for: NSRange(location: min(start, length), length: 0))
+    }
+}

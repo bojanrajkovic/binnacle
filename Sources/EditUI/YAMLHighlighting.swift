@@ -9,6 +9,7 @@ import SwiftUI
 final class YAMLHighlighting {
     let storage = CodeAttributedString()
     private var isDark: Bool?
+    private var font: RPFont?
     private var pause: Task<Void, Never>?
 
     init() {
@@ -16,8 +17,9 @@ final class YAMLHighlighting {
     }
 
     func use(_ scheme: ColorScheme, font: RPFont) {
-        guard isDark != (scheme == .dark) else { return }
+        guard isDark != (scheme == .dark) || self.font != font else { return }
         isDark = scheme == .dark
+        self.font = font
         storage.highlightr.setTheme(to: scheme == .dark ? "xcode-dark" : "xcode")
         storage.highlightr.theme.setCodeFont(font)
         recolor()

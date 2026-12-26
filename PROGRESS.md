@@ -66,6 +66,10 @@ This file lists what works, what is built but unverified, what isn't built, and 
   else changes the object during the edit, Binnacle compares the draft with the current object. It
   asks before any other action discards a changed draft, such as Back, another resource type,
   closing the window, or quitting.
+- Editing YAML on iPhone and iPad, with Edit YAML in the object page's Actions menu. Apply checks the
+  draft and shows the changed lines, as on the Mac. During an edit, Cancel and Apply
+  replace the page's other buttons. If the user taps another card, Binnacle asks before it discards a
+  changed draft. A button above the keyboard indents by two spaces. If iOS closes the app in the background, the draft is lost.
 - Read-only contexts in Settings. In a read-only context, the Edit button is disabled. Delete,
   restart, and scale stop with a notice before the confirmation, and again at confirmation if the
   setting changed while the dialog was open. If a context becomes read-only during an edit, Binnacle
@@ -121,9 +125,11 @@ The tests started a service forward and a pod forward, watched the traffic count
 replaced a service's pods during a forward, and stopped a forward to check that the local port
 closed.
 
-The YAML editor has been tested by hand against a `kind` cluster. The tests covered an applied
+The Mac's YAML editor has been tested by hand against a `kind` cluster. The tests covered an applied
 change, a misspelled field, a change that someone else made during the edit, and an object deleted
-during the edit.
+during the edit. The iPhone and iPad editor has been tested only in the simulator, with demo data. Those
+tests covered typing, the indent button, the back swipe, an applied change, a syntax error, and
+tapping another card during an edit.
 
 On the Mac, `SignInTests` ran both of Binnacle's OIDC sign-ins against the same cluster. The tests
 covered expired tokens, a rejected refresh token, and a wrong client secret. In the iPhone Duo
@@ -153,7 +159,7 @@ build on an iPhone Duo.
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
 - Helm.
-- On iPhone and iPad: editing YAML, contexts that use a credential plugin other than kubelogin, kubelogin grants
+- On iPhone and iPad: contexts that use a credential plugin other than kubelogin, kubelogin grants
   other than the browser and client credentials grants, port-forwards, and Transfer Files.
 
 [PLAN.md](PLAN.md#later) lists the planned work.

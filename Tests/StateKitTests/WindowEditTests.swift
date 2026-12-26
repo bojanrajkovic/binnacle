@@ -78,13 +78,14 @@ import Testing
 
     /// The actions that leave an object while its detail page is open.
     enum Exit: CaseIterable {
-        case back, nextRow, previousRow, type, forwards, namespace, context, children, command, namespaceCommand
+        case back, nextRow, previousRow, card, type, forwards, namespace, context, children, command, namespaceCommand
 
         @MainActor func take(_ window: WindowModel) async {
             switch self {
             case .back: window.perform(.back)
             case .nextRow: window.perform(.moveDown)
             case .previousRow: window.perform(.moveUp)
+            case .card: window.select(window.rows[0].id) {}
             case .type: await window.show(.resource(DemoCluster.types[0]))
             case .forwards: await window.show(.forwards)
             case .namespace: await window.setNamespace(.all)
@@ -139,6 +140,14 @@ import Testing
         let edit = try await editWithChanges()
         await window.run(command: command)
         #expect(!window.isAskingToDiscard)
+        #expect(window.edit === edit)
+    }
+
+    @Test func openingTheEditedCardAgainKeepsTheDraft() async throws {
+        let edit = try await editWithChanges()
+        var opened = false
+        window.select(try #require(window.selection)) { opened = true }
+        #expect(opened)
         #expect(window.edit === edit)
     }
 
