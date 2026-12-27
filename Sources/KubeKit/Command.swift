@@ -5,16 +5,25 @@ import Foundation
 /// - `pods`, `po`, or `deploy kube-system` shows a resource type, optionally in a namespace.
 /// - `ctx staging` switches context, and `ns payments` switches namespace. `ns all` shows every namespace.
 /// - `pf` shows the port-forwards.
+/// - `helm` or `charts` shows the managed releases. `flux` and `argocd` show only that tool's releases.
 /// - `owner Deployment/checkout-api` jumps to one of the selected row's owners.
 public enum Command: Sendable, Equatable {
     case resource(ResourceType, namespace: NamespaceChoice?)
     case context(String)
     case namespace(NamespaceChoice)
     case forwards
+    /// The Managed Releases table, with this text in the filter field.
+    case releases(filter: String, namespace: NamespaceChoice?)
     /// An owner's `Kind/name`, or the empty string when the line has no name.
     case owner(String)
     /// The text names nothing Binnacle knows. The associated value is the message to show.
     case unknown(String)
+
+    /// The commands that open the Managed Releases table, with the filter text that each one sets.
+    /// A command takes precedence over a resource type with the same name, so `argocd` opens this
+    /// table and `argocds` opens the Argo CD operator's `ArgoCD` type. Each pattern matches a whole
+    /// cell, so `flux` leaves out a Helm release in the `flux-system` namespace.
+    public static let releaseFilters = ["helm": "", "charts": "", "flux": "^flux$", "argocd": "^argo cd$"]
 
     public static func parse(_ text: String, types: [ResourceType]) -> Command {
         let words = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
@@ -30,6 +39,8 @@ public enum Command: Sendable, Equatable {
             return .forwards
         case "owner":
             return .owner(argument ?? "")
+        case let head where releaseFilters[head] != nil:
+            return .releases(filter: releaseFilters[head] ?? "", namespace: argument.map(NamespaceChoice.init))
         default:
             // `ns payments` switches namespace. A bare `ns` lists the namespaces, like any other type.
             if let argument, ["ns", "namespace"].contains(head) { return .namespace(NamespaceChoice(argument)) }
@@ -44,7 +55,7 @@ public enum Command: Sendable, Equatable {
     /// - `owner`: the owners whose `Kind/name` contains the rest of the text, controller first.
     /// - `ns` and a space: the namespaces whose names contain the rest of the text.
     /// - `ctx`: the contexts whose names contain the rest of the text.
-    /// - Anything else: the types that match the word.
+    /// - Anything else: the types and the managed releases commands that match the word.
     ///
     /// Types, namespaces, and contexts are sorted by how well they match. Exact names and short
     /// names come first, then names that start with the text, then names that contain it.
@@ -82,16 +93,25 @@ public enum Command: Sendable, Equatable {
             return nil
         }
 
-        return types
-            .compactMap { type in rank(type).map { (type, $0) } }
-            .sorted { ($0.1, $0.0.group.contains(".") ? 1 : 0, $0.0.resource) < ($1.1, $1.0.group.contains(".") ? 1 : 0, $1.0.resource) }
-            .map { Completion.type($0.0) }
+        let matchingTypes = types.compactMap { type in
+            rank(type).map { (completion: Completion.type(type), rank: $0, group: type.group.contains(".") ? 1 : 0, name: type.resource) }
+        }
+        // An exact command comes first, because Return runs it. A partly typed one comes after the
+        // types that match equally well, so `:c` still completes to a type.
+        let commands = releaseFilters.keys.filter { $0.hasPrefix(query) }.map { word in
+            (completion: Completion.releases(word), rank: word == query ? -1 : 1, group: 2, name: word)
+        }
+        return (matchingTypes + commands)
+            .sorted { ($0.rank, $0.group, $0.name) < ($1.rank, $1.group, $1.name) }
+            .map(\.completion)
     }
 }
 
 /// One row the command palette offers under its field.
 public enum Completion: Sendable, Hashable, Identifiable {
     case type(ResourceType)
+    /// A command that shows managed releases, such as `helm`.
+    case releases(String)
     case owner(OwnerReference)
     case namespace(NamespaceChoice)
     case context(String)
@@ -99,6 +119,7 @@ public enum Completion: Sendable, Hashable, Identifiable {
     public var id: String {
         switch self {
         case .type(let type): "type:\(type.id)"
+        case .releases(let word): "releases:\(word)"
         case .owner(let owner): "owner:\(owner.uid)"
         case .namespace(let choice): "ns:\(choice.name ?? "")"
         case .context(let name): "ctx:\(name)"
@@ -106,12 +127,16 @@ public enum Completion: Sendable, Hashable, Identifiable {
     }
 
     /// Returns the line to run when the user picks this completion while `text` is in the field.
-    /// A type replaces the first word and keeps the rest, such as a namespace.
+    /// A type or a releases command replaces the first word and keeps the rest, such as a namespace.
     public func line(replacing text: String) -> String {
+        func replacingFirstWord(with word: String) -> String {
+            ([word] + text.split(separator: " ").dropFirst().map(String.init)).joined(separator: " ")
+        }
         switch self {
         case .type(let type):
-            let rest = text.split(separator: " ").dropFirst().joined(separator: " ")
-            return [type.id, rest].filter { !$0.isEmpty }.joined(separator: " ")
+            return replacingFirstWord(with: type.id)
+        case .releases(let word):
+            return replacingFirstWord(with: word)
         case .owner(let owner):
             return "owner \(owner.commandName)"
         case .namespace(let choice):

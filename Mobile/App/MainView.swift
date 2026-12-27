@@ -102,10 +102,11 @@ struct MainView: View {
     }
 
     /// Opens the page that the `BINNACLE_SCREEN` environment variable names, so a script can take a
-    /// screenshot of it. The value is `types` or a `DetailTab` name.
+    /// screenshot of it. The value is `types`, `releases`, or a `DetailTab` name.
     private func openRequestedScreen() {
         let screen = ProcessInfo.processInfo.environment["BINNACLE_SCREEN"]
         if screen == "types" { column = .sidebar }
+        if screen == "releases" { Task { await model.show(.resource(.managedRelease)) } }
         if let tab = screen.flatMap(DetailTab.init) { model.detail = tab }
     }
 }

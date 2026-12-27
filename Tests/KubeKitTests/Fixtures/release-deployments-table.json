@@ -1,0 +1,101 @@
+{
+  "kind": "Table",
+  "apiVersion": "meta.k8s.io/v1",
+  "metadata": {
+    "resourceVersion": "2490585"
+  },
+  "columnDefinitions": [
+    {
+      "name": "Name",
+      "type": "string",
+      "format": "name",
+      "description": "Name must be unique within a namespace. Is required when creating resources, although some resources may allow a client to request the generation of an appropriate name automatically. Name is primarily intended for creation idempotence and configuration definition. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#names",
+      "priority": 0
+    },
+    {
+      "name": "Ready",
+      "type": "string",
+      "format": "",
+      "description": "Number of the pod with ready state",
+      "priority": 0
+    },
+    {
+      "name": "Up-to-date",
+      "type": "string",
+      "format": "",
+      "description": "Total number of non-terminating pods targeted by this deployment that have the desired template spec.",
+      "priority": 0
+    },
+    {
+      "name": "Available",
+      "type": "string",
+      "format": "",
+      "description": "Total number of available non-terminating pods (ready for at least minReadySeconds) targeted by this deployment.",
+      "priority": 0
+    },
+    {
+      "name": "Age",
+      "type": "string",
+      "format": "",
+      "description": "CreationTimestamp is a timestamp representing the server time when this object was created. It is not guaranteed to be set in happens-before order across separate operations. Clients may not set this value. It is represented in RFC3339 form and is in UTC.\n\nPopulated by the system. Read-only. Null for lists. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+      "priority": 0
+    },
+    {
+      "name": "Containers",
+      "type": "string",
+      "format": "",
+      "description": "Names of each container in the template.",
+      "priority": 1
+    },
+    {
+      "name": "Images",
+      "type": "string",
+      "format": "",
+      "description": "Images referenced by each container in the template.",
+      "priority": 1
+    },
+    {
+      "name": "Selector",
+      "type": "string",
+      "format": "",
+      "description": "Label selector for pods. Existing ReplicaSets whose pods are selected by this will be the ones affected by this deployment. It must match the pod template's labels.",
+      "priority": 1
+    }
+  ],
+  "rows": [
+    {
+      "cells": [
+        "ledger",
+        "2/2",
+        1,
+        2,
+        "11s",
+        "ledger",
+        "registry.invalid/ledger:9",
+        "app=ledger"
+      ],
+      "object": {
+        "kind": "PartialObjectMetadata",
+        "apiVersion": "meta.k8s.io/v1",
+        "metadata": {
+          "name": "ledger",
+          "namespace": "payments",
+          "uid": "d975e621-d265-4586-8c41-f4da34ce774c",
+          "resourceVersion": "2490559",
+          "generation": 2,
+          "creationTimestamp": "2026-12-27T01:26:38Z",
+          "labels": {
+            "app.kubernetes.io/instance": "ledger",
+            "app.kubernetes.io/managed-by": "Helm",
+            "helm.sh/chart": "ledger-1.9.0"
+          },
+          "annotations": {
+            "deployment.kubernetes.io/revision": "2",
+            "meta.helm.sh/release-name": "ledger",
+            "meta.helm.sh/release-namespace": "payments"
+          }
+        }
+      }
+    }
+  ]
+}

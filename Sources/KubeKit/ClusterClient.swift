@@ -19,8 +19,8 @@ public protocol ClusterClient: Sendable {
     /// Throws when the cluster has no metrics-server.
     func usage(of kind: MeteredKind, namespace: String?) async throws -> [String: ComputeAmounts]
     /// Yields each time an object of the type is added, changed, or removed. The stream ends when
-    /// the consumer stops iterating.
-    func changes(_ type: ResourceType, namespace: String?) -> AsyncStream<Void>
+    /// the consumer stops iterating. With a label selector, it yields only for matching objects.
+    func changes(_ type: ResourceType, namespace: String?, labelSelector: String?) -> AsyncStream<Void>
 
     func object(_ ref: ObjectRef) async throws -> JSONValue
     func yaml(_ ref: ObjectRef) async throws -> String

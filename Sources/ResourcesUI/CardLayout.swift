@@ -16,6 +16,7 @@ struct CardLayout: Equatable {
 
     /// The index of the Status column, or of the Phase column when the type has no Status.
     let status: Int?
+    /// The index of the Age column, or of the Updated column on managed releases.
     let age: Int?
     /// The first columns that aren't already on the card, in the server's order. The server puts
     /// the columns that `kubectl get -o wide` adds last.
@@ -25,7 +26,7 @@ struct CardLayout: Equatable {
     /// them, such as a pod's Nominated Node.
     init(_ table: ResourceTable, limit: Int) {
         status = table.index(ofColumn: "Status") ?? table.index(ofColumn: "Phase")
-        age = table.index(ofColumn: "Age")
+        age = table.index(ofColumn: "Age") ?? table.index(ofColumn: "Updated")
         let used = [table.index(ofColumn: "Name"), status, age]
         fields = Array(
             table.columns.indices.lazy

@@ -102,6 +102,14 @@ import Testing
         #expect(Command.parse("owner", types: types) == .owner(""))
     }
 
+    @Test func releaseCommandsTakePrecedenceOverATypeWithTheSameName() {
+        let argo = ResourceType(group: "argoproj.io", version: "v1beta1", resource: "argocds", kind: "ArgoCD", namespaced: true)
+        #expect(Command.parse("argocd", types: [argo]) == .releases(filter: "^argo cd$", namespace: nil))
+        #expect(Command.parse("argocds", types: [argo]) == .resource(argo, namespace: nil))
+        #expect(Command.parse("Helm payments", types: []) == .releases(filter: "", namespace: .named("payments")))
+        #expect(Command.completions(for: "argocd", types: [argo], owners: []) == [.releases("argocd"), .type(argo)])
+    }
+
     @Test func completionsRankExactThenPrefixThenContains() {
         func names(_ text: String) -> [String] {
             Command.completions(for: text, types: types, owners: []).compactMap { if case .type(let type) = $0 { type.resource } else { nil } }

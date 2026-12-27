@@ -23,6 +23,10 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
   build can't run a subprocess, and parsing `kubectl` output is fragile.
 - **Server-side tables.** Every table asks the API server for the columns it would give
   `kubectl get`. A custom resource gets real columns with no code written for it.
+- **Releases come from what's running.** The Managed Releases table groups live workloads by their
+  labels and annotations, then adds Helm's records. Helm's records alone would leave out charts that
+  Argo CD installed, and would show old records for releases that Argo CD took over. The tradeoff is
+  that the table can leave out a chart that doesn't label its workloads.
 - **One context per window.** A window never mixes clusters, so a destructive action always has
   one obvious target.
 - **Every change is confirmed.** Binnacle asks before it deletes, restarts, scales, or edits an
@@ -45,7 +49,8 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
 
 ## Later
 
-- Helm releases.
+- For a managed release: a table of its objects, and a page with its history, values, manifest, and
+  notes.
 - Rethink filter chips. Only `-l` label selectors become chips, while patterns and `!` patterns
   stay as typed text, so the field mixes two kinds of filter in a way that's hard to predict. One
   option is to make every filter a chip on Return, so several patterns can combine. Another is to

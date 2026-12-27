@@ -332,10 +332,53 @@ sequenceDiagram
     W->>C: table(type, namespace)
 ```
 
-A watch event carries a whole object, not table cells, so the window uses it only as a signal
-that something changed, and fetches the table again. It waits 400 ms first, and events that
-arrive during the wait share one fetch. A rollout that touches fifty pods causes a few fetches,
-not fifty.
+A watch requests only each object's metadata. The window uses an event as a signal that something
+changed, and then fetches the table again. It waits 400 ms first, and events that arrive during the
+wait share one fetch. A rollout that touches fifty pods causes a few fetches, not fifty.
+
+### Managed releases
+
+The API server has no type for a Helm release, so `ClusterClient.releases` builds the list. It
+requests tables of the Deployments, StatefulSets, DaemonSets, and CronJobs, and of the Secrets that
+hold Helm's records. A table row includes the object's labels and annotations, so Binnacle can build
+the list without downloading any Secret's data.
+
+```mermaid
+flowchart LR
+    Workloads["Workload tables"] -->|"labels, annotations, Ready"| Group["Release.grouping"]
+    Secrets["Secrets with owner=helm"] -->|"status, version"| Group
+    Group --> List["ReleaseList"]
+    List -->|"table(recordCharts:)"| Table["ResourceTable"]
+    Record["One Helm record"] -->|"chart, when labels don't name it"| Table
+```
+
+`Release.grouping` finds each workload's release and the tool that manages it:
+
+| Managed By | How a workload is recognized | Release name |
+| --- | --- | --- |
+| Argo CD | the `argocd.argoproj.io/tracking-id` annotation, plus a chart label or Helm's annotations | the Application's name |
+| Flux | the `helm.toolkit.fluxcd.io/name` label | the `meta.helm.sh/release-name` annotation |
+| Helm | a chart label, Helm's annotations, or `app.kubernetes.io/managed-by: Helm` | the `meta.helm.sh/release-name` annotation, or the `app.kubernetes.io/instance` label |
+
+It skips a workload that has an owner, because operators copy a custom resource's labels to the
+workloads they create. Argo CD doesn't update Helm's records, so a release that it took over shows
+`old record` instead of a status. The table also includes releases that have only records, such as a
+chart of custom resource definitions.
+
+If the server returns 403 for a type, the list contains the releases found through the other types,
+and `ReleaseList.problem` says what's missing. `WindowModel` shows that message as a notice.
+
+`ResourceType.managedRelease` is the type of the table's rows, so the sort, filter, column layouts,
+cards, and sidebar count work as they do for any other type. The API server doesn't serve it, so
+`WindowModel.selectedRef` is nil on this table and actions on an object are disabled.
+
+Flux stores Helm's records in the HelmRelease's namespace, which can differ from the namespace that it
+installs the chart in. The `helm.toolkit.fluxcd.io/namespace` label on a workload contains the
+HelmRelease's namespace, and `Release.grouping` uses it to find the release's records.
+
+When labels don't say which chart is the release's own, `WindowModel` reads it from the latest record with
+`HelmRecord`. It reads one record at a time after the table appears, because a record can be close to
+1 MB.
 
 ### CPU and memory
 
@@ -742,6 +785,8 @@ with the kind.
 
 `Command` parses the command palette's text: a resource name or short name with an optional
 namespace (`deploy kube-system`), `ns <name>`, `ctx <name>`, `pf`, or `owner <Kind>/<name>`.
+`helm`, `charts`, `flux`, and `argocd` show the managed releases, and take precedence over a
+resource type with the same name.
 `Command.completions` lists the types that match the text. After `owner`, it lists the selected
 row's owners. After `ns` it lists namespaces, and after `ctx` it lists contexts. Each `Completion` builds its
 command line, and `WindowModel.commandLine` decides whether Return runs that line or the typed text.

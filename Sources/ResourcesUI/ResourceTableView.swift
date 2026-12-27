@@ -174,14 +174,17 @@ public struct ResourceTableView: View {
         if let row, model.childKind(of: row) != nil || !row.owners.isEmpty {
             Divider()
         }
-        ForEach(actions, id: \.self) { action in
-            Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))
+        // A managed release isn't an object, so these actions don't apply to it.
+        if model.currentType != .managedRelease {
+            ForEach(actions, id: \.self) { action in
+                Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))
+            }
+            Divider()
+            ForEach(changes, id: \.self) { action in
+                Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))
+            }
+            Divider()
         }
-        Divider()
-        ForEach(changes, id: \.self) { action in
-            Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))
-        }
-        Divider()
         Button("Copy Name") {
             if let name = model.table.rows.first(where: { $0.id == id })?.name {
                 copyText(name)

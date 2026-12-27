@@ -26,6 +26,11 @@ This file lists what works, what is built but unverified, what isn't built, and 
   without a selector, opens Describe. `⇧J` on a row with an owner, such as a pod, shows that
   owner alone in its type's table, as k9s does. `⇧J` on a ReplicaSet then shows its Deployment.
   On a row with several owners, `⇧J` lists them in the command palette, controller first.
+- Managed Releases, in the sidebar's Pinned section, lists the charts that Helm, Flux, or Argo CD
+  installed. Each row shows how many of the release's workloads are ready, plus its chart and the
+  tool that manages it. Helm and Flux releases also show Helm's status, the revision, and the time of
+  the last update. If you can't list Secrets or some workloads, a notice says what's missing. `:helm`
+  and `:charts` open the table, and `:flux` and `:argocd` open it with that tool in the filter.
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
   The filter ignores a leading `/`.
   Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
@@ -40,7 +45,7 @@ This file lists what works, what is built but unverified, what isn't built, and 
   current mode's default.
 - The command palette opens over the table or a detail page with `:`, `⌘K`, or the Go to
   Resource toolbar button. It runs resource names and short names, `ns <name>`, `ctx <name>`,
-  and `pf`. It completes resource types, namespaces, and contexts.
+  `pf`, and the managed releases commands. It completes resource types, namespaces, and contexts.
 - CPU and memory use on Pods and Nodes when the cluster runs metrics-server, refreshed every 15
   seconds. Pods also show CPU and memory as a percentage of their requests and limits, sidecars
   included. Nodes show them as a percentage of their allocatable resources.
@@ -158,7 +163,13 @@ build on an iPhone Duo.
 ## Not built
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
-- Helm.
+- For managed releases: a table of a release's objects, its history, and its values.
+- Some managed releases show the wrong tool or no status:
+  - A release that Helm stores in ConfigMaps or an SQL database shows no status or revision.
+  - An Argo CD release shows as Helm when Argo CD tracks it only by label.
+  - A Flux release shows as Helm when it has no Deployment, StatefulSet, DaemonSet, or CronJob.
+  - A Flux release shows no status when its HelmRelease is in a different namespace from its chart
+    and the window shows only the chart's namespace.
 - On iPhone and iPad: contexts that use a credential plugin other than kubelogin, kubelogin grants
   other than the browser and client credentials grants, port-forwards, and Transfer Files.
 

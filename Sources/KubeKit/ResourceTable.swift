@@ -33,9 +33,13 @@ public struct ResourceTable: Sendable, Equatable {
         /// A pod's requests and limits or a node's allocatable resources. Set only when the table
         /// request includes `includeObject=Object`.
         public let allotment: Allotment?
+        /// The labels and annotations that say which release the object belongs to, keyed by label
+        /// or annotation name. On a Helm record, these are the labels that describe the revision.
+        public let tags: [String: String]
 
         public init(
-            id: String, name: String, namespace: String?, created: Date?, owners: [OwnerReference], cells: [Cell], allotment: Allotment? = nil
+            id: String, name: String, namespace: String?, created: Date?, owners: [OwnerReference], cells: [Cell], allotment: Allotment? = nil,
+            tags: [String: String] = [:]
         ) {
             self.id = id
             self.name = name
@@ -44,6 +48,7 @@ public struct ResourceTable: Sendable, Equatable {
             self.owners = owners
             self.cells = cells
             self.allotment = allotment
+            self.tags = tags
         }
     }
 
@@ -106,7 +111,8 @@ public struct ResourceTable: Sendable, Equatable {
                 created: metadata?.creationTimestamp.flatMap { try? Date($0, strategy: .iso8601) },
                 owners: metadata?.ownerReferences ?? [],
                 cells: row.cells,
-                allotment: row.object?.allotment)
+                allotment: row.object?.allotment,
+                tags: metadata?.tags ?? [:])
         }
     }
 
@@ -174,6 +180,23 @@ public struct ResourceTable: Sendable, Equatable {
             let uid: String?
             let creationTimestamp: String?
             let ownerReferences: [OwnerReference]?
+            let labels: [String: String]?
+            let annotations: [String: String]?
+
+            /// Keeps only what identifies a release, because an annotation such as
+            /// `kubectl.kubernetes.io/last-applied-configuration` can hold a whole object.
+            var tags: [String: String] {
+                (labels ?? [:]).filter { Self.releaseLabels.contains($0.key) }
+                    .merging((annotations ?? [:]).filter { Self.releaseAnnotations.contains($0.key) }) { label, _ in label }
+            }
+
+            private static let releaseLabels: Set = [
+                "helm.sh/chart", "chart", "release", "app.kubernetes.io/instance", "app.kubernetes.io/managed-by",
+                "helm.toolkit.fluxcd.io/name", "helm.toolkit.fluxcd.io/namespace", "owner", "name", "status", "version", "modifiedAt",
+            ]
+            private static let releaseAnnotations: Set = [
+                "meta.helm.sh/release-name", "meta.helm.sh/release-namespace", "argocd.argoproj.io/tracking-id",
+            ]
         }
         let columnDefinitions: [ColumnDefinition]
         let rows: [Row]

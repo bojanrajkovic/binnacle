@@ -43,7 +43,7 @@ func useForLongerThanACredentialLasts(_ cluster: LiveCluster) async throws {
         _ = try await cluster.namespaces()
         try await Task.sleep(for: .seconds(5))
     }
-    let changes = ChangeCounter(cluster.changes(try await KindCluster.type("namespaces", in: cluster), namespace: nil))
+    let changes = ChangeCounter(cluster.changes(try await KindCluster.type("namespaces", in: cluster), namespace: nil, labelSelector: nil))
     defer { changes.stop() }
     try await eventually("the watch's first event", timeout: .seconds(10)) { changes.value > 0 }
 }

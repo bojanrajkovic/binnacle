@@ -1,0 +1,117 @@
+{
+  "kind": "Table",
+  "apiVersion": "meta.k8s.io/v1",
+  "metadata": {
+    "resourceVersion": "2490585"
+  },
+  "columnDefinitions": [
+    {
+      "name": "Name",
+      "type": "string",
+      "format": "name",
+      "description": "Name must be unique within a namespace. Is required when creating resources, although some resources may allow a client to request the generation of an appropriate name automatically. Name is primarily intended for creation idempotence and configuration definition. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#names",
+      "priority": 0
+    },
+    {
+      "name": "Type",
+      "type": "string",
+      "format": "",
+      "description": "Used to facilitate programmatic handling of secret data. More info: https://kubernetes.io/docs/concepts/configuration/secret/#secret-types",
+      "priority": 0
+    },
+    {
+      "name": "Data",
+      "type": "string",
+      "format": "",
+      "description": "Data contains the secret data. Each key must consist of alphanumeric characters, '-', '_' or '.'. The serialized form of the secret data is a base64 encoded string, representing the arbitrary (possibly non-string) data value here. Described in https://tools.ietf.org/html/rfc4648#section-4",
+      "priority": 0
+    },
+    {
+      "name": "Age",
+      "type": "string",
+      "format": "",
+      "description": "CreationTimestamp is a timestamp representing the server time when this object was created. It is not guaranteed to be set in happens-before order across separate operations. Clients may not set this value. It is represented in RFC3339 form and is in UTC.\n\nPopulated by the system. Read-only. Null for lists. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+      "priority": 0
+    }
+  ],
+  "rows": [
+    {
+      "cells": [
+        "sh.helm.release.v1.ledger.v1",
+        "helm.sh/release.v1",
+        1,
+        "11s"
+      ],
+      "object": {
+        "kind": "PartialObjectMetadata",
+        "apiVersion": "meta.k8s.io/v1",
+        "metadata": {
+          "name": "sh.helm.release.v1.ledger.v1",
+          "namespace": "payments",
+          "uid": "9836ac3d-83bf-4042-87fb-148ffe8aaf87",
+          "resourceVersion": "2490544",
+          "creationTimestamp": "2026-12-27T01:26:38Z",
+          "labels": {
+            "modifiedAt": "1798334799",
+            "name": "ledger",
+            "owner": "helm",
+            "status": "superseded",
+            "version": "1"
+          }
+        }
+      }
+    },
+    {
+      "cells": [
+        "sh.helm.release.v1.ledger.v2",
+        "helm.sh/release.v1",
+        1,
+        "10s"
+      ],
+      "object": {
+        "kind": "PartialObjectMetadata",
+        "apiVersion": "meta.k8s.io/v1",
+        "metadata": {
+          "name": "sh.helm.release.v1.ledger.v2",
+          "namespace": "payments",
+          "uid": "2f722931-90b6-4f96-8ab2-3c67a807a88b",
+          "resourceVersion": "2490545",
+          "creationTimestamp": "2026-12-27T01:26:39Z",
+          "labels": {
+            "modifiedAt": "1798334799",
+            "name": "ledger",
+            "owner": "helm",
+            "status": "deployed",
+            "version": "2"
+          }
+        }
+      }
+    },
+    {
+      "cells": [
+        "sh.helm.release.v1.ledger.v3",
+        "helm.sh/release.v1",
+        1,
+        "10s"
+      ],
+      "object": {
+        "kind": "PartialObjectMetadata",
+        "apiVersion": "meta.k8s.io/v1",
+        "metadata": {
+          "name": "sh.helm.release.v1.ledger.v3",
+          "namespace": "payments",
+          "uid": "ebc1425c-7e1c-49c1-8ab5-0ed81e9fb43d",
+          "resourceVersion": "2490583",
+          "creationTimestamp": "2026-12-27T01:26:39Z",
+          "labels": {
+            "modifiedAt": "1798334799",
+            "name": "ledger",
+            "owner": "helm",
+            "status": "failed",
+            "version": "3"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -120,7 +120,7 @@ struct TestNamespace {
 }
 
 extension Transport {
-    fileprivate func post(_ path: String, _ object: [String: Any]) async throws {
+    func post(_ path: String, _ object: [String: Any]) async throws {
         _ = try await send(method: "POST", path: path, body: JSONSerialization.data(withJSONObject: object))
     }
 }
@@ -140,7 +140,7 @@ func eventually(_ what: String, timeout: Duration = .seconds(60), _ condition: (
     throw TimedOut(what: what)
 }
 
-/// Reads a ``ClusterClient/changes(_:namespace:)`` stream in a background task and counts the
+/// Reads a ``ClusterClient/changes(_:namespace:labelSelector:)`` stream in a background task and counts the
 /// values it yields.
 final class ChangeCounter: Sendable {
     private let count = Mutex(0)

@@ -40,6 +40,8 @@ public struct ResourceCards: View {
     /// Opens the tapped row's page. If another row's page is already open, the new page opens on
     /// the same tab.
     private func open(_ row: ResourceTable.Row) {
+        // A managed release isn't an object, so it has no page.
+        guard model.currentType != .managedRelease else { return }
         model.select(row.id) {
             if model.detail == nil { model.detail = model.currentType?.hasLogs == true ? .logs : .describe }
             picked()

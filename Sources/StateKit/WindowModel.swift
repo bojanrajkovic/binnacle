@@ -110,6 +110,14 @@ public final class WindowModel {
     /// Every count taken in the current namespace, including counts for types that are no longer
     /// pinned or on screen.
     private var counted: [String: TypeCount] = [:]
+    /// The releases behind the Managed Releases table.
+    private var releases: ReleaseList = .empty
+    /// The charts that `showReleases` read from Helm records, for releases whose labels don't name
+    /// their chart.
+    private var recordCharts: [ReleaseRevision: String] = [:]
+    /// The revisions whose records were requested since the table opened. `showReleases` skips
+    /// these, so a reload doesn't repeat a failed request.
+    private var requestedRecords: Set<ReleaseRevision> = []
     public private(set) var isLoading = false
     public private(set) var tableProblem: String?
     public private(set) var lastUpdated: Date?
@@ -258,8 +266,10 @@ public final class WindowModel {
     /// its row or the object is gone.
     public var shownRef: ObjectRef? { edit?.target ?? selectedRef }
 
+    /// The object in the selected row. Nil on the Managed Releases table, whose rows aren't objects
+    /// in the cluster.
     public var selectedRef: ObjectRef? {
-        guard let type = currentType, let row = selectedRow else { return nil }
+        guard let type = currentType, type != .managedRelease, let row = selectedRow else { return nil }
         return ObjectRef(type: type, namespace: row.namespace, name: row.name)
     }
 
@@ -267,12 +277,12 @@ public final class WindowModel {
         context.map { app.settings.isReadOnly($0.name) } ?? false
     }
 
-    /// Returns the counts for the pinned types and the type on screen, keyed by type ID. The counts
+    /// Returns the counts for the pinned types, the managed releases, and the type on screen, keyed by type ID. The counts
     /// in `counted` for other types are stale, so this leaves them out. The poll lists only pinned
     /// types, because listing every type would take one call per type.
     public var counts: [String: TypeCount] {
         let pinned = Set(app.settings.pinnedTypes)
-        return counted.filter { id, _ in pinned.contains(id) || id == currentType?.id }
+        return counted.filter { id, _ in pinned.contains(id) || id == currentType?.id || id == ResourceType.managedRelease.id }
     }
 
     public var pinnedTypes: [ResourceType] {
@@ -374,11 +384,14 @@ public final class WindowModel {
         shell.close()
         answerDiscard(false)
         counted = [:]
+        releases = .empty
+        recordCharts = [:]
         cluster = nil
         types = []
         namespaces = []
         listed = .empty
         usage = nil
+        clearCommandFilter()
         destination = nil
         scopes = []
         detail = nil
@@ -424,7 +437,14 @@ public final class WindowModel {
     public func show(_ destination: Destination) async {
         guard destination != self.destination || !scopes.isEmpty, await leaveEdit() else { return }
         scopes = []
+        clearCommandFilter()
         await present(destination)
+    }
+
+    /// Clears the filter that `:flux` or `:argocd` filled in, because it would hide the rows of every
+    /// other table.
+    private func clearCommandFilter() {
+        if currentType == .managedRelease, Command.releaseFilters.values.contains(filterText) { filterText = "" }
     }
 
     /// Opens the selected row's children, such as a Deployment's pods, in place of the table.
@@ -510,6 +530,8 @@ public final class WindowModel {
         self.destination = destination
         detail = nil
         listed = .empty
+        releases = .empty
+        requestedRecords = []
         usage = nil
         tableProblem = nil
         selection = nil
@@ -529,7 +551,9 @@ public final class WindowModel {
             selection = restored ?? rows.first?.id
         }
 
-        let stream = cluster.changes(type, namespace: listNamespace)
+        let stream = type == .managedRelease
+            ? cluster.releaseChanges(namespace: listNamespace)
+            : cluster.changes(type, namespace: listNamespace, labelSelector: nil)
         watch?.cancel()
         watch = Task { [weak self] in
             for await _ in stream { self?.scheduleReload() }
@@ -616,7 +640,7 @@ public final class WindowModel {
         }
     }
 
-    /// Counts each pinned type's objects in the current namespace. If listing a type fails, the
+    /// Counts the managed releases and each pinned type's objects in the current namespace. If listing a type fails, the
     /// type's last count stays in `counted`.
     public func refreshCounts() async {
         guard let cluster else { return }
@@ -627,6 +651,9 @@ public final class WindowModel {
             guard !Task.isCancelled, attempt == connectAttempt, namespace == self.namespace else { return }
             counted[type.id] = TypeCount(table)
         }
+        guard let list = try? await cluster.releases(namespace: namespace.name, labelSelector: nil),
+              !Task.isCancelled, attempt == connectAttempt, namespace == self.namespace else { return }
+        counted[ResourceType.managedRelease.id] = TypeCount(list.table())
     }
 
     /// Pins or unpins the type. After it pins a type, it counts the pinned types right away
@@ -646,8 +673,13 @@ public final class WindowModel {
         // The scope's selector and the filter's chips must both match.
         let labels = [scope?.children.labelSelector, filter.labelSelector].compactMap(\.self).joined(separator: ",")
         do {
-            var fresh = try await cluster.table(
-                type, namespace: listNamespace, labelSelector: labels.isEmpty ? nil : labels, fieldSelector: scope?.children.fieldSelector)
+            let labelSelector = labels.isEmpty ? nil : labels
+            let list = type == .managedRelease ? try await cluster.releases(namespace: listNamespace, labelSelector: labelSelector) : nil
+            var fresh = if let list {
+                list.table(recordCharts: recordCharts)
+            } else {
+                try await cluster.table(type, namespace: listNamespace, labelSelector: labelSelector, fieldSelector: scope?.children.fieldSelector)
+            }
             if let scope { fresh.rows = fresh.rows.filter(scope.children.contains) }
             // A newer load started for a later type, namespace, label selector, or scope, so this
             // result is stale.
@@ -657,6 +689,7 @@ public final class WindowModel {
             let shown = selection.flatMap { id in table.rows.first { $0.id == id } }
                 .map { ObjectRef(type: type, namespace: $0.namespace, name: $0.name) }
             if fresh != listed { listed = fresh }
+            if let list { showReleases(list) }
             // With a label selector or a scope, the list returns only matching objects, so its row
             // count is lower than the type's total.
             if labelChips.isEmpty, scope == nil { counted[type.id] = TypeCount(fresh) }
@@ -684,6 +717,31 @@ public final class WindowModel {
         }
         // The check is another request, so it runs on its own and the table doesn't wait for it.
         if let scope = scopes.last, scope.entry == .children, !scope.originDeleted { Task { await checkOrigin() } }
+    }
+
+    /// Shows a notice when the list is incomplete, and reads charts from Helm records when labels
+    /// don't name them. The notice appears only when the problem changes. Otherwise, every change
+    /// in the cluster would reload the table and show it again.
+    private func showReleases(_ list: ReleaseList) {
+        if let problem = list.problem, problem != releases.problem { notice = problem }
+        releases = list
+        let revisions = list.revisionsWithUnknownCharts.filter { recordCharts[$0] == nil && requestedRecords.insert($0).inserted }
+        guard !revisions.isEmpty, let cluster else { return }
+        let shown = showCount
+        // A record can be close to 1 MB, so this reads one at a time while the table is on screen.
+        Task {
+            for revision in revisions {
+                do {
+                    let chart = try await cluster.chart(inRecord: revision.record)
+                    guard shown == showCount else { return }
+                    recordCharts[revision] = chart
+                    listed = releases.table(recordCharts: recordCharts)
+                } catch {
+                    guard shown == showCount else { return }
+                    log.notice("reading \(revision.record.path, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        }
     }
 
     /// Marks the innermost scope's origin as deleted when the server returns 404 for it, and shows
@@ -762,15 +820,9 @@ public final class WindowModel {
     public func run(command text: String) async {
         switch Command.parse(text, types: types) {
         case .resource(let type, let namespace):
-            // This command can change both the namespace and the type, so ask about the draft once,
-            // before either change.
-            let changesNamespace = type.namespaced && namespace != nil && namespace != self.namespace
-            if changesNamespace || destination != .resource(type) || !scopes.isEmpty {
-                guard await leaveEdit() else { return }
-            }
-            if let namespace, type.namespaced { await setNamespace(namespace) }
-            await show(.resource(type))
-            notice = nil
+            await open(type, in: namespace)
+        case .releases(let filter, let namespace):
+            await open(.managedRelease, in: namespace, filter: filter)
         case .context(let name):
             if let context = app.contexts.first(where: { $0.name == name }) {
                 await connect(to: context)
@@ -782,8 +834,8 @@ public final class WindowModel {
             if let name = choice.name, !namespaces.isEmpty, !namespaces.contains(name) {
                 notice = "No namespace is called \(name)."
             } else {
-                await setNamespace(choice)
                 notice = nil
+                await setNamespace(choice)
             }
         case .forwards:
             #if os(macOS)
@@ -809,6 +861,24 @@ public final class WindowModel {
         }
     }
 
+    /// Shows a type's table, in a namespace if the command names one. A non-nil `filter` replaces the
+    /// filter text.
+    private func open(_ type: ResourceType, in namespace: NamespaceChoice?, filter: String? = nil) async {
+        // This can change both the namespace and the type, so ask about the draft once, before either
+        // change.
+        let changesNamespace = type.namespaced && namespace != nil && namespace != self.namespace
+        if changesNamespace || destination != .resource(type) || !scopes.isEmpty {
+            guard await leaveEdit() else { return }
+        }
+        // The table can show a notice of its own as it loads, so this clears the old one first.
+        notice = nil
+        if let namespace, type.namespaced { await setNamespace(namespace) }
+        // Changing the namespace reloads the old table, which can show a notice about that table.
+        if destination != .resource(type) { notice = nil }
+        if let filter { filterText = filter }
+        await show(.resource(type))
+    }
+
     public func completions(for text: String) -> [Completion] {
         let contexts = app.contexts.map(\.name)
         return Array(Command.completions(for: text, types: types, owners: selectedOwners, namespaces: namespaces, contexts: contexts).prefix(8))
@@ -820,7 +890,7 @@ public final class WindowModel {
     ///
     /// - The completion is an owner.
     /// - The text is `ns` or `ctx` followed by all or part of a name.
-    /// - The first word doesn't name a type.
+    /// - The first word doesn't name a type or a managed releases command.
     ///
     /// In every other case, it returns `text`.
     public func commandLine(for text: String, highlighted: Int = 0) -> String {
@@ -830,7 +900,9 @@ public final class WindowModel {
         case _ where highlighted > 0: true
         case .owner: true
         case .namespace, .context: words.count > 1
-        case .type: ResourceType.named(words.first.map(String.init) ?? "", in: types) == nil
+        case .type, .releases:
+            Command.releaseFilters[words.first?.lowercased() ?? ""] == nil
+                && ResourceType.named(words.first.map(String.init) ?? "", in: types) == nil
         }
         return completes ? completion.line(replacing: text) : text
     }

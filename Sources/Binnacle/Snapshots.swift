@@ -153,6 +153,10 @@ enum Snapshots {
             try await scene(name, MainView(model: model))
         }
 
+        // Waits for the charts that the table reads from Helm's records.
+        await model.run(command: "helm")
+        try await scene("releases", MainView(model: model)) { try? await Task.sleep(for: .milliseconds(500)) }
+
         // Shows a Deployment's pods, then the pods of a Job that a CronJob created.
         for (name, command, depth) in [("deployment-pods", "deployments", 1), ("cronjob-job-pods", "cronjobs", 2)] {
             await model.run(command: command)

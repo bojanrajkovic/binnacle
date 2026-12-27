@@ -4,7 +4,7 @@ import StateKit
 import SwiftUI
 
 /// The panel that `:` and ⌘K open over the table or the detail page. Return runs the command in
-/// the field: a resource name, `ns <name>`, `ctx <name>`, `pf`, or `owner <Kind>/<name>`. As the
+/// the field: a resource name, `helm`, `ns <name>`, `ctx <name>`, `pf`, or `owner <Kind>/<name>`. As the
 /// user types, matching resource types appear under the field. After `owner`, the selected row's
 /// owners appear instead. On a row with several owners, ⇧J opens the palette on `owner `.
 ///
@@ -127,6 +127,10 @@ struct CompletionList: View {
                             }
                             Spacer()
                             Text(type.group.isEmpty ? "core" : type.group).font(.caption).foregroundStyle(.secondary)
+                        case .releases(let word):
+                            Text(word).font(Theme.data)
+                            Spacer()
+                            Text(ResourceType.managedRelease.title).font(.caption).foregroundStyle(.secondary)
                         case .owner(let owner):
                             Text(owner.kind).font(Theme.data).foregroundStyle(.secondary)
                             Text(owner.name).font(Theme.data)
