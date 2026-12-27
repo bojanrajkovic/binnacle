@@ -60,6 +60,13 @@ func fixture(_ name: String, extension suffix: String = "json") throws -> Data {
         #expect(table.rows[3].cells[5] == .empty)
     }
 
+    @Test(arguments: ["0", "-3", "0.5", "123456789012345678", "9223372036854775807", "1e+300"])
+    func showsNumbersAsWrittenInTheJSON(number: String) throws {
+        let cell = try JSONDecoder().decode(ResourceTable.Cell.self, from: Data(number.utf8))
+        #expect(cell.text == number)
+        #expect(cell.value == Double(number))
+    }
+
     @Test func decodesNullRowsAsEmptyTable() throws {
         let json = Data(#"{"columnDefinitions":[{"name":"Name","type":"string"}],"rows":null}"#.utf8)
         #expect(try ResourceTable(json: json).rows.isEmpty)

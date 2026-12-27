@@ -58,6 +58,8 @@ public struct ResourceTable: Sendable, Equatable {
     public enum Cell: Sendable, Hashable {
         case text(String)
         case number(Double)
+        /// An integer that `Double` could round.
+        case largeInteger(Int)
         /// A number shown with its unit, such as `250m` or `83%`. It sorts by the number.
         case measured(Double, String)
         case empty
@@ -65,7 +67,8 @@ public struct ResourceTable: Sendable, Equatable {
         public var text: String {
             switch self {
             case .text(let value): value
-            case .number(let value): value == value.rounded() ? String(Int(value)) : String(value)
+            case .number(let value): Int(exactly: value).map(String.init) ?? String(value)
+            case .largeInteger(let value): String(value)
             case .measured(_, let text): text
             case .empty: ""
             }
@@ -75,6 +78,7 @@ public struct ResourceTable: Sendable, Equatable {
         public var value: Double? {
             switch self {
             case .number(let value), .measured(let value, _): value
+            case .largeInteger(let value): Double(value)
             case .text, .empty: nil
             }
         }
@@ -221,7 +225,12 @@ extension ResourceTable.Cell: Decodable {
         if container.decodeNil() {
             self = .empty
         } else if let number = try? container.decode(Double.self) {
-            self = .number(number)
+            // `Double` rounds whole numbers above 2^53, so decode those again as `Int`.
+            if number.magnitude >= 0x1p53, let exact = try? container.decode(Int.self) {
+                self = .largeInteger(exact)
+            } else {
+                self = .number(number)
+            }
         } else if let text = try? container.decode(String.self) {
             self = .text(text)
         } else if let flag = try? container.decode(Bool.self) {
