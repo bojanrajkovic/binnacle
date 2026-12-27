@@ -165,17 +165,17 @@ public struct ResourceTableView: View {
         let actions: [WindowAction] = [.describe, .yaml, .edit, .logs, .events, .shell]
         let changes: [WindowAction] = [.portForward, .transfer, .scale, .restart, .delete]
         let row = model.table.rows.first { $0.id == id }
-        if let row, model.childKind(of: row) != nil {
+        if let row, model.opensTable(row) {
             Button("Show \(model.openTitle(for: row))") { run(.open, on: id) }
         }
         if let owners = row?.owners, !owners.isEmpty {
             Button(owners.count == 1 ? "Jump to \(owners[0].kind) \(owners[0].name)" : "Jump to Owner…") { run(.jumpToOwner, on: id) }
         }
-        if let row, model.childKind(of: row) != nil || !row.owners.isEmpty {
+        if let row, model.opensTable(row) || !row.owners.isEmpty {
             Divider()
         }
-        // A managed release isn't an object, so these actions don't apply to it.
-        if model.currentType != .managedRelease {
+        // These actions need an object's type, which a managed release doesn't have.
+        if row.flatMap(model.type(of:)) != nil {
             ForEach(actions, id: \.self) { action in
                 Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))
             }

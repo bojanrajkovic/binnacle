@@ -161,7 +161,7 @@ extension WindowModel {
     public func isEnabled(_ action: WindowAction) -> Bool {
         switch action {
         // Return opens children only from the table.
-        case .open: selectedRef != nil && detail == nil
+        case .open: (selectedRef != nil || selectedRow.map(opensTable) == true) && detail == nil
         case .describe, .yaml, .events: shownRef != nil
         case .edit: edit == nil && (selectedRef.map { editRefusal(for: $0) == nil } ?? false)
         case .up: !scopes.isEmpty
@@ -186,7 +186,9 @@ extension WindowModel {
     public func perform(_ action: WindowAction) {
         switch action {
         case .open:
-            if selectedChildKind != nil { Task { await openChildren() } } else { open(.describe) }
+            if selectedRow.flatMap(release(in:)) != nil {
+                Task { await openRelease() }
+            } else if selectedChildKind != nil { Task { await openChildren() } } else { open(.describe) }
         case .up:
             Task {
                 let depth = scopes.count
@@ -249,7 +251,7 @@ extension WindowModel {
     /// replicas to scale the object to. This leaves the selection unchanged, so an open detail page
     /// still shows the same object.
     public func requestChange(_ action: WindowAction, to row: ResourceTable.Row) {
-        guard let type = currentType else { return }
+        guard let type = type(of: row) else { return }
         let ref = ObjectRef(type: type, namespace: row.namespace, name: row.name)
         switch action {
         case .delete: request(.delete(ref))

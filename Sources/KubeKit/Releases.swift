@@ -69,6 +69,11 @@ public struct Release: Sendable, Equatable {
     /// or DaemonSets.
     public let ready: ReadyCount?
     public let history: History
+    /// The Deployments, StatefulSets, DaemonSets, and CronJobs that belong to the release.
+    public let workloads: [ObjectRef]
+    /// The namespace of the release's Argo CD Application. Nil when the tracking ID doesn't include
+    /// a namespace.
+    let applicationNamespace: String?
 
     /// The release's own chart, or nil when the labels don't say which one it is.
     public var chart: String? {
@@ -84,25 +89,32 @@ public struct Release: Sendable, Equatable {
 // MARK: - Grouping
 
 extension Release {
+    /// The release's own namespace and the namespaces of its workloads.
+    var namespaces: [String] { Set([id.namespace] + workloads.compactMap(\.namespace)).sorted() }
+
     /// Groups workloads into releases and adds Helm's records. The result includes releases that
     /// have only records, such as a chart of custom resource definitions, unless
     /// `includesRecordOnly` is false.
-    static func grouping(workloads: [ResourceTable], records: ResourceTable, includesRecordOnly: Bool = true) -> [Release] {
+    static func grouping(workloads: [(type: ResourceType, table: ResourceTable)], records: ResourceTable, includesRecordOnly: Bool = true) -> [Release] {
         struct Group {
             var managers: Set<ReleaseManager> = []
             var charts: Set<String> = []
             var hasUnlabeledWorkload = false
             var ready: ReadyCount?
+            var workloads: [ObjectRef] = []
+            var applicationNamespace: String?
         }
         var groups: [ID: Group] = [:]
         // Maps a record's namespace and name to its release, where the two differ.
         var releaseOfRecord: [ID: ID] = [:]
 
-        for table in workloads {
+        for (type, table) in workloads {
             for row in table.rows {
                 guard let mark = Mark(row) else { continue }
                 var group = groups[mark.id] ?? Group()
                 group.managers.insert(mark.manager)
+                group.workloads.append(ObjectRef(type: type, namespace: row.namespace, name: row.name))
+                if let namespace = mark.applicationNamespace { group.applicationNamespace = namespace }
                 if let chart = mark.chart { group.charts.insert(chart) } else { group.hasUnlabeledWorkload = true }
                 if let isReady = table.isReady(row) {
                     var count = group.ready ?? ReadyCount()
@@ -133,7 +145,7 @@ extension Release {
             let history = latest[id].map { manager == .argoCD ? History.outdated : .latest($0) } ?? .none
             return Release(
                 id: id, manager: manager, charts: group.charts, hasUnlabeledWorkload: group.hasUnlabeledWorkload,
-                ready: group.ready, history: history)
+                ready: group.ready, history: history, workloads: group.workloads, applicationNamespace: group.applicationNamespace)
         }
         .sorted { ($0.id.name, $0.id.namespace) < ($1.id.name, $1.id.namespace) }
     }
@@ -145,6 +157,7 @@ extension Release {
         let chart: String?
         /// The namespace and name of the release's Helm records, if they can differ from `id`.
         let recordID: ID?
+        let applicationNamespace: String?
 
         /// Returns nil for a workload that didn't come from a chart. Operators copy a custom
         /// resource's labels to the workloads they create, so this also skips workloads that have
@@ -162,12 +175,15 @@ extension Release {
             if let application = tags["argocd.argoproj.io/tracking-id"]?.prefix(while: { $0 != ":" }), !application.isEmpty {
                 manager = .argoCD
                 // The ID starts with `<namespace>_` when the Application is outside Argo CD's namespace.
-                id = ID(namespace: namespace, name: String(application.split(separator: "_").last ?? application))
+                let parts = application.split(separator: "_")
+                id = ID(namespace: namespace, name: String(parts.last ?? application))
+                applicationNamespace = parts.count == 2 ? String(parts[0]) : nil
                 recordID = helmID
             } else {
                 guard let id = helmID ?? (tags["app.kubernetes.io/instance"] ?? tags["release"]).map({ ID(namespace: namespace, name: $0) })
                 else { return nil }
                 self.id = id
+                applicationNamespace = nil
                 manager = tags["helm.toolkit.fluxcd.io/name"] == nil ? .helm : .flux
                 // Flux stores records in the HelmRelease's namespace, which can differ from the
                 // namespace that it installs the chart in.
@@ -192,11 +208,7 @@ extension ResourceTable {
     /// Whether every pod that a workload wants is ready. Nil for a CronJob, whose table has no
     /// Ready column.
     fileprivate func isReady(_ row: Row) -> Bool? {
-        guard let ready = index(ofColumn: "Ready").flatMap({ row.cells[safe: $0] }) else { return nil }
-        if let fraction = Health.fraction(ready.text) { return fraction.ready >= fraction.wanted }
-        // A DaemonSet has separate Desired and Ready columns.
-        guard let ready = ready.value, let wanted = index(ofColumn: "Desired").flatMap({ row.cells[safe: $0]?.value }) else { return nil }
-        return ready >= wanted
+        readyText(row).flatMap(Health.fraction).map { $0.ready >= $0.wanted }
     }
 }
 
@@ -274,16 +286,16 @@ extension ClusterClient {
             for type in ResourceType.releaseWorkloads {
                 tasks.addTask { (type, try await tableIfAllowed(type, namespace: namespace, labelSelector: labelSelector)) }
             }
-            return try await tasks.reduce(into: [:]) { $0[$1.0] = $1.1 }
+            return try await tasks.reduce(into: [ResourceType: ResourceTable?]()) { $0.updateValue($1.1, forKey: $1.0) }
         }
         let records = try await secrets
-        let refused = ResourceType.releaseWorkloads.filter { workloads[$0] == nil }
+        let refused = ResourceType.releaseWorkloads.filter { workloads[$0] == .some(.none) }
         if refused.count == ResourceType.releaseWorkloads.count, records == nil {
             throw ClusterError.unsupported("You aren't allowed to list workloads or Secrets here.")
         }
 
         let releases = Release.grouping(
-            workloads: Array(workloads.values), records: records ?? .empty, includesRecordOnly: labelSelector == nil)
+            workloads: workloads.compactMap { type, table in table.map { (type, $0) } }, records: records ?? .empty, includesRecordOnly: labelSelector == nil)
         var problems: [String] = []
         if !refused.isEmpty {
             problems.append("You can't list \(refused.map(\.title).formatted(.list(type: .or))), so some releases may be missing.")
@@ -293,7 +305,7 @@ extension ClusterClient {
     }
 
     /// Lists a type, or returns nil when the server says that the user isn't allowed to.
-    private func tableIfAllowed(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable? {
+    func tableIfAllowed(_ type: ResourceType, namespace: String?, labelSelector: String?) async throws -> ResourceTable? {
         do {
             return try await table(type, namespace: namespace, labelSelector: labelSelector, fieldSelector: nil)
         } catch TransportError.status(403, _) {
@@ -303,8 +315,21 @@ extension ClusterClient {
 
     /// Yields each time a workload or a Helm record changes.
     public func releaseChanges(namespace: String?) -> AsyncStream<Void> {
-        let streams = [changes(.secret, namespace: namespace, labelSelector: "owner=helm")]
-            + ResourceType.releaseWorkloads.map { changes($0, namespace: namespace, labelSelector: nil) }
+        releaseChanges(records: namespace, workloads: [namespace])
+    }
+
+    /// Yields each time a Helm record changes in the namespace that stores the release's records,
+    /// or a workload changes in one of the release's namespaces.
+    public func changes(in release: Release) -> AsyncStream<Void> {
+        let records = if case .latest(let revision) = release.history { revision.record.namespace } else { release.id.namespace }
+        return releaseChanges(records: records, workloads: release.namespaces)
+    }
+
+    private func releaseChanges(records: String?, workloads: [String?]) -> AsyncStream<Void> {
+        let streams = [changes(.secret, namespace: records, labelSelector: "owner=helm")]
+            + workloads.flatMap { namespace in
+                ResourceType.releaseWorkloads.map { changes($0, namespace: namespace, labelSelector: nil) }
+            }
         return AsyncStream { continuation in
             let tasks = streams.map { stream in
                 Task { for await _ in stream { continuation.yield() } }

@@ -10,6 +10,8 @@ public struct Scope: Equatable, Sendable {
         case children
         /// The user pressed ⇧J on the origin, and the scope shows the origin's owner.
         case owner(OwnerReference)
+        /// The user pressed Return on a managed release, and the scope lists the release's objects.
+        case release(Release)
     }
 
     /// The row that the user entered the scope from, such as the Deployment whose pods the scope

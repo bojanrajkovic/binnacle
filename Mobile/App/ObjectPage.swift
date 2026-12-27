@@ -69,7 +69,7 @@ struct ObjectPage: View {
                     Button("Show \(model.openTitle(for: model.selectedRow))", systemImage: "square.stack") { model.perform(.open) }
                 }
             }
-            if model.edit == nil, let type = model.currentType, model.selectedRow != nil {
+            if model.edit == nil, let type = model.selectedRef?.type {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Actions", systemImage: "ellipsis") {
                         if type.canUpdate { Button("Edit YAML", systemImage: "square.and.pencil") { model.perform(.edit) } }

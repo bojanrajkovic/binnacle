@@ -380,6 +380,36 @@ When labels don't say which chart is the release's own, `WindowModel` reads it f
 `HelmRecord`. It reads one record at a time after the table appears, because a record can be close to
 1 MB.
 
+#### A release's objects
+
+Return on a release opens a table of the objects it installed. `ClusterClient.contents` finds out
+which objects should exist, and `ClusterClient.table(of:)` looks for them in the cluster.
+
+```mermaid
+flowchart LR
+    Record["Latest Helm record"] -->|manifest| Contents["ReleaseContents"]
+    App["Argo CD Application"] -->|"status.resources"| Contents
+    Fallback["Release.workloads"] -->|"when neither can be read"| Contents
+    Contents -->|"one table request per type and namespace"| Table["ResourceTable"]
+```
+
+If the table requests don't return an object, its Status column shows one of these values:
+
+- `Missing`: the server listed the type, and the object wasn't in the list.
+- `No access`: the server returned 403 for the type.
+- `Not served`: discovery doesn't list the type, or the table request failed with another error.
+
+An object that shows `No access` or `Not served` may still exist, so its health is unknown.
+
+Each row of this table has its own `ResourceTable.Row.type`, which `WindowModel.type(of:)` returns. In
+a table with one type, `type(of:)` returns the table's type. Actions call `type(of:)`, so they use the
+type of the selected object. Return on a release enters a scope, as Return on an owner does. The
+scope's type is `ResourceType.releaseObject`.
+
+A reload reads the Helm record again only when there's a new revision. The table watches Helm's
+records and the workload types in the namespaces that the release uses. It doesn't watch other
+types, because a watch on every type in the release could need dozens of connections.
+
 ### CPU and memory
 
 When discovery lists the `metrics.k8s.io` group, the Pods and Nodes tables show usage columns
@@ -718,7 +748,7 @@ the user can copy the text.
 ```mermaid
 stateDiagram-v2
     Table --> Detail: d y v e l s, Return on a row that isn't an owner
-    Table --> Scoped: Return on an owner
+    Table --> Scoped: Return on an owner or a managed release
     Scoped --> Scoped: Return on an owner
     Table --> Scoped: ⇧J on a row with an owner
     Scoped --> Scoped: ⇧J on a row with an owner

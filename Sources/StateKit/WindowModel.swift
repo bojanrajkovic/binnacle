@@ -118,6 +118,8 @@ public final class WindowModel {
     /// The revisions whose records were requested since the table opened. `showReleases` skips
     /// these, so a reload doesn't repeat a failed request.
     private var requestedRecords: Set<ReleaseRevision> = []
+    /// The contents of the release whose objects the table lists. Nil for every other table.
+    private var releaseContents: ReleaseContents?
     public private(set) var isLoading = false
     public private(set) var tableProblem: String?
     public private(set) var lastUpdated: Date?
@@ -222,6 +224,8 @@ public final class WindowModel {
 
     public var showsNamespaceColumn: Bool {
         guard case .resource(let type) = destination else { return false }
+        // An Argo CD Application can install objects in several namespaces.
+        if type == .releaseObject { return table.rows.contains { $0.namespace != nil && $0.namespace != listNamespace } }
         return type.namespaced && listNamespace == nil
     }
 
@@ -244,17 +248,36 @@ public final class WindowModel {
 
     /// Returns what Return opens on a row, or nil when Return opens Describe.
     public func childKind(of row: ResourceTable.Row) -> ChildKind? {
-        guard let type = currentType, let kind = ChildKind(of: type, row: row, in: table), kind.type(in: types) != nil else { return nil }
+        guard let type = type(of: row), let kind = ChildKind(of: type, row: row, in: table), kind.type(in: types) != nil else { return nil }
         return kind
     }
 
-    /// Returns the title of what Return opens on a row: "Pods", "Jobs", or "Describe".
+    /// Returns the managed release in a row, or nil when the table lists something else.
+    public func release(in row: ResourceTable.Row) -> Release? {
+        guard currentType == .managedRelease else { return nil }
+        return releases.releases.first { $0.id.namespace == row.namespace && $0.id.name == row.name }
+    }
+
+    /// Whether Return shows another table, such as a Deployment's pods or a release's objects.
+    public func opensTable(_ row: ResourceTable.Row) -> Bool {
+        childKind(of: row) != nil || release(in: row) != nil
+    }
+
+    /// Returns the title of what Return opens on a row: "Pods", "Jobs", "Objects", or "Describe".
     public func openTitle(for row: ResourceTable.Row?) -> String {
-        row.flatMap(childKind(of:))?.type(in: types)?.title ?? WindowAction.describe.title
+        if let row, release(in: row) != nil { return ResourceType.releaseObject.title }
+        return row.flatMap(childKind(of:))?.type(in: types)?.title ?? WindowAction.describe.title
     }
 
     public var currentType: ResourceType? {
         if case .resource(let type) = destination { type } else { nil }
+    }
+
+    /// Returns the type of a row's object. Nil for a managed release, which isn't an object, and for an
+    /// object whose type the cluster doesn't serve.
+    public func type(of row: ResourceTable.Row) -> ResourceType? {
+        if let type = row.type { return type }
+        return currentType == .managedRelease || currentType == .releaseObject ? nil : currentType
     }
 
     /// The selected row, if the filter shows it. Actions never run on a row that isn't on screen.
@@ -266,10 +289,9 @@ public final class WindowModel {
     /// its row or the object is gone.
     public var shownRef: ObjectRef? { edit?.target ?? selectedRef }
 
-    /// The object in the selected row. Nil on the Managed Releases table, whose rows aren't objects
-    /// in the cluster.
+    /// The object in the selected row. Nil when the row has no type.
     public var selectedRef: ObjectRef? {
-        guard let type = currentType, type != .managedRelease, let row = selectedRow else { return nil }
+        guard let row = selectedRow, let type = type(of: row) else { return nil }
         return ObjectRef(type: type, namespace: row.namespace, name: row.name)
     }
 
@@ -469,6 +491,14 @@ public final class WindowModel {
         await enter(children, from: ref, by: .children, leaving: type)
     }
 
+    /// Shows the objects that the selected release installed, in place of the table.
+    public func openRelease() async {
+        guard let row = selectedRow, let release = release(in: row) else { return }
+        let origin = ObjectRef(type: .managedRelease, namespace: release.id.namespace, name: release.id.name)
+        let children = ChildList(type: .releaseObject, namespace: release.id.namespace, match: .release)
+        await enter(children, from: origin, by: .release(release), leaving: .managedRelease)
+    }
+
     /// The selected row's owners, which ⇧J offers. Empty when no row is selected.
     public var selectedOwners: [OwnerReference] {
         selectedRow?.owners ?? []
@@ -532,6 +562,7 @@ public final class WindowModel {
         listed = .empty
         releases = .empty
         requestedRecords = []
+        releaseContents = nil
         usage = nil
         tableProblem = nil
         selection = nil
@@ -551,9 +582,13 @@ public final class WindowModel {
             selection = restored ?? rows.first?.id
         }
 
-        let stream = type == .managedRelease
-            ? cluster.releaseChanges(namespace: listNamespace)
-            : cluster.changes(type, namespace: listNamespace, labelSelector: nil)
+        let stream = if case .release(let release) = scopes.last?.entry {
+            cluster.changes(in: release)
+        } else if type == .managedRelease {
+            cluster.releaseChanges(namespace: listNamespace)
+        } else {
+            cluster.changes(type, namespace: listNamespace, labelSelector: nil)
+        }
         watch?.cancel()
         watch = Task { [weak self] in
             for await _ in stream { self?.scheduleReload() }
@@ -675,10 +710,16 @@ public final class WindowModel {
         do {
             let labelSelector = labels.isEmpty ? nil : labels
             let list = type == .managedRelease ? try await cluster.releases(namespace: listNamespace, labelSelector: labelSelector) : nil
-            var fresh = if let list {
-                list.table(recordCharts: recordCharts)
+            var contents: ReleaseContents?
+            var fresh: ResourceTable
+            if let list {
+                fresh = list.table(recordCharts: recordCharts)
+            } else if case .release(let release) = scope?.entry {
+                let found = try await cluster.contents(of: release, types: types, known: releaseContents)
+                fresh = try await cluster.table(of: found, in: release, types: types, labelSelector: labelSelector)
+                contents = found
             } else {
-                try await cluster.table(type, namespace: listNamespace, labelSelector: labelSelector, fieldSelector: scope?.children.fieldSelector)
+                fresh = try await cluster.table(type, namespace: listNamespace, labelSelector: labelSelector, fieldSelector: scope?.children.fieldSelector)
             }
             if let scope { fresh.rows = fresh.rows.filter(scope.children.contains) }
             // A newer load started for a later type, namespace, label selector, or scope, so this
@@ -687,9 +728,13 @@ public final class WindowModel {
             isLoading = false
             // Read from the whole table, because the filter can hide the selected row.
             let shown = selection.flatMap { id in table.rows.first { $0.id == id } }
-                .map { ObjectRef(type: type, namespace: $0.namespace, name: $0.name) }
+                .flatMap { row in self.type(of: row).map { ObjectRef(type: $0, namespace: row.namespace, name: row.name) } }
             if fresh != listed { listed = fresh }
             if let list { showReleases(list) }
+            if let contents {
+                if let problem = contents.problem, problem != releaseContents?.problem { notice = problem }
+                releaseContents = contents
+            }
             // With a label selector or a scope, the list returns only matching objects, so its row
             // count is lower than the type's total.
             if labelChips.isEmpty, scope == nil { counted[type.id] = TypeCount(fresh) }

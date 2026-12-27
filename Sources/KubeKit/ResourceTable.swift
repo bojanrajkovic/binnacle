@@ -36,10 +36,12 @@ public struct ResourceTable: Sendable, Equatable {
         /// The labels and annotations that say which release the object belongs to, keyed by label
         /// or annotation name. On a Helm record, these are the labels that describe the revision.
         public let tags: [String: String]
+        /// The object's type, in a table that mixes types. Nil when the table has one type.
+        public let type: ResourceType?
 
         public init(
             id: String, name: String, namespace: String?, created: Date?, owners: [OwnerReference], cells: [Cell], allotment: Allotment? = nil,
-            tags: [String: String] = [:]
+            tags: [String: String] = [:], type: ResourceType? = nil
         ) {
             self.id = id
             self.name = name
@@ -49,6 +51,7 @@ public struct ResourceTable: Sendable, Equatable {
             self.cells = cells
             self.allotment = allotment
             self.tags = tags
+            self.type = type
         }
     }
 
