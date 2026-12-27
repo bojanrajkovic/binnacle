@@ -73,8 +73,9 @@ extension JSONValue {
             switch self {
             case .null: Node("null")
             case .bool(let value): Node(value ? "true" : "false")
+            case .integer(let value): Node(String(value))
             // Yams would write 0.5 as `5e-1`.
-            case .number(let value): Node(Int(exactly: value).map(String.init) ?? String(value))
+            case .number(let value): Node(String(value))
             case .string(let value) where value.contains("\n"): Node(value, Tag(.str), .literal)
             // Yams quotes a string that would otherwise read as another type, such as "9".
             case .string(let value): try value.represented()

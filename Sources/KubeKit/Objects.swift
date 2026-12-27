@@ -126,7 +126,7 @@ public struct ObjectDescription: Sendable, Equatable {
         for (title, value) in [("Spec", object.spec), ("Status", object.status)] {
             let rows = value.members.sorted { $0.key < $1.key }.compactMap { key, member -> Row? in
                 switch member {
-                case .string, .number, .bool: Row(label: key, value: member.summary)
+                case .string, .integer, .number, .bool: Row(label: key, value: member.summary)
                 default: nil
                 }
             }

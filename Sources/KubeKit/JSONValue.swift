@@ -6,6 +6,8 @@ import Foundation
 public enum JSONValue: Sendable, Equatable, Decodable {
     case null
     case bool(Bool)
+    case integer(Int)
+    /// A fraction, or a whole number outside the range of `Int`, which can lose digits.
     case number(Double)
     case string(String)
     case array([JSONValue])
@@ -18,7 +20,14 @@ public enum JSONValue: Sendable, Equatable, Decodable {
         } else if let value = try? container.decode(Bool.self) {
             self = .bool(value)
         } else if let value = try? container.decode(Double.self) {
-            self = .number(value)
+            // `Double` rounds whole numbers above 2^53, so decode those again as `Int`. Don't decode
+            // larger numbers as `Int`. Yams reads `12:30` as a base-60 number, and crashes if the
+            // result overflows.
+            if (0x1p53...0x1p63).contains(value.magnitude), let exact = try? container.decode(Int.self) {
+                self = .integer(exact)
+            } else {
+                self = Int(exactly: value).map(JSONValue.integer) ?? .number(value)
+            }
         } else if let value = try? container.decode(String.self) {
             self = .string(value)
         } else if let value = try? container.decode([JSONValue].self) {
@@ -44,7 +53,7 @@ public enum JSONValue: Sendable, Equatable, Decodable {
     }
 
     public var int: Int? {
-        if case .number(let value) = self { Int(value) } else { nil }
+        if case .integer(let value) = self { value } else { nil }
     }
 
     public var bool: Bool? {
@@ -64,7 +73,8 @@ public enum JSONValue: Sendable, Equatable, Decodable {
         switch self {
         case .null: ""
         case .bool(let value): value ? "true" : "false"
-        case .number(let value): value == value.rounded() ? String(Int(value)) : String(value)
+        case .integer(let value): String(value)
+        case .number(let value): String(value)
         case .string(let value): value
         case .array(let values): values.map(\.summary).joined(separator: ", ")
         case .object(let members): members.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.summary)" }.joined(separator: ", ")
