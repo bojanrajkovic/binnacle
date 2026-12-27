@@ -184,6 +184,11 @@ public struct ResourceTableView: View {
                 Button(action.title) { run(action, on: id) }.disabled(!enabled(action, on: id))
             }
             Divider()
+        } else if let row, model.release(in: row) != nil {
+            ForEach([(WindowAction.describe, DetailTab.history), (.events, .values), (.yaml, .manifest)], id: \.0) { action, tab in
+                Button(tab.rawValue) { run(action, on: id) }
+            }
+            Divider()
         }
         Button("Copy Name") {
             if let name = model.table.rows.first(where: { $0.id == id })?.name {

@@ -268,7 +268,7 @@ struct HintBar: View {
             // open children, because Describe has its own hint.
             ForEach(actions.filter { model.isEnabled($0) && ($0 != .open || model.selectedRow.map(model.opensTable) == true) }, id: \.self) { action in
                 if let key = action.keyHint {
-                    let title = action == .open ? model.openTitle(for: model.selectedRow) : action.title
+                    let title = action == .open ? model.openTitle(for: model.selectedRow) : model.title(of: action)
                     KeyHint(key, title.replacingOccurrences(of: "…", with: ""))
                 }
             }

@@ -52,6 +52,14 @@ public struct Release: Sendable, Equatable {
         case outdated
     }
 
+    /// A custom resource that tells Argo CD or Flux to install the release.
+    public struct Source: Sendable, Equatable {
+        public let object: OwnerReference
+        /// Nil when the workload's metadata doesn't include the namespace. In that case, the
+        /// Application is in Argo CD's own namespace, which can have any name.
+        public let namespace: String?
+    }
+
     public struct ReadyCount: Sendable, Equatable {
         public var ready = 0
         public var wanted = 0
@@ -71,9 +79,8 @@ public struct Release: Sendable, Equatable {
     public let history: History
     /// The Deployments, StatefulSets, DaemonSets, and CronJobs that belong to the release.
     public let workloads: [ObjectRef]
-    /// The namespace of the release's Argo CD Application. Nil when the tracking ID doesn't include
-    /// a namespace.
-    let applicationNamespace: String?
+    /// The Argo CD Application or Flux HelmRelease that manages the release. Nil when Helm manages it.
+    public let source: Source?
 
     /// The release's own chart, or nil when the labels don't say which one it is.
     public var chart: String? {
@@ -102,7 +109,7 @@ extension Release {
             var hasUnlabeledWorkload = false
             var ready: ReadyCount?
             var workloads: [ObjectRef] = []
-            var applicationNamespace: String?
+            var sources: [ReleaseManager: Source] = [:]
         }
         var groups: [ID: Group] = [:]
         // Maps a record's namespace and name to its release, where the two differ.
@@ -114,7 +121,7 @@ extension Release {
                 var group = groups[mark.id] ?? Group()
                 group.managers.insert(mark.manager)
                 group.workloads.append(ObjectRef(type: type, namespace: row.namespace, name: row.name))
-                if let namespace = mark.applicationNamespace { group.applicationNamespace = namespace }
+                if let source = mark.source, group.sources[mark.manager]?.namespace == nil { group.sources[mark.manager] = source }
                 if let chart = mark.chart { group.charts.insert(chart) } else { group.hasUnlabeledWorkload = true }
                 if let isReady = table.isReady(row) {
                     var count = group.ready ?? ReadyCount()
@@ -145,7 +152,7 @@ extension Release {
             let history = latest[id].map { manager == .argoCD ? History.outdated : .latest($0) } ?? .none
             return Release(
                 id: id, manager: manager, charts: group.charts, hasUnlabeledWorkload: group.hasUnlabeledWorkload,
-                ready: group.ready, history: history, workloads: group.workloads, applicationNamespace: group.applicationNamespace)
+                ready: group.ready, history: history, workloads: group.workloads, source: group.sources[manager])
         }
         .sorted { ($0.id.name, $0.id.namespace) < ($1.id.name, $1.id.namespace) }
     }
@@ -157,7 +164,7 @@ extension Release {
         let chart: String?
         /// The namespace and name of the release's Helm records, if they can differ from `id`.
         let recordID: ID?
-        let applicationNamespace: String?
+        let source: Source?
 
         /// Returns nil for a workload that didn't come from a chart. Operators copy a custom
         /// resource's labels to the workloads they create, so this also skips workloads that have
@@ -177,14 +184,21 @@ extension Release {
                 // The ID starts with `<namespace>_` when the Application is outside Argo CD's namespace.
                 let parts = application.split(separator: "_")
                 id = ID(namespace: namespace, name: String(parts.last ?? application))
-                applicationNamespace = parts.count == 2 ? String(parts[0]) : nil
+                source = Source(
+                    object: OwnerReference(apiVersion: "argoproj.io/v1alpha1", kind: "Application", name: id.name, uid: "", controller: true),
+                    namespace: parts.count == 2 ? String(parts[0]) : nil)
                 recordID = helmID
             } else {
                 guard let id = helmID ?? (tags["app.kubernetes.io/instance"] ?? tags["release"]).map({ ID(namespace: namespace, name: $0) })
                 else { return nil }
                 self.id = id
-                applicationNamespace = nil
-                manager = tags["helm.toolkit.fluxcd.io/name"] == nil ? .helm : .flux
+                let helmRelease = tags["helm.toolkit.fluxcd.io/name"]
+                manager = helmRelease == nil ? .helm : .flux
+                source = helmRelease.map {
+                    Source(
+                        object: OwnerReference(apiVersion: "helm.toolkit.fluxcd.io/v2", kind: "HelmRelease", name: $0, uid: "", controller: true),
+                        namespace: tags["helm.toolkit.fluxcd.io/namespace"] ?? namespace)
+                }
                 // Flux stores records in the HelmRelease's namespace, which can differ from the
                 // namespace that it installs the chart in.
                 recordID = tags["helm.toolkit.fluxcd.io/namespace"].map { ID(namespace: $0, name: id.name) }
@@ -240,7 +254,7 @@ public struct ReleaseList: Sendable, Equatable {
                 ?? (release.charts.count > 1 ? "\(release.charts.count) charts" : release.charts.first ?? "")
             return ResourceTable.Row(
                 id: "\(release.id.namespace)/\(release.id.name)", name: release.id.name, namespace: release.id.namespace,
-                created: revision?.updated, owners: [],
+                created: revision?.updated, owners: release.source.map { [$0.object] } ?? [],
                 cells: [
                     .text(release.id.name), .text(ready), .text(status), .text(chart), .text(release.manager.rawValue),
                     revision.map { .number(Double($0.number)) } ?? .empty,

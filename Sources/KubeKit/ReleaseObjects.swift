@@ -93,16 +93,13 @@ extension ClusterClient {
             if release.manager == .argoCD {
                 return ReleaseContents(revision: nil, objects: InstalledObject.inApplication(try await application(of: release, types: types)), problem: nil)
             }
-            guard case .latest(let revision) = release.history else { throw ClusterError.unsupported("Helm's record isn't available.") }
-            let records = try await table(
-                .secret, namespace: revision.record.namespace, labelSelector: "owner=helm,name=\(release.id.name)", fieldSelector: nil)
-            let latest = records.rows.compactMap(ReleaseRevision.init).max { $0.number < $1.number }
+            guard case .latest = release.history else { throw ClusterError.unsupported("Helm's record isn't available.") }
+            let latest = try await revisions(of: release).first
             // `helm uninstall` deletes the records. With `--keep-history`, it sets the latest
             // record's status to `uninstalled` instead.
             guard let latest, latest.status != "uninstalled" else { return ReleaseContents(revision: nil, objects: [], problem: nil) }
             if let known, known.revision == latest { return known }
-            let manifest = try HelmRecord(secret: try await object(latest.record)).manifest
-            let (objects, unreadable) = InstalledObject.inManifest(manifest)
+            let (objects, unreadable) = InstalledObject.inManifest(try await record(of: latest).manifest)
             return ReleaseContents(
                 revision: latest, objects: objects,
                 problem: unreadable == 0 ? nil : "Binnacle can't read \(unreadable) of the manifest's YAML documents, so some objects may be missing from this list.")
@@ -128,7 +125,7 @@ extension ClusterClient {
         }
         // If the tracking ID has no namespace, the Application is in Argo CD's own namespace. That
         // namespace can have any name, so this searches all of them.
-        let found = try await table(type, namespace: release.applicationNamespace, labelSelector: nil, fieldSelector: "metadata.name=\(release.id.name)")
+        let found = try await table(type, namespace: release.source?.namespace, labelSelector: nil, fieldSelector: "metadata.name=\(release.id.name)")
         guard !found.rows.isEmpty else { throw ClusterError.unsupported("The Application \(release.id.name) doesn't exist.") }
         let refs = found.rows.map { ObjectRef(type: type, namespace: $0.namespace, name: $0.name) }
         if refs.count == 1 { return try await object(refs[0]) }

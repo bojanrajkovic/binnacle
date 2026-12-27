@@ -5,15 +5,15 @@ import ResourcesUI
 import StateKit
 import SwiftUI
 
-/// The page that slides in over the table: the selected object's description, YAML, events, logs,
-/// and a shell, each at the window's full width.
+/// The page that slides in over the table. It shows the selected object's description, YAML, events,
+/// logs, and shell, or the selected release's history, values, manifest, and notes.
 struct DetailPage: View {
     @Bindable var model: WindowModel
     @FocusState private var focused: Bool
 
     var body: some View {
         Group {
-            if let ref = model.shownRef, let tab = model.detail {
+            if let ref = model.pageRef, let tab = model.detail {
                 VStack(spacing: 0) {
                     header(ref, model.selectedRow)
                     Divider()
@@ -86,7 +86,7 @@ struct DetailPage: View {
                             .foregroundStyle(health.color)
                             .help(status)
                     }
-                    Text([ref.type.kind, ref.namespace].compactMap(\.self).joined(separator: " · "))
+                    Text([model.selectedRelease.map { "\($0.manager.rawValue) release" } ?? ref.type.kind, ref.namespace].compactMap(\.self).joined(separator: " · "))
                         .foregroundStyle(.secondary)
                         .layoutPriority(1)
                 }
@@ -95,7 +95,7 @@ struct DetailPage: View {
             }
             Spacer()
             Picker("View", selection: Binding(get: { model.detail ?? .describe }, set: { model.detail = $0 })) {
-                ForEach(DetailTab.allCases) { tab in
+                ForEach(model.detailTabs) { tab in
                     Text(tab.rawValue).tag(tab)
                 }
             }

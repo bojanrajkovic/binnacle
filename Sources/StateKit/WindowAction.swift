@@ -157,12 +157,24 @@ public struct ForwardPort: Identifiable, Hashable, Sendable {
 }
 
 extension WindowModel {
+    /// Returns an action's title for the selected row. On a managed release, Describe opens the
+    /// History tab, YAML opens Manifest, and Events opens Values.
+    public func title(of action: WindowAction) -> String {
+        guard selectedRelease != nil else { return action.title }
+        return switch action {
+        case .describe: DetailTab.history.rawValue
+        case .yaml: DetailTab.manifest.rawValue
+        case .events: DetailTab.values.rawValue
+        default: action.title
+        }
+    }
+
     /// Whether an action applies to the current selection. Menus disable the ones that don't.
     public func isEnabled(_ action: WindowAction) -> Bool {
         switch action {
         // Return opens children only from the table.
         case .open: (selectedRef != nil || selectedRow.map(opensTable) == true) && detail == nil
-        case .describe, .yaml, .events: shownRef != nil
+        case .describe, .yaml, .events: pageRef != nil
         case .edit: edit == nil && (selectedRef.map { editRefusal(for: $0) == nil } ?? false)
         case .up: !scopes.isEmpty
         case .jumpToOwner: !selectedOwners.isEmpty && detail == nil
@@ -186,7 +198,7 @@ extension WindowModel {
     public func perform(_ action: WindowAction) {
         switch action {
         case .open:
-            if selectedRow.flatMap(release(in:)) != nil {
+            if selectedRelease != nil {
                 Task { await openRelease() }
             } else if selectedChildKind != nil { Task { await openChildren() } } else { open(.describe) }
         case .up:
@@ -199,13 +211,13 @@ extension WindowModel {
         case .jumpToOwner:
             // A detail page also sends ⇧J here, and the jump works only on the table.
             if isEnabled(.jumpToOwner) { Task { await jumpToOwner() } }
-        case .describe: open(.describe)
-        case .yaml: open(.yaml)
+        case .describe: open(selectedRelease == nil ? .describe : .history)
+        case .yaml: open(selectedRelease == nil ? .yaml : .manifest)
         case .edit: Task { await startEdit() }
-        case .logs: open(.logs)
-        case .events: open(.events)
+        case .logs: if shownRef != nil { open(.logs) }
+        case .events: open(selectedRelease == nil ? .events : .values)
         case .shell:
-            if let readOnlyRefusal { notice = readOnlyRefusal } else { open(.shell) }
+            if let readOnlyRefusal { notice = readOnlyRefusal } else if shownRef != nil { open(.shell) }
         case .back:
             afterLeavingEdit { [self] in
                 detail = nil
@@ -269,7 +281,7 @@ extension WindowModel {
 
     /// Opens the selection's detail page on a tab, or switches tabs when it is already open.
     private func open(_ tab: DetailTab) {
-        guard shownRef != nil else { return }
+        guard pageRef != nil else { return }
         detail = tab
     }
 

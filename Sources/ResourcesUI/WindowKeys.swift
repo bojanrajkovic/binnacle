@@ -41,8 +41,10 @@ extension View {
                 return .ignored
             }
             // The table handles the arrow keys itself. A detail page doesn't show rows, so this
-            // turns the arrow keys into next and previous row.
+            // turns the arrow keys into next and previous row. When a list on the page has focus,
+            // such as a release's revisions, that list handles the arrow keys.
             if model.detail != nil, press.key == .downArrow || press.key == .upArrow {
+                if NSApp.keyWindow?.firstResponder is NSTableView { return .ignored }
                 model.perform(press.key == .downArrow ? .moveDown : .moveUp)
                 return .handled
             }

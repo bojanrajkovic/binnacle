@@ -35,6 +35,7 @@ The table and the detail page handle k9s keys. Every action on an object is also
 | `esc` in a table opened from an owner | Go back to the owner's table |
 | `⇧J` | Show the row's owner. With several owners, pick one in the command palette |
 | `d` `y` `v` `l` or `⌘1`–`⌘4` | Open the detail page's Describe, YAML, Events, or Logs tab |
+| `d` `v` `y` on a managed release | Open its history, values, or manifest |
 | `e` or `⇧⌘E` | Edit the object's YAML. `⌘↩` shows the changes to confirm, and `esc` cancels the edit |
 | `s` or `⌘5` on a pod | Open a shell in the pod |
 | `esc` or `⌘[` | Return to the table |

@@ -68,7 +68,7 @@ struct AppCommands: Commands {
     }
 
     private func item(_ action: WindowAction, key: KeyEquivalent, modifiers: EventModifiers = .command) -> some View {
-        Button(action.title) { model?.perform(action) }
+        Button(model?.title(of: action) ?? action.title) { model?.perform(action) }
             .keyboardShortcut(key, modifiers: modifiers)
             .disabled(model.map { !$0.isEnabled(action) } ?? true)
     }

@@ -155,8 +155,9 @@ Set these when running the built executable, `build/Binnacle.app/Contents/MacOS/
 | `BINNACLE_SNAPSHOT_SCENES=<prefixes>` | With `BINNACLE_SNAPSHOT_DIR`, renders only the scenes whose names start with one of these comma-separated prefixes. |
 
 Set `BINNACLE_SCREEN` to choose the page that the iPhone and iPad app opens at launch, so a script
-can take a screenshot of that page. The value is `types`, `releases`, or a detail tab's name, such as `Logs`. To
-pass the variable through `simctl`, set `SIMCTL_CHILD_BINNACLE_SCREEN`.
+can take a screenshot of that page. The value is `types`, `releases`, `objects`, or a detail tab's
+name, such as `Logs` or `History`. `objects` opens the list of a release's objects. To pass the
+variable through `simctl`, set `SIMCTL_CHILD_BINNACLE_SCREEN`.
 
 Snapshots without `BINNACLE_DEMO` render the kubeconfig's current context and only read from it.
 Use `BINNACLE_DEMO=1` for anything that goes in a document.

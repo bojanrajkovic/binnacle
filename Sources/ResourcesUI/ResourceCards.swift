@@ -40,7 +40,7 @@ public struct ResourceCards: View {
     /// Opens the tapped row's page, or a managed release's objects. If another row's page is already
     /// open, the new page opens on the same tab.
     private func open(_ row: ResourceTable.Row) {
-        // A managed release isn't an object, so it has no page. Tapping it shows its objects.
+        // Tapping a managed release shows its objects, as Return does on the Mac.
         guard model.release(in: row) == nil else { return model.select(row.id) { model.perform(.open) } }
         guard let type = model.type(of: row) else { return }
         model.select(row.id) {
@@ -123,6 +123,14 @@ public struct ResourceCards: View {
             Button("Show \(model.openTitle(for: row))", systemImage: "square.stack") {
                 model.select(row.id) {
                     model.perform(.open)
+                    picked()
+                }
+            }
+        }
+        if model.release(in: row) != nil {
+            Button("Show History", systemImage: "clock") {
+                model.select(row.id) {
+                    model.detail = .history
                     picked()
                 }
             }

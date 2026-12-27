@@ -32,7 +32,7 @@ public enum Health: Sendable, Equatable {
 
     /// Classifies a status word. Nil means the word is one this function doesn't know, which the
     /// caller treats as healthy when the row has a status at all.
-    init?(status: String) {
+    public init?(status: String) {
         let word = status.lowercased()
         let failing = ["backoff", "error", "err", "failed", "evicted", "oomkilled", "notready", "unknown", "lost", "invalid", "crash", "unschedulable", "missing"]
         let pending = ["pending", "creating", "terminating", "uninstalling", "init", "waiting", "progressing", "released", "schedulingdisabled"]

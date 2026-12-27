@@ -37,6 +37,13 @@ This file lists what works, what is built but unverified, what isn't built, and 
   table has only the release's workloads, and a notice says why. The table doesn't include Helm
   hooks. The table refreshes when a workload or a Helm record changes. A change to any other type of
   object appears at the next refresh.
+- `d`, `v`, and `y` on a managed release open its History, Values, and Manifest tabs, and a Notes tab
+  shows the chart's notes. The History tab shows Helm's message for the selected revision, and
+  compares that revision's values or manifest with the previous or current revision. Copy Rollback
+  Command copies a `helm rollback` command for an older revision of a release that Helm manages. The
+  Values tab shows passwords that are in the values, as `helm get values` does. `⇧J` shows the
+  release's Argo CD Application or Flux HelmRelease. On iPhone and iPad, touch and hold a release to
+  open its history. An Argo CD release has no Helm history.
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
   The filter ignores a leading `/`.
   Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
@@ -169,7 +176,7 @@ build on an iPhone Duo.
 ## Not built
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
-- For managed releases: a release's history, values, manifest, and notes.
+- For managed releases: rolling back, uninstalling, and showing the chart's default values.
 - Some managed releases show the wrong tool or no status:
   - A release that Helm stores in ConfigMaps or an SQL database shows no status or revision.
   - An Argo CD release shows as Helm when Argo CD tracks it only by label.

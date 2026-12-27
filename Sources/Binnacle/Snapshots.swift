@@ -93,7 +93,7 @@ enum Snapshots {
         model.perform(.toggleWide)
         try await scene("pods-wide", MainView(model: model))
         model.perform(.toggleWide)
-        for tab in DetailTab.allCases {
+        for tab in DetailTab.object {
             try await scene("pods-\(tab.rawValue.lowercased())", settle: .seconds(tab == .logs ? 4 : 2), MainView(model: model)) {
                 model.detail = tab
                 await model.refreshDetail()
@@ -156,6 +156,22 @@ enum Snapshots {
         // Waits for the charts that the table reads from Helm's records.
         await model.run(command: "helm")
         try await scene("releases", MainView(model: model)) { try? await Task.sleep(for: .milliseconds(500)) }
+        if demo {
+            model.selection = model.rows.first { $0.name == "webhook-relay" }?.id
+            for tab in DetailTab.release {
+                try await scene("release-\(tab.rawValue.lowercased())", settle: .seconds(2), MainView(model: model)) {
+                    model.detail = tab
+                    await model.refreshDetail()
+                } cleanUp: { model.detail = nil }
+            }
+            model.selection = model.rows.first { $0.name == "ledger" }?.id
+            try await scene("release-rollback", settle: .seconds(2), MainView(model: model)) {
+                model.detail = .history
+                await model.refreshDetail()
+                model.releasePage?.selection = 6
+                model.releasePage?.base = .current
+            } cleanUp: { model.detail = nil }
+        }
         for name in demo ? ["checkout", "webhook-relay"] : [] {
             model.selection = model.rows.first { $0.name == name }?.id
             await model.openRelease()
