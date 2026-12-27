@@ -10,6 +10,7 @@ graph TD
     Mobile --> ShellUI
     Mobile --> ContextsUI
     Mobile --> EditUI
+    Mobile --> ReleasesUI
     ContextsUI --> BinnacleUI
     ContextsUI --> StateKit
     Mobile --> StateKit
@@ -18,18 +19,21 @@ graph TD
     Binnacle --> ForwardsUI
     Binnacle --> TransferUI
     Binnacle --> EditUI
+    Binnacle --> ReleasesUI
     Binnacle --> ShellUI
     ResourcesUI --> BinnacleUI
     LogsUI --> BinnacleUI
     ForwardsUI --> BinnacleUI
     TransferUI --> BinnacleUI
     EditUI --> BinnacleUI
+    ReleasesUI --> BinnacleUI
     ShellUI --> BinnacleUI
     ResourcesUI --> StateKit
     LogsUI --> StateKit
     ForwardsUI --> StateKit
     TransferUI --> StateKit
     EditUI --> StateKit
+    ReleasesUI --> StateKit
     EditUI --> Highlightr
     ShellUI --> StateKit
     ShellUI --> GhosttyTerminal
@@ -49,6 +53,7 @@ graph TD
 | `ForwardsUI` | The port-forward list and the sheet that starts one. |
 | `TransferUI` | The sheet that copies files to and from a container. |
 | `EditUI` | The read-only YAML view, the YAML editor, and the sheet that asks the user to confirm an edit. |
+| `ReleasesUI` | The History tab of a managed release's page. |
 | `ShellUI` | The Shell tab: a terminal from libghostty-spm attached to a shell in a container. |
 | `ContextsUI` | The iPhone and iPad app's list of contexts and its kubeconfig import. |
 | `Binnacle` | The Mac app: windows, sidebar, detail page, command palette, menus, settings, snapshots. |
@@ -370,7 +375,8 @@ and `ReleaseList.problem` says what's missing. `WindowModel` shows that message 
 
 `ResourceType.managedRelease` is the type of the table's rows, so the sort, filter, column layouts,
 cards, and sidebar count work as they do for any other type. The API server doesn't serve it, so
-`WindowModel.selectedRef` is nil on this table and actions on an object are disabled.
+`WindowModel.selectedRef` is nil on this table, and actions that need an object, such as Delete, are
+disabled. `WindowModel.pageRef` refers to the selected release instead.
 
 Flux stores Helm's records in the HelmRelease's namespace, which can differ from the namespace that it
 installs the chart in. The `helm.toolkit.fluxcd.io/namespace` label on a workload contains the
@@ -409,6 +415,29 @@ scope's type is `ResourceType.releaseObject`.
 A reload reads the Helm record again only when there's a new revision. The table watches Helm's
 records and the workload types in the namespaces that the release uses. It doesn't watch other
 types, because a watch on every type in the release could need dozens of connections.
+
+#### A release's page
+
+`d`, `v`, and `y` on a release open its History, Values, and Manifest tabs. The page is the same
+detail page that objects use, so Back and the row keys work the same way. `WindowModel.detailTabs`
+returns the page's tabs, and `WindowModel.releasePage` is the page's `ReleaseModel`.
+
+The History tab reads the list of revisions from the labels on Helm's Secrets. The page downloads
+only the latest revision's record and the records of the revisions that it compares. The user picks
+which revision to compare the selected one with:
+
+| Compare with | Diff starts from | Shows |
+| --- | --- | --- |
+| Previous | The next older revision that Helm kept | What the revision changed |
+| Current | The newest revision | What a rollback to the selected revision would change |
+
+Binnacle doesn't run rollbacks. Helm's client does the work of a rollback: it merges manifests, runs
+hooks, and waits for objects to become ready. iOS can't run that client, so
+`Release.rollbackCommand` builds a command for the user to copy. Flux and Argo CD may undo a manual
+rollback, so the Copy Rollback Command button is disabled for their releases.
+
+`Release.source` is the Argo CD Application or Flux HelmRelease that manages the release. The row lists
+it as an owner, so `⇧J` and the `owner` command work as they do for an object.
 
 ### CPU and memory
 
@@ -804,9 +833,11 @@ row's only owner.
 The jump enters a scope as Return does. The scope's origin is the row the user jumped from, and
 it lists the owner's type with the field selector `metadata.name=<owner>`, which every type
 supports. The table shows that one object, its watch keeps it current, and `esc` returns to the
-row. The list uses the row's namespace, or none for a cluster-scoped owner. `Scope.entry` records which key
-entered the scope. A jump scope skips the background check for a deleted origin: a rollout can
-replace the pod while its ReplicaSet stays, and a deleted owner already empties the table.
+row. The list uses the row's namespace, or none for a cluster-scoped owner. For a managed release,
+the list uses the namespace in `Release.source`. When that namespace is nil, the list covers every
+namespace. `Scope.entry` records which key entered the scope. A jump scope skips the background
+check for a deleted origin: a rollout can replace the pod while its ReplicaSet stays, and a deleted
+owner already empties the table.
 
 `OwnerReference.type(in:)` finds the owner's type by group and kind and ignores the version,
 because discovery lists each type at a single version and a reference can name an older version,

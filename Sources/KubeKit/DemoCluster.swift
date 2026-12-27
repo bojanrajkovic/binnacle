@@ -50,6 +50,7 @@ public struct DemoCluster: ClusterClient {
         ResourceType(group: "cert-manager.io", version: "v1", resource: "certificates", kind: "Certificate", namespaced: true, shortNames: ["cert"]),
         ResourceType(group: "cert-manager.io", version: "v1", resource: "issuers", kind: "Issuer", namespaced: true),
         ResourceType(group: "apiextensions.k8s.io", version: "v1", resource: "customresourcedefinitions", kind: "CustomResourceDefinition", namespaced: false, shortNames: ["crd"]),
+        ResourceType(group: "helm.toolkit.fluxcd.io", version: "v2", resource: "helmreleases", kind: "HelmRelease", namespaced: true, shortNames: ["hr"]),
         ResourceType(group: "argoproj.io", version: "v1alpha1", resource: "applications", kind: "Application", namespaced: true, shortNames: ["app"]),
         ResourceType(group: "metrics.k8s.io", version: "v1beta1", resource: "nodes", kind: "NodeMetrics", namespaced: false, verbs: ["get", "list"]),
         ResourceType(group: "metrics.k8s.io", version: "v1beta1", resource: "pods", kind: "PodMetrics", namespaced: true, verbs: ["get", "list"]),
@@ -66,7 +67,9 @@ public struct DemoCluster: ClusterClient {
         let (columns, listed) = Self.tables[type.resource] ?? (["Name", "Age"], [])
         let deleted = deleted.names.withLock(\.self)
         // The demo objects are labeled app=<name without its suffix>, so an app requirement keeps
-        // the rows whose names start with its value. Other requirements match every row.
+        // the rows whose names start with its value. On Secrets, a `name` requirement keeps one
+        // release's Helm records. Other requirements match every row.
+        let release = (labelSelector ?? "").split(separator: ",").first { type.kind == "Secret" && $0.hasPrefix("name=") }?.dropFirst(5)
         let apps = (labelSelector ?? "").split(separator: ",").compactMap { requirement in
             requirement.hasPrefix("app=") ? "\(requirement.dropFirst(4))-" : nil
         }
@@ -80,6 +83,7 @@ public struct DemoCluster: ClusterClient {
             !deleted.contains(cells[0]) && apps.allSatisfy { cells[0].hasPrefix($0) }
                 && (node == nil || nodeColumn.map { cells[$0] == node } == true)
                 && (name == nil || cells[0] == name)
+                && (release.map { cells[0].hasPrefix("sh.helm.release.v1.\($0).v") } ?? true)
         }
         return ResourceTable(
             columns: columns.map { ResourceTable.Column(name: $0, priority: Self.wideColumns[type.resource]?.contains($0) == true ? 1 : 0) },
@@ -325,6 +329,7 @@ public struct DemoCluster: ClusterClient {
             ["default", "Active", "400d"], ["ingress", "Active", "380d"], ["kube-system", "Active", "400d"],
             ["observability", "Active", "212d"], ["payments", "Active", "190d"],
         ]),
+        "helmreleases": (["Name", "Ready", "Status", "Age"], [["webhook-relay", "False", "Helm upgrade failed: context deadline exceeded", "12d"]]),
         "applications": (["Name", "Sync Status", "Health Status", "Age"], [["checkout", "Synced", "Progressing", "48d"]]),
         "customresourcedefinitions": (["Name", "Age"], [["certificates.cert-manager.io", "48d"], ["issuers.cert-manager.io", "48d"]]),
         "certificates": (["Name", "Ready", "Secret", "Issuer", "Status", "Age"], [
@@ -396,8 +401,18 @@ public struct DemoCluster: ClusterClient {
               let contents = releaseContents[release.release] else { return nil }
         let manifest = contents.objects
             .map { "---\napiVersion: \($0.apiVersion)\nkind: \($0.kind)\nmetadata:\n  name: \($0.name)\n" }.joined()
+        let isOld = release.status == "superseded"
+        let version = isOld ? "1.8.2" : contents.version
         let record: [String: Any] = [
-            "chart": ["metadata": ["name": contents.chart, "version": contents.version]], "manifest": manifest,
+            "chart": ["metadata": ["name": contents.chart, "version": version]],
+            "manifest": manifest + "spec:\n  replicas: \(isOld ? 2 : 4)\n  image: registry.example.com/\(contents.chart):\(version)\n",
+            "config": ["image": ["tag": version], "replicas": isOld ? 2 : 4, "logLevel": "info"],
+            "info": [
+                "description": release.status == "failed"
+                    ? "Upgrade \"\(release.release)\" failed: resource StatefulSet/payments/\(release.release) not ready. status: InProgress, message: Ready: 2/4\ncontext deadline exceeded"
+                    : "Upgrade complete",
+                "notes": "Connect to \(release.release) on port 443:\n\n  kubectl port-forward --namespace payments service/\(release.release) 8443:443\n",
+            ],
         ]
         let stored = Data(try JSONSerialization.data(withJSONObject: record).base64EncodedString().utf8).base64EncodedString()
         return .object(["data": .object(["release": .string(stored)])])

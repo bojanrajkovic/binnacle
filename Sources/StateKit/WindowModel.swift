@@ -33,14 +33,24 @@ public enum PendingAction: Identifiable, Equatable, Sendable {
 }
 
 /// A tab of the detail page that slides in over the table.
-public enum DetailTab: String, CaseIterable, Sendable, Identifiable {
+public enum DetailTab: String, Sendable, Identifiable {
     case describe = "Describe"
     case yaml = "YAML"
     case events = "Events"
     case logs = "Logs"
     case shell = "Shell"
 
+    case history = "History"
+    case values = "Values"
+    case manifest = "Manifest"
+    case notes = "Notes"
+
     public var id: String { rawValue }
+
+    /// The tabs on an object's page.
+    public static let object: [DetailTab] = [.describe, .yaml, .events, .logs, .shell]
+    /// The tabs on a managed release's page.
+    public static let release: [DetailTab] = [.history, .values, .manifest, .notes]
 }
 
 /// One label selector in the filter field, such as `app=checkout`, drawn as a chip.
@@ -151,6 +161,8 @@ public final class WindowModel {
     public private(set) var yaml: String?
     public private(set) var events: ResourceTable?
     public private(set) var detailProblem: String?
+    /// The open page of a managed release. Nil on an object's page and on the table.
+    public private(set) var releasePage: ReleaseModel?
     /// The edit in progress on the YAML tab. It stays open when the user switches to another tab.
     public private(set) var edit: EditModel?
     /// Resumes the action that waits for the user to discard or keep a draft.
@@ -257,6 +269,15 @@ public final class WindowModel {
         guard currentType == .managedRelease else { return nil }
         return releases.releases.first { $0.id.namespace == row.namespace && $0.id.name == row.name }
     }
+
+    public var selectedRelease: Release? { selectedRow.flatMap(release(in:)) }
+
+    /// The tabs of the selected row's page.
+    public var detailTabs: [DetailTab] { selectedRelease == nil ? DetailTab.object : DetailTab.release }
+
+    /// The object or managed release that the detail page shows, or would show if the user opened
+    /// it.
+    public var pageRef: ObjectRef? { shownRef ?? selectedRelease.map(ObjectRef.init) }
 
     /// Whether Return shows another table, such as a Deployment's pods or a release's objects.
     public func opensTable(_ row: ResourceTable.Row) -> Bool {
@@ -493,10 +514,9 @@ public final class WindowModel {
 
     /// Shows the objects that the selected release installed, in place of the table.
     public func openRelease() async {
-        guard let row = selectedRow, let release = release(in: row) else { return }
-        let origin = ObjectRef(type: .managedRelease, namespace: release.id.namespace, name: release.id.name)
+        guard let release = selectedRelease else { return }
         let children = ChildList(type: .releaseObject, namespace: release.id.namespace, match: .release)
-        await enter(children, from: origin, by: .release(release), leaving: .managedRelease)
+        await enter(children, from: ObjectRef(release), by: .release(release), leaving: .managedRelease)
     }
 
     /// The selected row's owners, which ⇧J offers. Empty when no row is selected.
@@ -515,17 +535,20 @@ public final class WindowModel {
     }
 
     /// Shows one of the selected row's owners, such as a pod's ReplicaSet, alone in its type's
-    /// table. Leaving the scope returns to the row.
+    /// table. Leaving the scope returns to the row. A managed release's owner is the Argo CD Application
+    /// or Flux HelmRelease that installs it.
     public func jump(to owner: OwnerReference) async {
-        guard let ref = selectedRef, case .resource(let type) = destination else { return }
+        let release = selectedRelease
+        guard let ref = selectedRef ?? release.map(ObjectRef.init), case .resource(let type) = destination else { return }
         guard let ownerType = owner.type(in: types) else {
             notice = "The cluster doesn't serve the \(owner.kind) type."
             return
         }
         guard await leaveEdit() else { return }
         // A namespaced owner is in the row's namespace. A cluster-scoped owner, such as a mirror
-        // pod's Node, has no namespace.
-        let children = ChildList(type: ownerType, namespace: ownerType.namespaced ? ref.namespace : nil, match: .fields("metadata.name=\(owner.name)"))
+        // pod's Node, has no namespace. A managed release's owner can be in any namespace.
+        let namespace = release == nil ? ref.namespace : release?.source?.namespace
+        let children = ChildList(type: ownerType, namespace: ownerType.namespaced ? namespace : nil, match: .fields("metadata.name=\(owner.name)"))
         await enter(children, from: ref, by: .owner(owner), leaving: type)
     }
 
@@ -728,9 +751,16 @@ public final class WindowModel {
             isLoading = false
             // Read from the whole table, because the filter can hide the selected row.
             let shown = selection.flatMap { id in table.rows.first { $0.id == id } }
-                .flatMap { row in self.type(of: row).map { ObjectRef(type: $0, namespace: row.namespace, name: row.name) } }
+                .map { row in ObjectRef(type: self.type(of: row) ?? type, namespace: row.namespace, name: row.name) }
             if fresh != listed { listed = fresh }
-            if let list { showReleases(list) }
+            if let list {
+                showReleases(list)
+                // An upgrade adds a revision to the open page's history.
+                if let shown = releasePage?.release, let release = selectedRelease,
+                   (release.id, release.manager) != (shown.id, shown.manager) || release.history != shown.history {
+                    startDetailLoad()
+                }
+            }
             if let contents {
                 if let problem = contents.problem, problem != releaseContents?.problem { notice = problem }
                 releaseContents = contents
@@ -982,6 +1012,21 @@ public final class WindowModel {
         detailProblem = nil
         detailLoad += 1
         let load = detailLoad
+        if let release = selectedRelease, let cluster, let context, detail != nil {
+            if releasePage?.release.id != release.id { releasePage = ReleaseModel(release: release, cluster: cluster, context: context.name) }
+            do {
+                try await releasePage?.load(release)
+            } catch {
+                guard load == detailLoad else { return }
+                if releasePage?.revisions.isEmpty == false {
+                    notice = "Can't refresh \(release.id.name): \(error.localizedDescription)"
+                } else {
+                    detailProblem = error.localizedDescription
+                }
+            }
+            return
+        }
+        releasePage = nil
         guard let ref = shownRef, let cluster, let detail else { return }
         do {
             switch detail {
@@ -1002,6 +1047,7 @@ public final class WindowModel {
                 } else if let refusal = readOnlyRefusal {
                     detailProblem = refusal
                 }
+            case .history, .values, .manifest, .notes: break
             }
         } catch {
             if load == detailLoad { detailProblem = error.localizedDescription }
@@ -1235,5 +1281,13 @@ public final class WindowModel {
     func replicas(of row: ResourceTable.Row) -> Int? {
         guard let index = table.index(ofColumn: "Ready"), let text = row.cells[safe: index]?.text else { return nil }
         return text.split(separator: "/").last.flatMap { Int($0) }
+    }
+}
+
+extension ObjectRef {
+    /// Creates a reference to a managed release. Only Binnacle can use the reference, because the
+    /// API server doesn't serve managed releases.
+    init(_ release: Release) {
+        self.init(type: .managedRelease, namespace: release.id.namespace, name: release.id.name)
     }
 }

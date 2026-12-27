@@ -94,8 +94,9 @@ import Testing
     @Test func aReleaseHasNoObjectToActOn() async {
         await window.run(command: "helm")
         #expect(window.selectedRow != nil)
-        window.perform(.describe)
-        #expect(window.detail == nil)
+        #expect(window.selectedRef == nil)
+        window.perform(.logs)
+        #expect(window.detail != .logs)
         #expect(!window.isEnabled(.delete))
     }
 

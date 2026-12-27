@@ -102,11 +102,21 @@ struct MainView: View {
     }
 
     /// Opens the page that the `BINNACLE_SCREEN` environment variable names, so a script can take a
-    /// screenshot of it. The value is `types`, `releases`, or a `DetailTab` name.
+    /// screenshot of it. The value is `types`, `releases`, `objects`, or a `DetailTab` name.
     private func openRequestedScreen() {
         let screen = ProcessInfo.processInfo.environment["BINNACLE_SCREEN"]
         if screen == "types" { column = .sidebar }
         if screen == "releases" { Task { await model.show(.resource(.managedRelease)) } }
-        if let tab = screen.flatMap(DetailTab.init) { model.detail = tab }
+        let tab = screen.flatMap(DetailTab.init)
+        if screen == "objects" || tab.map(DetailTab.release.contains) == true {
+            Task {
+                await model.show(.resource(.managedRelease))
+                // Select the last row, because the first release in the demo data has no Helm history.
+                model.selection = model.rows.last?.id
+                if let tab { model.detail = tab } else { await model.openRelease() }
+            }
+        } else if let tab {
+            model.detail = tab
+        }
     }
 }

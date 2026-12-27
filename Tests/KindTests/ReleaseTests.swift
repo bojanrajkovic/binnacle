@@ -51,7 +51,19 @@ struct ReleaseTests {
         }
     }
 
-    private func createRecord(in namespace: TestNamespace) async throws {
+    @Test func readsEachRevisionsValues() async throws {
+        try await TestNamespace.with { namespace, cluster in
+            try await createRecord(in: namespace, revision: 9)
+            try await createRecord(in: namespace, revision: 10)
+            let release = try #require(try await cluster.releases(namespace: namespace.name, labelSelector: nil).releases.first)
+            let revisions = try await cluster.revisions(of: release)
+            try #require(revisions.map(\.number) == [10, 9])
+            #expect(try await cluster.record(of: revisions[1]).values == "replicas: 9\n")
+        }
+    }
+
+    /// Stores a record as Helm does. Its values set `replicas` to the revision's number.
+    private func createRecord(in namespace: TestNamespace, revision: Int = 1) async throws {
         let manifest = """
             ---
             apiVersion: v1
@@ -63,7 +75,7 @@ struct ReleaseTests {
             metadata: {name: web}
             """
         let record = try JSONSerialization.data(withJSONObject: [
-            "chart": ["metadata": ["name": "ledger", "version": "1.0.0"]], "manifest": manifest,
+            "chart": ["metadata": ["name": "ledger", "version": "1.0.0"]], "manifest": manifest, "config": ["replicas": revision],
         ])
 
         let transport = try Transport(KindCluster.kubeconfig().connection(context: KindCluster.admin))
@@ -71,8 +83,8 @@ struct ReleaseTests {
         try await transport.post("/api/v1/namespaces/\(namespace.name)/secrets", [
             "apiVersion": "v1", "kind": "Secret", "type": "helm.sh/release.v1",
             "metadata": [
-                "name": "sh.helm.release.v1.ledger.v1",
-                "labels": ["owner": "helm", "name": "ledger", "version": "1", "status": "deployed"],
+                "name": "sh.helm.release.v1.ledger.v\(revision)",
+                "labels": ["owner": "helm", "name": "ledger", "version": "\(revision)", "status": "deployed"],
             ],
             // The record is encoded twice: Helm encodes it in Base64, and Secret data is always
             // Base64.

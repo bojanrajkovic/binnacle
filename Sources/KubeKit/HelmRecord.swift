@@ -6,6 +6,12 @@ public struct HelmRecord: Sendable, Equatable {
     public let chart: String
     /// The YAML of every object that the revision installed, apart from hooks.
     public let manifest: String
+    /// The values that override the chart's defaults, as YAML. Empty when the user set none.
+    public let values: String
+    /// The chart's notes, which `helm install` prints.
+    public let notes: String
+    /// Helm's description of the revision, such as `Upgrade complete`, or the error that made it fail.
+    public let message: String
 
     public enum Problem: Error, LocalizedError {
         case unreadable
@@ -23,6 +29,9 @@ public struct HelmRecord: Sendable, Equatable {
         guard let json = try? JSONValue(json: Self.unzipped(stored)), let name = json.chart.metadata["name"].string, let version = json.chart.metadata.version.string else { throw Problem.unreadable }
         chart = "\(name)-\(version)"
         manifest = json.manifest.string ?? ""
+        values = json.config.members.isEmpty ? "" : try json.config.yaml
+        notes = json.info.notes.string ?? ""
+        message = json.info["description"].string ?? ""
     }
 
     /// Unzips gzipped data and returns any other data as it is. Foundation reads only the DEFLATE data

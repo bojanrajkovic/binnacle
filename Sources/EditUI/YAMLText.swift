@@ -27,6 +27,8 @@ public struct YAMLText: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Theme.pagePadding)
         }
+        // Text that's smaller than the view would otherwise be centered.
+        .defaultScrollAnchor(.topLeading, for: .alignment)
         .task(id: input) {
             let text = await YAMLColors.shared.color(input.yaml, isDark: input.isDark)
             if let text, !Task.isCancelled { colored = (input, text) }

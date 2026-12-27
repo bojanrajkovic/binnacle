@@ -4,16 +4,16 @@ import ResourcesUI
 import StateKit
 import SwiftUI
 
-/// The page for one object, with Describe, YAML, Events, Logs, and Shell tabs.
+/// The page for one object or managed release.
 struct ObjectPage: View {
     let model: WindowModel
 
     var body: some View {
         Group {
-            if model.shownRef != nil, let tab = model.detail {
+            if model.pageRef != nil, let tab = model.detail {
                 VStack(spacing: 0) {
                     Picker("View", selection: Binding(get: { tab }, set: { model.detail = $0 })) {
-                        ForEach(DetailTab.allCases) { tab in Text(tab.rawValue).tag(tab) }
+                        ForEach(model.detailTabs) { tab in Text(tab.rawValue).tag(tab) }
                     }
                     .pickerStyle(.segmented)
                     .padding(Theme.pagePadding)
@@ -43,7 +43,7 @@ struct ObjectPage: View {
                 ContentUnavailableView("Nothing selected", systemImage: "list.bullet.rectangle", description: Text("The filter hides the object."))
             }
         }
-        .navigationTitle(model.shownRef?.name ?? "")
+        .navigationTitle(model.pageRef?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         // The back button would close the editor before the user chooses whether to discard the draft.
         .navigationBarBackButtonHidden(model.edit != nil)
@@ -64,7 +64,7 @@ struct ObjectPage: View {
                     }
                 }
             }
-            if model.edit == nil, model.selectedChildKind != nil {
+            if model.edit == nil, model.selectedRow.map(model.opensTable) == true {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Show \(model.openTitle(for: model.selectedRow))", systemImage: "square.stack") { model.perform(.open) }
                 }

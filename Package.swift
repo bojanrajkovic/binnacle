@@ -14,7 +14,7 @@ let package = Package(
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         // Everything the iPhone and iPad app in Mobile/ links.
-        .library(name: "BinnacleShared", targets: ["KubeKit", "StateKit", "BinnacleUI", "ResourcesUI", "LogsUI", "ShellUI", "EditUI", "ContextsUI"]),
+        .library(name: "BinnacleShared", targets: ["KubeKit", "StateKit", "BinnacleUI", "ResourcesUI", "LogsUI", "ShellUI", "EditUI", "ReleasesUI", "ContextsUI"]),
     ],
     dependencies: [
         // Parses kubeconfigs, which are YAML.
@@ -63,6 +63,8 @@ let package = Package(
             dependencies: ["BinnacleUI", "KubeKit", "StateKit", .product(name: "Highlightr", package: "Highlightr")],
             swiftSettings: swift6
         ),
+        // The History tab of a managed release's page.
+        .target(name: "ReleasesUI", dependencies: ["BinnacleUI", "KubeKit", "StateKit"], swiftSettings: swift6),
         // The shell in a container.
         .target(
             name: "ShellUI",
@@ -75,7 +77,7 @@ let package = Package(
 
         .executableTarget(
             name: "Binnacle",
-            dependencies: ["BinnacleUI", "ResourcesUI", "LogsUI", "ForwardsUI", "TransferUI", "EditUI", "ShellUI", "KubeKit", "StateKit"],
+            dependencies: ["BinnacleUI", "ResourcesUI", "LogsUI", "ForwardsUI", "TransferUI", "EditUI", "ReleasesUI", "ShellUI", "KubeKit", "StateKit"],
             swiftSettings: swift6
         ),
 

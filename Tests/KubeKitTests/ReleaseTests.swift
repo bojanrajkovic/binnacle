@@ -121,11 +121,21 @@ extension Release {
         #expect(releases.first?.history == .outdated)
     }
 
-    @Test func readsTheApplicationNamespaceFromAnyWorkloadsTrackingID() {
+    @Test func readsTheApplicationNamespaceFromAnyTrackingID() {
         let tags = ["helm.sh/chart": "shop-1.0.0", "app.kubernetes.io/instance": "shop"]
         let tracked = workload("api", tags: tags.merging(["argocd.argoproj.io/tracking-id": "teams_shop:apps/Deployment:payments/api"]) { $1 })
         let releases = Release.groupingDeployments(workloads: [table(tracked, workload("worker", tags: tags))], records: .empty)
-        #expect(releases.map(\.applicationNamespace) == ["teams"])
+        #expect(releases.map(\.source?.namespace) == ["teams"])
+    }
+
+    @Test func takesTheSourceFromTheToolThatManagesTheRelease() {
+        let tags = ["helm.sh/chart": "shop-1.0.0", "app.kubernetes.io/instance": "shop"]
+        let flux = workload("api", tags: tags.merging(["helm.toolkit.fluxcd.io/name": "shop", "helm.toolkit.fluxcd.io/namespace": "flux-system"]) { $1 })
+        let argo = workload("worker", tags: tags.merging(["argocd.argoproj.io/tracking-id": "shop:apps/Deployment:payments/worker"]) { $1 })
+        let release = Release.groupingDeployments(workloads: [table(flux, argo)], records: .empty).first
+        #expect(release?.manager == .argoCD)
+        #expect(release?.source?.object.kind == "Application")
+        #expect(release?.source?.namespace == nil)
     }
 
     @Test func listsAReleaseThatHasOnlyRecords() {
@@ -158,7 +168,7 @@ extension Release {
     private func table(_ history: Release.History, charts: Set<String>, recordCharts: [ReleaseRevision: String] = [:]) -> [String] {
         let release = Release(
             id: .init(namespace: "payments", name: "ledger"), manager: .helm, charts: charts, hasUnlabeledWorkload: charts.isEmpty, ready: nil, history: history,
-            workloads: [], applicationNamespace: nil)
+            workloads: [], source: nil)
         return ReleaseList(releases: [release], problem: nil)
             .table(recordCharts: recordCharts, now: Date(timeIntervalSince1970: 1000 + 6 * 86400)).rows[0].cells.map(\.text)
     }
