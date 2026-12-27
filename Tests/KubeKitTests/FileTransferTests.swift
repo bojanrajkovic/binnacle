@@ -56,8 +56,10 @@ private final class LocalConnection: ExecConnection, @unchecked Sendable {
     }
 
     func close() {
-        try? input.fileHandleForWriting.close()
+        // Finish the stream first. Closing the input makes the command exit, and `receive()` could
+        // then return the exit status after a timeout.
         continuation.finish()
+        try? input.fileHandleForWriting.close()
     }
 
     func waitUntilExit() { process.waitUntilExit() }
