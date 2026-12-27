@@ -56,6 +56,41 @@ import Testing
         #expect(cell("pgbouncer", "Chart") == "pgbouncer-1.8.2")
     }
 
+    private func open(_ release: String) async throws {
+        await window.run(command: "helm")
+        window.selection = try #require(window.rows.first { $0.name == release }).id
+        #expect(window.openTitle(for: window.selectedRow) == "Objects")
+        await window.openRelease()
+    }
+
+    @Test func returnShowsAHelmReleasesObjects() async throws {
+        try await open("webhook-relay")
+        #expect(window.rows.map(\.name) == ["webhook-relay", "webhook-relay-tls", "webhook-relay-routes", "webhook-relay"])
+        #expect(cell("webhook-relay-routes", "Status") == "Missing")
+        #expect(window.sidebarDestination == .resource(.managedRelease))
+    }
+
+    @Test func returnShowsAnArgoReleasesObjects() async throws {
+        try await open("checkout")
+        #expect(window.rows.count == 8)
+        #expect(cell("checkout-tls", "Kind") == "Certificate")
+    }
+
+    @Test func actionsUseTheSelectedObjectsType() async throws {
+        try await open("checkout")
+        #expect(window.selectedRef?.type.id == "deployments.apps")
+        #expect(window.isEnabled(.logs))
+        await window.openChildren()
+        #expect(window.currentType?.id == "pods")
+        #expect(window.rows.allSatisfy { $0.name.hasPrefix("checkout-api") })
+
+        await window.leaveScopes(keeping: 1)
+        #expect(window.currentType == .releaseObject)
+        #expect(window.selectedRow?.name == "checkout-api")
+        window.selection = window.rows.first { $0.name == "checkout-config" }?.id
+        #expect(!window.isEnabled(.logs))
+    }
+
     @Test func aReleaseHasNoObjectToActOn() async {
         await window.run(command: "helm")
         #expect(window.selectedRow != nil)

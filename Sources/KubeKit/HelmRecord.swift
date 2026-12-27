@@ -4,6 +4,8 @@ import Foundation
 public struct HelmRecord: Sendable, Equatable {
     /// The chart's name and version, such as `ledger-1.9.0`.
     public let chart: String
+    /// The YAML of every object that the revision installed, apart from hooks.
+    public let manifest: String
 
     public enum Problem: Error, LocalizedError {
         case unreadable
@@ -18,9 +20,9 @@ public struct HelmRecord: Sendable, Equatable {
         guard let text = secret.data["release"].string.flatMap({ Data(base64Encoded: $0) }), let stored = Data(base64Encoded: text) else {
             throw Problem.unreadable
         }
-        let json = try JSONValue(json: try Self.unzipped(stored))
-        guard let name = json.chart.metadata["name"].string, let version = json.chart.metadata.version.string else { throw Problem.unreadable }
+        guard let json = try? JSONValue(json: Self.unzipped(stored)), let name = json.chart.metadata["name"].string, let version = json.chart.metadata.version.string else { throw Problem.unreadable }
         chart = "\(name)-\(version)"
+        manifest = json.manifest.string ?? ""
     }
 
     /// Unzips gzipped data and returns any other data as it is. Foundation reads only the DEFLATE data

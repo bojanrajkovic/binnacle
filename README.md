@@ -49,7 +49,7 @@ The table and the detail page handle k9s keys. Every action on an object is also
 
 The command palette accepts k9s-style commands: `pods`, `deploy kube-system`, `ns payments`,
 `ctx staging`, `pf`, `owner Deployment/checkout-api`. `helm`, `flux`, and `argocd` show managed
-releases.
+releases, and Return on a release lists the objects it installed.
 
 ## Build
 

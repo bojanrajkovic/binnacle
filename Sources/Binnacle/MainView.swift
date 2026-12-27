@@ -266,7 +266,7 @@ struct HintBar: View {
         HStack(spacing: Theme.pagePadding) {
             // Return's hint shows what Return opens, such as Pods. It appears only on rows that
             // open children, because Describe has its own hint.
-            ForEach(actions.filter { model.isEnabled($0) && ($0 != .open || model.selectedChildKind != nil) }, id: \.self) { action in
+            ForEach(actions.filter { model.isEnabled($0) && ($0 != .open || model.selectedRow.map(model.opensTable) == true) }, id: \.self) { action in
                 if let key = action.keyHint {
                     let title = action == .open ? model.openTitle(for: model.selectedRow) : action.title
                     KeyHint(key, title.replacingOccurrences(of: "…", with: ""))

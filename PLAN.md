@@ -49,8 +49,7 @@ be as quick as k9s. This file indexes the documents. [PROGRESS.md](PROGRESS.md) 
 
 ## Later
 
-- For a managed release: a table of its objects, and a page with its history, values, manifest, and
-  notes.
+- For a managed release: a page with its history, values, manifest, and notes.
 - Rethink filter chips. Only `-l` label selectors become chips, while patterns and `!` patterns
   stay as typed text, so the field mixes two kinds of filter in a way that's hard to predict. One
   option is to make every filter a chip on Return, so several patterns can combine. Another is to

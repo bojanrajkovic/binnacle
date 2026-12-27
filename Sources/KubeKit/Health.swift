@@ -13,8 +13,9 @@ public enum Health: Sendable, Equatable {
     case unknown
 
     public init(row: ResourceTable.Row, in table: ResourceTable) {
-        let status = ["Status", "Phase"].lazy.compactMap { table.index(ofColumn: $0) }.first.flatMap { row.cells[safe: $0]?.text }
-        let ready = table.index(ofColumn: "Ready").flatMap { row.cells[safe: $0]?.text }
+        let status = ["Status", "Phase"].lazy.compactMap { table.index(ofColumn: $0) }.first
+            .flatMap { row.cells[safe: $0]?.text }.flatMap { $0.isEmpty ? nil : $0 }
+        let ready = table.index(ofColumn: "Ready").flatMap { row.cells[safe: $0]?.text }.flatMap { $0.isEmpty ? nil : $0 }
 
         if let status, let known = Health(status: status), known != .healthy {
             self = known
@@ -33,11 +34,15 @@ public enum Health: Sendable, Equatable {
     /// caller treats as healthy when the row has a status at all.
     init?(status: String) {
         let word = status.lowercased()
-        let failing = ["backoff", "error", "err", "failed", "evicted", "oomkilled", "notready", "unknown", "lost", "invalid", "crash", "unschedulable"]
+        let failing = ["backoff", "error", "err", "failed", "evicted", "oomkilled", "notready", "unknown", "lost", "invalid", "crash", "unschedulable", "missing"]
         let pending = ["pending", "creating", "terminating", "uninstalling", "init", "waiting", "progressing", "released", "schedulingdisabled"]
 
         if ["completed", "succeeded", "complete"].contains(word) {
             self = .finished
+        } else if ["no access", "not served"].contains(word) {
+            // The table of a release's objects shows these when Binnacle can't list the object's
+            // type.
+            self = .unknown
         } else if failing.contains(where: word.contains) {
             self = .failing
         } else if pending.contains(where: word.contains) {

@@ -31,6 +31,12 @@ This file lists what works, what is built but unverified, what isn't built, and 
   tool that manages it. Helm and Flux releases also show Helm's status, the revision, and the time of
   the last update. If you can't list Secrets or some workloads, a notice says what's missing. `:helm`
   and `:charts` open the table, and `:flux` and `:argocd` open it with that tool in the filter.
+- Return on a managed release lists the objects it installed, of every type, in one table. The usual
+  keys act on the selected object. If an object isn't in the cluster, its row shows `Missing`. If
+  you can't list the object's type, the row shows `No access`. If you can't read the full list, the
+  table has only the release's workloads, and a notice says why. The table doesn't include Helm
+  hooks. The table refreshes when a workload or a Helm record changes. A change to any other type of
+  object appears at the next refresh.
 - Filter (`/`) across every cell with a case-insensitive regular expression. `!` inverts it.
   The filter ignores a leading `/`.
   Typing `-l <selector>` and pressing Return adds a label chip, which the server applies. A typed
@@ -163,7 +169,7 @@ build on an iPhone Duo.
 ## Not built
 
 - In Transfer Files: resuming a copy, copying several items at once, and images without a shell.
-- For managed releases: a table of a release's objects, its history, and its values.
+- For managed releases: a release's history, values, manifest, and notes.
 - Some managed releases show the wrong tool or no status:
   - A release that Helm stores in ConfigMaps or an SQL database shows no status or revision.
   - An Argo CD release shows as Helm when Argo CD tracks it only by label.

@@ -49,6 +49,8 @@ public struct DemoCluster: ClusterClient {
         ResourceType(group: "networking.k8s.io", version: "v1", resource: "networkpolicies", kind: "NetworkPolicy", namespaced: true, shortNames: ["netpol"]),
         ResourceType(group: "cert-manager.io", version: "v1", resource: "certificates", kind: "Certificate", namespaced: true, shortNames: ["cert"]),
         ResourceType(group: "cert-manager.io", version: "v1", resource: "issuers", kind: "Issuer", namespaced: true),
+        ResourceType(group: "apiextensions.k8s.io", version: "v1", resource: "customresourcedefinitions", kind: "CustomResourceDefinition", namespaced: false, shortNames: ["crd"]),
+        ResourceType(group: "argoproj.io", version: "v1alpha1", resource: "applications", kind: "Application", namespaced: true, shortNames: ["app"]),
         ResourceType(group: "metrics.k8s.io", version: "v1beta1", resource: "nodes", kind: "NodeMetrics", namespaced: false, verbs: ["get", "list"]),
         ResourceType(group: "metrics.k8s.io", version: "v1beta1", resource: "pods", kind: "PodMetrics", namespaced: true, verbs: ["get", "list"]),
     ]
@@ -108,7 +110,8 @@ public struct DemoCluster: ClusterClient {
 
     public func object(_ ref: ObjectRef) async throws -> JSONValue {
         try checkExists(ref)
-        if ref.type == .secret, let chart = Self.recordCharts[ref.name] { return try Self.record(chart: chart) }
+        if ref.type.kind == "Secret", let record = try Self.record(named: ref.name) { return record }
+        if ref.type.kind == "Application" { return Self.application(named: ref.name) }
         return try JSONValue(json: Data(Self.objectJSON(name: ref.name, kind: ref.type.kind).utf8))
     }
 
@@ -322,6 +325,8 @@ public struct DemoCluster: ClusterClient {
             ["default", "Active", "400d"], ["ingress", "Active", "380d"], ["kube-system", "Active", "400d"],
             ["observability", "Active", "212d"], ["payments", "Active", "190d"],
         ]),
+        "applications": (["Name", "Sync Status", "Health Status", "Age"], [["checkout", "Synced", "Progressing", "48d"]]),
+        "customresourcedefinitions": (["Name", "Age"], [["certificates.cert-manager.io", "48d"], ["issuers.cert-manager.io", "48d"]]),
         "certificates": (["Name", "Ready", "Secret", "Issuer", "Status", "Age"], [
             ["checkout-tls", "True", "checkout-tls", "letsencrypt", "Certificate is up to date and has not expired", "48d"],
             ["webhook-relay-tls", "False", "webhook-relay-tls", "letsencrypt", "Issuing certificate as Secret does not exist", "12d"],
@@ -365,17 +370,48 @@ public struct DemoCluster: ClusterClient {
         ("webhook-relay", 12, "failed", 2), ("pgbouncer", 3, "deployed", 90), ("platform-crds", 2, "deployed", 48),
     ]
 
-    /// The charts of the releases that have no chart label, keyed by the name of the Helm record.
-    static let recordCharts = [
-        "sh.helm.release.v1.pgbouncer.v3": (name: "pgbouncer", version: "1.8.2"),
-        "sh.helm.release.v1.platform-crds.v2": (name: "platform-crds", version: "0.14.0"),
+    /// The chart and the objects of each release, keyed by the release's name. `webhook-relay`
+    /// includes a ConfigMap that the demo cluster doesn't have, so its table shows a missing object.
+    static let releaseContents: [String: (chart: String, version: String, objects: [(apiVersion: String, kind: String, name: String)])] = [
+        "checkout": ("checkout", "2.4.1", [
+            ("apps/v1", "Deployment", "checkout-api"), ("apps/v1", "Deployment", "checkout-worker"), ("apps/v1", "StatefulSet", "checkout-cache"),
+            ("batch/v1", "CronJob", "checkout-settlement-reconciler-backfill"), ("v1", "ConfigMap", "checkout-config"),
+            ("v1", "Service", "checkout-api"), ("v1", "Service", "checkout-cache"), ("cert-manager.io/v1", "Certificate", "checkout-tls"),
+        ]),
+        "ledger": ("ledger", "1.9.0", [("v1", "Service", "ledger"), ("apps/v1", "StatefulSet", "ledger")]),
+        "webhook-relay": ("webhook-relay", "2.9.0", [
+            ("v1", "ConfigMap", "webhook-relay-routes"), ("v1", "Service", "webhook-relay"), ("apps/v1", "StatefulSet", "webhook-relay"),
+            ("cert-manager.io/v1", "Certificate", "webhook-relay-tls"),
+        ]),
+        "pgbouncer": ("pgbouncer", "1.8.2", [("apps/v1", "Deployment", "pgbouncer")]),
+        "platform-crds": ("platform-crds", "0.14.0", [
+            ("apiextensions.k8s.io/v1", "CustomResourceDefinition", "certificates.cert-manager.io"),
+            ("apiextensions.k8s.io/v1", "CustomResourceDefinition", "issuers.cert-manager.io"),
+        ]),
     ]
 
-    /// Returns a Secret that holds a Helm record with only the chart's name and version.
-    static func record(chart: (name: String, version: String)) throws -> JSONValue {
-        let json = #"{"chart":{"metadata":{"name":"\#(chart.name)","version":"\#(chart.version)"}}}"#
-        let stored = Data(Data(json.utf8).base64EncodedString().utf8).base64EncodedString()
-        return try JSONValue(json: Data(#"{"data":{"release":"\#(stored)"}}"#.utf8))
+    /// Returns the Secret that holds a release's Helm record, or nil when `name` isn't a record's name.
+    static func record(named name: String) throws -> JSONValue? {
+        guard let release = releaseRecords.first(where: { name == "sh.helm.release.v1.\($0.release).v\($0.version)" }),
+              let contents = releaseContents[release.release] else { return nil }
+        let manifest = contents.objects
+            .map { "---\napiVersion: \($0.apiVersion)\nkind: \($0.kind)\nmetadata:\n  name: \($0.name)\n" }.joined()
+        let record: [String: Any] = [
+            "chart": ["metadata": ["name": contents.chart, "version": contents.version]], "manifest": manifest,
+        ]
+        let stored = Data(try JSONSerialization.data(withJSONObject: record).base64EncodedString().utf8).base64EncodedString()
+        return .object(["data": .object(["release": .string(stored)])])
+    }
+
+    /// Returns the Argo CD Application that manages a release.
+    static func application(named name: String) -> JSONValue {
+        let resources = (releaseContents[name]?.objects ?? []).map { object in
+            let group = object.apiVersion.split(separator: "/").dropLast().joined()
+            return JSONValue.object([
+                "group": .string(group), "kind": .string(object.kind), "namespace": .string("payments"), "name": .string(object.name),
+            ])
+        }
+        return .object(["metadata": .object(["name": .string(name)]), "status": .object(["resources": .array(resources)])])
     }
 
     static let logLines = [

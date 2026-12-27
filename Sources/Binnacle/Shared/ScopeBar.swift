@@ -44,6 +44,7 @@ extension WindowModel {
         if let scope = scopes.last {
             switch scope.entry {
             case .children: return "\(scope.origin.title) has no \(type.title.lowercased())."
+            case .release: return "\(scope.origin.name) has no objects, or was uninstalled."
             case .owner(let owner): return "\(owner.kind.lowercased())/\(owner.name) no longer exists."
             }
         }

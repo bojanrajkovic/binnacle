@@ -31,7 +31,41 @@ struct ReleaseTests {
         }
     }
 
+    @Test func showsMissingForAnObjectThatIsNotInTheCluster() async throws {
+        try await TestNamespace.with { namespace, cluster in
+            try await createRecord(in: namespace)
+            let release = try #require(try await cluster.releases(namespace: namespace.name, labelSelector: nil).releases.first)
+            let types = try await cluster.resourceTypes()
+
+            let contents = try await cluster.contents(of: release, types: types, known: nil)
+            #expect(contents.problem == nil)
+            let table = try await cluster.table(of: contents, in: release, types: types, labelSelector: nil)
+            try #require(table.rows.map(\.name) == ["web", "ledger-config"])
+            #expect(table.rows[0].type?.id == "deployments.apps")
+            #expect(table.rows[1].cells[3].text == "Missing")
+
+            try await KindCluster.with("oidc-service") { viewer in
+                let contents = try await viewer.contents(of: release, types: types, known: nil)
+                #expect(contents.problem?.hasPrefix("This list has only workloads.") == true)
+            }
+        }
+    }
+
     private func createRecord(in namespace: TestNamespace) async throws {
+        let manifest = """
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata: {name: ledger-config}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: web}
+            """
+        let record = try JSONSerialization.data(withJSONObject: [
+            "chart": ["metadata": ["name": "ledger", "version": "1.0.0"]], "manifest": manifest,
+        ])
+
         let transport = try Transport(KindCluster.kubeconfig().connection(context: KindCluster.admin))
         defer { transport.invalidate() }
         try await transport.post("/api/v1/namespaces/\(namespace.name)/secrets", [
@@ -40,6 +74,9 @@ struct ReleaseTests {
                 "name": "sh.helm.release.v1.ledger.v1",
                 "labels": ["owner": "helm", "name": "ledger", "version": "1", "status": "deployed"],
             ],
+            // The record is encoded twice: Helm encodes it in Base64, and Secret data is always
+            // Base64.
+            "data": ["release": Data(record.base64EncodedString().utf8).base64EncodedString()],
         ])
     }
 }

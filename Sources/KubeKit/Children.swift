@@ -44,6 +44,8 @@ public struct ChildList: Hashable, Sendable {
         /// The objects whose `ownerReferences` include this UID. The server can't filter on
         /// owners, so `contains` filters the rows after the list arrives.
         case owner(uid: String)
+        /// Every object that a release installs. ``ClusterClient/contents(of:types:known:)`` finds them.
+        case release
     }
 
     public let type: ResourceType

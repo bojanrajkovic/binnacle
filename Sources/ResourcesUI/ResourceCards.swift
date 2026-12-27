@@ -37,13 +37,14 @@ public struct ResourceCards: View {
         .refreshable { await model.reload() }
     }
 
-    /// Opens the tapped row's page. If another row's page is already open, the new page opens on
-    /// the same tab.
+    /// Opens the tapped row's page, or a managed release's objects. If another row's page is already
+    /// open, the new page opens on the same tab.
     private func open(_ row: ResourceTable.Row) {
-        // A managed release isn't an object, so it has no page.
-        guard model.currentType != .managedRelease else { return }
+        // A managed release isn't an object, so it has no page. Tapping it shows its objects.
+        guard model.release(in: row) == nil else { return model.select(row.id) { model.perform(.open) } }
+        guard let type = model.type(of: row) else { return }
         model.select(row.id) {
-            if model.detail == nil { model.detail = model.currentType?.hasLogs == true ? .logs : .describe }
+            if model.detail == nil { model.detail = type.hasLogs ? .logs : .describe }
             picked()
         }
     }
@@ -118,7 +119,7 @@ public struct ResourceCards: View {
 
     @ViewBuilder
     private func menu(_ row: ResourceTable.Row) -> some View {
-        if model.childKind(of: row) != nil {
+        if model.opensTable(row) {
             Button("Show \(model.openTitle(for: row))", systemImage: "square.stack") {
                 model.select(row.id) {
                     model.perform(.open)
@@ -135,7 +136,7 @@ public struct ResourceCards: View {
             }
         }
         Button("Copy Name", systemImage: "doc.on.doc") { copyText(row.name) }
-        if let type = model.currentType {
+        if let type = model.type(of: row) {
             Divider()
             ChangeButtons(type: type) { model.requestChange($0, to: row) }
         }
