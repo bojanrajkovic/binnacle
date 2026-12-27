@@ -104,10 +104,10 @@ public final class Transport: NSObject, Sendable {
         return try await send(request)
     }
 
-    /// Streams a response body line by line, for following logs. The request has no timeout,
+    /// Streams a response body line by line, for logs and watches. The request has no timeout,
     /// since a quiet container sends nothing for as long as it likes.
-    public func lines(path: String, query: [URLQueryItem]) async throws -> AsyncThrowingStream<String, Error> {
-        var request = try await request(path: path, query: query, accept: "*/*")
+    public func lines(path: String, query: [URLQueryItem], accept: String = "*/*") async throws -> AsyncThrowingStream<String, Error> {
+        var request = try await request(path: path, query: query, accept: accept)
         request.timeoutInterval = .infinity
         let (bytes, response) = try await session.bytes(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {

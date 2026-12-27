@@ -9,7 +9,7 @@ import Testing
 struct WorkloadTests {
     @Test func scalingRestartingAndDeletingAPodEachFireChanges() async throws {
         try await TestNamespace.with { namespace, cluster in
-            let deployments = ChangeCounter(cluster.changes(namespace.deployment.type, namespace: namespace.name))
+            let deployments = ChangeCounter(cluster.changes(namespace.deployment.type, namespace: namespace.name, labelSelector: nil))
             defer { deployments.stop() }
             // A watch starts with an event for each object that already exists.
             try await eventually("the watch's first event") { deployments.value > 0 }
@@ -26,7 +26,7 @@ struct WorkloadTests {
             #expect(template["kubectl.kubernetes.io/restartedAt"].string != nil)
 
             let pods = try await KindCluster.type("pods", in: cluster)
-            let podChanges = ChangeCounter(cluster.changes(pods, namespace: namespace.name))
+            let podChanges = ChangeCounter(cluster.changes(pods, namespace: namespace.name, labelSelector: nil))
             defer { podChanges.stop() }
             try await eventually("the pod watch's first event") { podChanges.value > 0 }
             try await eventually("the restart to finish", timeout: .seconds(120)) {

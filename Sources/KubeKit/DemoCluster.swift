@@ -89,7 +89,8 @@ public struct DemoCluster: ClusterClient {
                     created: Self.created(age: cells.last ?? ""),
                     owners: Self.owners(of: cells[0], kind: type.kind),
                     cells: cells.map { cell in Double(cell).map(ResourceTable.Cell.number) ?? .text(cell) },
-                    allotment: MeteredKind(type).flatMap { Self.allotment(of: cells[0], kind: $0) })
+                    allotment: MeteredKind(type).flatMap { Self.allotment(of: cells[0], kind: $0) },
+                    tags: Self.releaseTags["\(type.resource)/\(cells[0])"] ?? [:])
             })
     }
 
@@ -101,12 +102,13 @@ public struct DemoCluster: ClusterClient {
         return usage
     }
 
-    public func changes(_ type: ResourceType, namespace: String?) -> AsyncStream<Void> {
+    public func changes(_ type: ResourceType, namespace: String?, labelSelector: String?) -> AsyncStream<Void> {
         AsyncStream { $0.finish() }
     }
 
     public func object(_ ref: ObjectRef) async throws -> JSONValue {
         try checkExists(ref)
+        if ref.type == .secret, let chart = Self.recordCharts[ref.name] { return try Self.record(chart: chart) }
         return try JSONValue(json: Data(Self.objectJSON(name: ref.name, kind: ref.type.kind).utf8))
     }
 
@@ -301,6 +303,7 @@ public struct DemoCluster: ClusterClient {
             ["checkout-api-7d9f8b6c4", "3", "3", "2", "6d"],
             ["checkout-worker-5c6d7f9b8", "2", "2", "2", "6d"],
         ]),
+        "secrets": (["Name", "Type", "Data", "Age"], releaseRecords.map { ["sh.helm.release.v1.\($0.release).v\($0.version)", "helm.sh/release.v1", "1", "\($0.days)d"] }),
         "configmaps": (["Name", "Data", "Age"], [["checkout-config", "3", "48d"], ["kube-root-ca.crt", "1", "90d"]]),
         "statefulsets": (["Name", "Ready", "Age"], [["checkout-cache", "2/2", "19d"], ["ledger", "2/2", "33d"], ["webhook-relay", "2/4", "12d"]]),
         // The server puts Selector last, but the demo reads each row's age from its last cell.
@@ -331,6 +334,49 @@ public struct DemoCluster: ClusterClient {
             ["3m", "Warning", "FailedScheduling", "pod/webhook-relay-3", "0/3 nodes are available: 1 node(s) were unschedulable, 2 Insufficient memory"],
         ]),
     ]
+
+    /// The labels and annotations of each demo object that belongs to a release, keyed by resource
+    /// and name. Argo CD manages `checkout`, Flux manages `webhook-relay`, and Helm manages the
+    /// others.
+    static let releaseTags: [String: [String: String]] = {
+        var tags: [String: [String: String]] = [:]
+        for object in ["deployments/checkout-api", "deployments/checkout-worker", "statefulsets/checkout-cache", "cronjobs/checkout-settlement-reconciler-backfill"] {
+            tags[object] = ["helm.sh/chart": "checkout-2.4.1", "argocd.argoproj.io/tracking-id": "checkout:\(object)"]
+        }
+        func helm(_ object: String, release: String, _ others: [String: String]) {
+            tags[object] = others.merging(["meta.helm.sh/release-name": release, "meta.helm.sh/release-namespace": "payments"]) { $1 }
+        }
+        helm("statefulsets/ledger", release: "ledger", ["helm.sh/chart": "ledger-1.9.0"])
+        helm("statefulsets/webhook-relay", release: "webhook-relay", ["helm.sh/chart": "webhook-relay-2.9.0", "helm.toolkit.fluxcd.io/name": "webhook-relay"])
+        helm("deployments/pgbouncer", release: "pgbouncer", [:])
+
+        let started = Date.now
+        for (release, version, status, days) in releaseRecords {
+            tags["secrets/sh.helm.release.v1.\(release).v\(version)"] = [
+                "owner": "helm", "name": release, "version": "\(version)", "status": status,
+                "modifiedAt": "\(Int(started.timeIntervalSince1970) - days * 86400)",
+            ]
+        }
+        return tags
+    }()
+
+    static let releaseRecords: [(release: String, version: Int, status: String, days: Int)] = [
+        ("ledger", 6, "superseded", 33), ("ledger", 7, "deployed", 6), ("webhook-relay", 11, "superseded", 12),
+        ("webhook-relay", 12, "failed", 2), ("pgbouncer", 3, "deployed", 90), ("platform-crds", 2, "deployed", 48),
+    ]
+
+    /// The charts of the releases that have no chart label, keyed by the name of the Helm record.
+    static let recordCharts = [
+        "sh.helm.release.v1.pgbouncer.v3": (name: "pgbouncer", version: "1.8.2"),
+        "sh.helm.release.v1.platform-crds.v2": (name: "platform-crds", version: "0.14.0"),
+    ]
+
+    /// Returns a Secret that holds a Helm record with only the chart's name and version.
+    static func record(chart: (name: String, version: String)) throws -> JSONValue {
+        let json = #"{"chart":{"metadata":{"name":"\#(chart.name)","version":"\#(chart.version)"}}}"#
+        let stored = Data(Data(json.utf8).base64EncodedString().utf8).base64EncodedString()
+        return try JSONValue(json: Data(#"{"data":{"release":"\#(stored)"}}"#.utf8))
+    }
 
     static let logLines = [
         "2026-03-14T14:02:11.103482Z INFO  starting checkout-api rev 4f1c2ab",

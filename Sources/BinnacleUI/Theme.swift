@@ -69,6 +69,7 @@ extension ResourceType {
         case "Node": "server.rack"
         case "Namespace": "square.dashed"
         case "Event": "bell"
+        case "ManagedRelease": "helm"
         case "PersistentVolume", "PersistentVolumeClaim": "externaldrive"
         default: group.contains(".") && !group.hasSuffix(".k8s.io") ? "puzzlepiece.extension" : "shippingbox"
         }

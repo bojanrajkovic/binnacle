@@ -48,7 +48,8 @@ The table and the detail page handle k9s keys. Every action on an object is also
 | `:` or `⌘K` | Go to a resource type, namespace, or context |
 
 The command palette accepts k9s-style commands: `pods`, `deploy kube-system`, `ns payments`,
-`ctx staging`, `pf`, `owner Deployment/checkout-api`.
+`ctx staging`, `pf`, `owner Deployment/checkout-api`. `helm`, `flux`, and `argocd` show managed
+releases.
 
 ## Build
 

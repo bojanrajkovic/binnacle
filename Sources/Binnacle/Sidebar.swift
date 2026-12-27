@@ -14,6 +14,10 @@ struct Sidebar: View {
         List(selection: selection) {
             Section("Pinned") {
                 ForEach(model.pinnedTypes) { type in row(type) }
+                Label(ResourceType.managedRelease.title, systemImage: ResourceType.managedRelease.symbol)
+                    .badge(Self.badge(model.counts[ResourceType.managedRelease.id]))
+                    .tag(Destination.resource(.managedRelease))
+                    .help("Charts that Helm, Flux, or Argo CD installed")
                 Label("Port-Forwards", systemImage: "arrow.left.arrow.right")
                     .badge(model.app.forwards.forwards.count)
                     .tag(Destination.forwards)

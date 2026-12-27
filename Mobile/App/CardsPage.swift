@@ -103,6 +103,7 @@ struct CardsPage: View {
     private func label(_ completion: Completion) -> (name: String, detail: String) {
         switch completion {
         case .type(let type): (type.resource, (type.shortNames.prefix(1) + [type.group.isEmpty ? "core" : type.group]).joined(separator: " · "))
+        case .releases(let word): (word, ResourceType.managedRelease.title)
         case .owner(let owner): (owner.name, owner.kind)
         case .namespace(let choice): (choice.title, "namespace")
         case .context(let name): (name, "context")

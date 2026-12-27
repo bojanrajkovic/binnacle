@@ -59,8 +59,12 @@ public final class LiveCluster: ClusterClient {
         try Metrics.usage(json: try await transport.get(path: Metrics.path(for: kind, namespace: namespace)))
     }
 
-    public func changes(_ type: ResourceType, namespace: String?) -> AsyncStream<Void> {
+    public func changes(_ type: ResourceType, namespace: String?, labelSelector: String?) -> AsyncStream<Void> {
         let path = type.path(namespace: namespace)
+        let query = [URLQueryItem(name: "watch", value: "true")] + (labelSelector.map { [URLQueryItem(name: "labelSelector", value: $0)] } ?? [])
+        // An event only signals a change, so this asks for metadata instead of whole objects. An
+        // extension API server that can't send metadata alone sends whole objects.
+        let accept = "application/json;as=PartialObjectMetadata;v=v1;g=meta.k8s.io,application/json"
         let watchable = type.verbs.contains("watch")
         let transport = transport
         let log = log
@@ -71,7 +75,7 @@ public final class LiveCluster: ClusterClient {
                     if watchable {
                         // A watch response has one JSON event per line.
                         do {
-                            for try await _ in try await transport.lines(path: path, query: [URLQueryItem(name: "watch", value: "true")]) {
+                            for try await _ in try await transport.lines(path: path, query: query, accept: accept) {
                                 continuation.yield()
                             }
                         } catch {

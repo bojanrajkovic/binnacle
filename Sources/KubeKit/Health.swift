@@ -34,7 +34,7 @@ public enum Health: Sendable, Equatable {
     init?(status: String) {
         let word = status.lowercased()
         let failing = ["backoff", "error", "err", "failed", "evicted", "oomkilled", "notready", "unknown", "lost", "invalid", "crash", "unschedulable"]
-        let pending = ["pending", "creating", "terminating", "init", "waiting", "progressing", "released", "schedulingdisabled"]
+        let pending = ["pending", "creating", "terminating", "uninstalling", "init", "waiting", "progressing", "released", "schedulingdisabled"]
 
         if ["completed", "succeeded", "complete"].contains(word) {
             self = .finished

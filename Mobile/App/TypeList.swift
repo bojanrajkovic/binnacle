@@ -13,7 +13,10 @@ struct TypeList: View {
 
     var body: some View {
         List {
-            Section("Pinned") { ForEach(model.pinnedTypes) { row($0) } }
+            Section("Pinned") {
+                ForEach(model.pinnedTypes) { row($0) }
+                row(.managedRelease, canPin: false)
+            }
             ForEach(model.groups) { group in
                 Section(group.name) { ForEach(group.types) { row($0) } }
             }
@@ -34,7 +37,7 @@ struct TypeList: View {
         }
     }
 
-    private func row(_ type: ResourceType) -> some View {
+    private func row(_ type: ResourceType, canPin: Bool = true) -> some View {
         let isCurrent = model.sidebarDestination == .resource(type)
         let isPinned = model.app.settings.pinnedTypes.contains(type.id)
         return Button {
@@ -54,10 +57,12 @@ struct TypeList: View {
         .listRowBackground(isCurrent ? Color.accentColor.opacity(0.18) : nil)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .swipeActions {
-            Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin") {
-                Task { await model.togglePin(type) }
+            if canPin {
+                Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin") {
+                    Task { await model.togglePin(type) }
+                }
+                .tint(.accentColor)
             }
-            .tint(.accentColor)
         }
     }
 }
