@@ -23,7 +23,7 @@ let package = Package(
         // in this way, because the Mac app runs kubelogin.
         .package(url: "https://github.com/openid/AppAuth-iOS.git", from: "3.1.0"),
         // Draws the terminal in the Shell tab. Pinned to the release that Hermes uses.
-        .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026122401"),
+        .package(url: "https://github.com/Lakr233/libghostty-spm.git", exact: "2.2.2026122402"),
         // Colors YAML in the editor and the read-only view.
         .package(url: "https://github.com/raspu/Highlightr.git", from: "2.3.0"),
         // Batches log lines, so a log's backlog reaches the view in one update rather than line by line.
